@@ -64,32 +64,39 @@ maxSignedInt64 = 9223372036854775807
 
 -- Signed quotient truncates toward zero.  The minimum signed value is
 -- handled separately because its positive magnitude is outside Int64.
+quotMinimumNumerator : Int → Int
+quotMinimumNumerator denominator with denominator == minSignedInt64
+... | True = 1
+... | False =
+  let divisorMagnitude = abs denominator
+      (baseQuotient , baseRemainder) =
+        divideUnsigned maxSignedInt64 divisorMagnitude
+      magnitude =
+        if baseRemainder + 1 == divisorMagnitude
+        then baseQuotient + 1
+        else baseQuotient
+  in if denominator < 0 then magnitude else negate magnitude
+{-# COMPILE AGDA2HS quotMinimumNumerator #-}
+
+quotRegular : Int → Int → Int
+quotRegular numerator denominator with denominator == minSignedInt64
+... | True = 0
+... | False =
+  let numeratorMagnitude = abs numerator
+      denominatorMagnitude = abs denominator
+      (magnitude , _) =
+        divideUnsigned numeratorMagnitude denominatorMagnitude
+  in if (numerator < 0) == (denominator < 0)
+     then magnitude
+     else negate magnitude
+{-# COMPILE AGDA2HS quotRegular #-}
+
 quot : Int64 → Int64 → Int64
-quot numerator denominator =
-  if denominator == 0
-  then 0
-  else if numerator == minSignedInt64
-    then if denominator == minSignedInt64
-      then 1
-      else
-        let divisorMagnitude = abs denominator
-            (baseQuotient , baseRemainder) =
-              divideUnsigned maxSignedInt64 divisorMagnitude
-            magnitude =
-              if baseRemainder + 1 == divisorMagnitude
-              then baseQuotient + 1
-              else baseQuotient
-        in if denominator < 0 then magnitude else negate magnitude
-    else if denominator == minSignedInt64
-      then 0
-      else
-        let numeratorMagnitude = abs numerator
-            denominatorMagnitude = abs denominator
-            (magnitude , _) =
-              divideUnsigned numeratorMagnitude denominatorMagnitude
-        in if (numerator < 0) == (denominator < 0)
-           then magnitude
-           else negate magnitude
+quot numerator denominator with denominator == 0
+... | True = 0
+... | False with numerator == minSignedInt64
+...   | True = quotMinimumNumerator denominator
+...   | False = quotRegular numerator denominator
 {-# COMPILE AGDA2HS quot #-}
 
 private
