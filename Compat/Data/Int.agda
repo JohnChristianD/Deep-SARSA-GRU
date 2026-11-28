@@ -24,12 +24,11 @@ fromIntegral value = value
 scaleDivisors : Nat → Int → Int → Int → List (Int × Int) → List (Int × Int)
 scaleDivisors zero _ _ _ descending = descending
 scaleDivisors (suc fuel) dividend divisor weight descending =
-  if divisor <= dividend - divisor
-  then
-    let nextDivisor = divisor + divisor
-        nextWeight = weight + weight
-    in scaleDivisors fuel dividend nextDivisor nextWeight
-         ((nextDivisor , nextWeight) ∷ descending)
+  if divisor <= (dividend - divisor)
+  then scaleDivisors fuel dividend
+         (divisor + divisor)
+         (weight + weight)
+         ((divisor + divisor , weight + weight) ∷ descending)
   else descending
 {-# COMPILE AGDA2HS scaleDivisors #-}
 
