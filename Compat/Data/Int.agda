@@ -22,7 +22,7 @@ fromIntegral value = value
 -- divisor <= dividend - divisor proves doubling stays within dividend,
 -- so each Int addition remains in the nonnegative signed range.
 scaleDivisors : Nat → Int → Int → Int → List (Int × Int) → List (Int × Int)
-scaleDivisors zero _ _ _ descending = descending
+scaleDivisors 0 _ _ _ descending = descending
 scaleDivisors (suc fuel) dividend divisor weight descending =
   if divisor <= (dividend - divisor)
   then scaleDivisors fuel dividend
