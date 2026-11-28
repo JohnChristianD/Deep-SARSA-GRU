@@ -22,14 +22,16 @@ fromIntegral value = value
 -- divisor <= dividend - divisor proves doubling stays within dividend,
 -- so each Int addition remains in the nonnegative signed range.
 scaleDivisors : Nat → Int → Int → Int → List (Int × Int) → List (Int × Int)
-scaleDivisors 0 _ _ _ descending = descending
-scaleDivisors (suc fuel) dividend divisor weight descending =
-  if divisor <= (dividend - divisor)
-  then scaleDivisors fuel dividend
-         (divisor + divisor)
-         (weight + weight)
-         ((divisor + divisor , weight + weight) ∷ descending)
-  else descending
+{-# TERMINATING #-}
+scaleDivisors fuel dividend divisor weight descending =
+  if fuel == 0
+  then descending
+  else if divisor <= (dividend - divisor)
+    then scaleDivisors (fuel - 1) dividend
+           (divisor + divisor)
+           (weight + weight)
+           ((divisor + divisor , weight + weight) ∷ descending)
+    else descending
 {-# COMPILE AGDA2HS scaleDivisors #-}
 
 -- Consume scales from largest to smallest, returning quotient and remainder.
