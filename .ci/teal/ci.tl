@@ -227,10 +227,6 @@ local function check_agda_theorem()
    )
    run_checked("create GHC check output directory", "mkdir -p build/ghc")
    run_checked(
-      "inspect extracted compatibility module imports",
-      "sed -n '1,100p' build/agda2hs/Compat/Data/Int.hs"
-   )
-   run_checked(
       "GHC typecheck extracted learner with phase and RTS timings",
       "ghc-check -ddump-timings -fno-code -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc build/agda2hs/FullCoupled/CanonicalLearnerMonolith.hs +RTS -s -RTS"
    )
