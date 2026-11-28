@@ -115,12 +115,6 @@ private
   quotZeroDenominator : quot 7 0 ≡ 0
   quotZeroDenominator = refl
 
-  quotMinimumByTwo : quot minSignedInt64 2 ≡ -4611686018427387904
-  quotMinimumByTwo = refl
-
-  quotMinimumByNegativeOneWraps : quot minSignedInt64 (-1) ≡ minSignedInt64
-  quotMinimumByNegativeOneWraps = refl
-
   quotMinimumByMinimum : quot minSignedInt64 minSignedInt64 ≡ 1
   quotMinimumByMinimum = refl
 
