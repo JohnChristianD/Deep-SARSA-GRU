@@ -131,6 +131,7 @@ local function check_agda_learner()
          .. " && grep -Fq 'data _⊢_ : Ctx -> J -> Set where' " .. shell_quote(source)
          .. " && grep -Fq 'data Heap : Set where' " .. shell_quote(source)
          .. " && grep -Fq 'stepModel :' " .. shell_quote(source)
+         .. " && ! grep -Fq '𝕋 -}' " .. shell_quote(source)
    )
    run_checked(
       "require bounded type decoding and erased parametricity assumptions",
