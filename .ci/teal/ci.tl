@@ -94,15 +94,15 @@ end
 local function check_agda_learner()
    local source = "FullCoupled/CanonicalLearnerMonolith.agda"
    run_checked(
-      "require Agda 2.9 erased-quotients spelling",
-      "grep -Fxq -- '--erased-quotients' " .. shell_quote(source)
-         .. " && ! grep -Fxq -- '--erased-quotient' " .. shell_quote(source)
+      "require canonical module identity",
+      "grep -Fxq 'module FullCoupled.CanonicalLearnerMonolith where' " .. shell_quote(source)
+         .. " && ! grep -Fq 'module SpecSmac3Agda where' " .. shell_quote(source)
    )
    run_checked(
-      "keep replacement Agda options local to canonical module",
+      "keep Agda options local to canonical module",
       "test ! -e .ci/agda/global-options.txt"
-         .. " && grep -Fxq -- '--with-K' " .. shell_quote(source)
-         .. " && grep -Fxq -- '--erased-funext' " .. shell_quote(source)
+         .. " && grep -Fxq -- '--erasure' " .. shell_quote(source)
+         .. " && grep -Fxq -- '--erased-quotients' " .. shell_quote(source)
          .. " && grep -Fxq -- '--rewriting' " .. shell_quote(source)
          .. " && ! grep -Fq -- '--type-in-type' " .. shell_quote(source)
          .. " && ! grep -Fq 'AGDA_NO_GLOBAL_OPTIONS' flake.nix"
@@ -112,66 +112,95 @@ local function check_agda_learner()
    run_checked(
       "use Agda 2.9 erased declaration syntax",
       "grep -Fxq -- '--erasure' " .. shell_quote(source)
-         .. " && grep -Fq 'data @0 EmptyType : Set where' " .. shell_quote(source)
-         .. " && grep -Fq 'record @0 ExistsWitness' " .. shell_quote(source)
-         .. " && ! grep -Fq '@0 data EmptyType' " .. shell_quote(source)
-         .. " && ! grep -Fq '@0 record ExistsWitness' " .. shell_quote(source)
+         .. " && grep -Fq '@0 El' " .. shell_quote(source)
+         .. " && grep -Fq '@0 qEnum' " .. shell_quote(source)
+         .. " && grep -Fq '@0 optCtx' " .. shell_quote(source)
+         .. " && ! grep -Fq '@0 data ' " .. shell_quote(source)
+         .. " && ! grep -Fq '@0 record ' " .. shell_quote(source)
    )
    run_checked(
       "enforce exactly one canonical learner module",
-      "modules=$(grep -RIl --include='*.agda' '^module .*Learner' . | sort)"
+      "modules=$(grep -RIl --include='*.agda' '^module .*CanonicalLearnerMonolith where' . | sort)"
          .. " && test \"$modules\" = './FullCoupled/CanonicalLearnerMonolith.agda'"
          .. " && test ! -e SpecSmac3Agda.agda"
    )
    run_checked(
-      "preserve canonical source as the only learner",
-      "grep -Fq 'module FullCoupled.CanonicalLearnerMonolith where' " .. shell_quote(source)
-         .. " && test ! -e SpecSmac3Agda.agda"
-         .. " && grep -Fq 'data LinearPolarity : Set where' " .. shell_quote(source)
-         .. " && grep -Fq 'data AffineProof : LinearContext -> LinearFocus -> Set where' " .. shell_quote(source)
-         .. " && grep -Fq 'quantumExtendedParametricEnumerabilityAxiom' " .. shell_quote(source)
-         .. " && grep -Fq 'erasedMarkovPrinciple' " .. shell_quote(source)
+      "preserve the canonical type, affine, and heap cores",
+      "grep -Fq 'data Ty : Set where' " .. shell_quote(source)
+         .. " && grep -Fq 'data Ctx : Set where' " .. shell_quote(source)
+         .. " && grep -Fq 'data _⊢_ : Ctx -> J -> Set where' " .. shell_quote(source)
+         .. " && grep -Fq 'data Heap : Set where' " .. shell_quote(source)
+         .. " && grep -Fq 'stepModel :' " .. shell_quote(source)
    )
    run_checked(
-      "require fixed-point champion and rules evaluators",
-      "grep -Fq 'fixedPointBitShift              : Nat' " .. shell_quote(source)
-         .. " && grep -Fq 'fixedPointMultiply : Nat -> Int -> Int -> Int' " .. shell_quote(source)
-         .. " && grep -Fq 'quantmoidFour : Int -> Nat -> Int -> Int' " .. shell_quote(source)
-         .. " && grep -Fq 'MinimaxChampionV73CancelTop1Model' " .. shell_quote(source)
-         .. " && grep -Fq 'initializeMinimaxChampion' " .. shell_quote(source)
-         .. " && grep -Fq 'stepMinimaxChampion' " .. shell_quote(source)
-         .. " && grep -Fq 'pathfinderRemasterMaximumBonus : Int -> Int -> Int' " .. shell_quote(source)
-         .. " && grep -Fq 'nethackPathfinderDegreeOfSuccess : Int -> Int -> Int -> Int' " .. shell_quote(source)
+      "require bounded type decoding and erased parametricity assumptions",
+      "grep -Fq 'El (suc d) e (tArr a b)' " .. shell_quote(source)
+         .. " && grep -Fq '{-# REWRITE elZero elInt elArr elProd elVar elAll #-}' " .. shell_quote(source)
+         .. " && grep -Fq 'qPEA' " .. shell_quote(source)
+         .. " && grep -Fq 'canonCT' " .. shell_quote(source)
+         .. " && grep -Fq 'canonDC' " .. shell_quote(source)
+   )
+   run_checked(
+      "require stack words and bounded heap evaluator",
+      "grep -Fq 'NOOP :' " .. shell_quote(source)
+         .. " && grep -Fq 'DROP :' " .. shell_quote(source)
+         .. " && grep -Fq 'NIP :' " .. shell_quote(source)
+         .. " && grep -Fq 'SWAP :' " .. shell_quote(source)
+         .. " && grep -Fq 'EXECUTE :' " .. shell_quote(source)
+         .. " && grep -Fq 'unwind fuel' " .. shell_quote(source)
+         .. " && grep -Fq 'applyHead fuel' " .. shell_quote(source)
+   )
+   run_checked(
+      "require fixed-point learner and arithmetic evaluators",
+      "grep -Fq 'record Hyper : Set where' " .. shell_quote(source)
+         .. " && grep -Fq 'champHyper : Hyper' " .. shell_quote(source)
+         .. " && grep -Fq 'qmul :' " .. shell_quote(source)
+         .. " && grep -Fq 'bdiv :' " .. shell_quote(source)
+         .. " && grep -Fq 'cnn2d :' " .. shell_quote(source)
+         .. " && grep -Fq 'magStreamStep :' " .. shell_quote(source)
+         .. " && grep -Fq 'initModel :' " .. shell_quote(source)
+         .. " && grep -Fq 'stepModel :' " .. shell_quote(source)
+         .. " && grep -Fq 'fortuneNumAff :' " .. shell_quote(source)
+         .. " && grep -Fq 'bellmanBirthdayPolicyScore :' " .. shell_quote(source)
+         .. " && grep -Fq 'bertrandPayoffAff :' " .. shell_quote(source)
    )
    run_checked(
       "require canonical Agda import surface",
       "grep -Fq 'open import Agda.Builtin.Equality public' " .. shell_quote(source)
          .. " && grep -Fq 'open import Agda.Builtin.Equality.Rewrite public' " .. shell_quote(source)
-         .. " && grep -Fq 'open import Agda.Builtin.Erased.Funext public' " .. shell_quote(source)
          .. " && grep -Fq 'open import Agda.Primitive public' " .. shell_quote(source)
-         .. " && grep -Fq 'open import Compat.Data.Bits public' " .. shell_quote(source)
+         .. " && grep -Fq 'open import Haskell.Prim public' " .. shell_quote(source)
+         .. " && grep -Fq 'open import Haskell.Prim.Int public' " .. shell_quote(source)
          .. " && grep -Fq 'open import Haskell.Prelude public' " .. shell_quote(source)
    )
    run_checked(
-      "use signed shifts for champion parity",
-      "grep -Fq 'updateHeadOne              = shiftR stepParity 1 * 2 == stepParity' " .. shell_quote(source)
-         .. " && ! grep -Fq 'rem stepParity 2' " .. shell_quote(source)
+      "require clamped native signed shift bindings",
+      "grep -Fq 'hsShiftR = Bits.shiftR' " .. shell_quote(source)
+         .. " && grep -Fq 'hsShiftL = Bits.shiftL' " .. shell_quote(source)
+         .. " && grep -Fq 'clampShift s0 s1 s2 =' " .. shell_quote(source)
+         .. " && grep -Fq 'ARSHIFT :' " .. shell_quote(source)
+         .. " && grep -Fq 'LSHIFT :' " .. shell_quote(source)
    )
    run_checked(
-      "require Agda2HS exports for champion computation",
-      "grep -Fq '{-# COMPILE AGDA2HS MinimaxChampionV73CancelTop1Model #-}' " .. shell_quote(source)
-         .. " && grep -Fq '{-# COMPILE AGDA2HS stepMinimaxChampion #-}' " .. shell_quote(source)
-         .. " && grep -Fq '{-# COMPILE AGDA2HS nethackPathfinderDegreeOfSuccess #-}' " .. shell_quote(source)
+      "require Agda2HS exports for canonical computations",
+      "grep -Fq '{-# COMPILE AGDA2HS Hyper #-}' " .. shell_quote(source)
+         .. " && grep -Fq '{-# COMPILE AGDA2HS champHyper #-}' " .. shell_quote(source)
+         .. " && grep -Fq '{-# COMPILE AGDA2HS Model #-}' " .. shell_quote(source)
+         .. " && grep -Fq '{-# COMPILE AGDA2HS initModel #-}' " .. shell_quote(source)
+         .. " && grep -Fq '{-# COMPILE AGDA2HS stepModel #-}' " .. shell_quote(source)
    )
    local theorem_source = "FullCoupled/TheoremsMonolith.agda"
    run_checked(
       "require local integer and bit compatibility modules",
       "test -s Compat/Data/Int.agda && test -s Compat/Data/Bits.agda"
          .. " && grep -Fq 'quotNegativeNumeratorTruncatesTowardZero' Compat/Data/Int.agda"
+         .. " && grep -Fq 'scaleDivisors (monusNat fuel 1) dividend' Compat/Data/Int.agda"
+         .. " && grep -Fq 'scaleDivisorsZeroFuel = refl' Compat/Data/Int.agda"
+         .. " && grep -Fq 'scaleDivisorsOneFuel = refl' Compat/Data/Int.agda"
          .. " && grep -Fq 'shiftNegativeRoundsDown' Compat/Data/Bits.agda"
-          .. " && grep -Fq 'shiftR value amount =' Compat/Data/Bits.agda"
-          .. " && grep -Fq 'if amount < 64' Compat/Data/Bits.agda"
-          .. " && grep -Fq 'if value < 0' Compat/Data/Bits.agda"
+         .. " && grep -Fq 'shiftR value amount =' Compat/Data/Bits.agda"
+         .. " && grep -Fq 'if amount < 64' Compat/Data/Bits.agda"
+         .. " && grep -Fq 'if value < 0' Compat/Data/Bits.agda"
          .. " && grep -Fq 'record Rational4Vector : Set where' " .. shell_quote(theorem_source)
          .. " && grep -Fq '    eta-equality' " .. shell_quote(theorem_source)
    )
@@ -208,7 +237,7 @@ local function check_agda_learner()
          .. " && ! grep -Fq '  coinductive' " .. shell_quote(theorem_source)
          .. " && grep -Fq 'suc∞ predecessor +∞ b = suc∞ (♯ (♭ predecessor +∞ b))' " .. shell_quote(theorem_source)
    )
-   print("learner-source-audit=pass; bounded type codes; affine core; integer champion model")
+   print("learner-source-audit=pass; bounded type codes; affine core; fixed-point learner")
 end
 
 local function check_agda_theorem()
