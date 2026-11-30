@@ -184,7 +184,7 @@ canDoubleDivisor dividend divisor =
 
 -- Scale positive divisors by powers of two. Fuel decreases structurally.
 scaleDivisors : Nat -> Int -> Int -> Int -> List (Int × Int) -> List (Int × Int)
-scaleDivisors zero dividend divisor weight descending = descending
+scaleDivisors 0 dividend divisor weight descending = descending
 scaleDivisors (suc fuel) dividend divisor weight descending
   with canDoubleDivisor dividend divisor
 ... | False = descending
