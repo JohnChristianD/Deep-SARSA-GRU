@@ -427,7 +427,7 @@ stepModel hp
       tgt   = intAdd rM (qmul s (gamma3 hp) tgtB)
       dk    = if qOn < tgt then tau else intSub 0 omTau
       dOut  = qmul s dk (intAdd vw (intSub aw (hsShiftR aw 4)))
-      zH    = hNxt + hsShiftR hNxt 1
+      zH    = intAdd hNxt (hsShiftR hNxt 1)
       dH    = qmul s dOut (qm4GeLUdAff q1 q1 q1 q1 s zH zH zH zH zH zH zH zH zH hNxt)
       dC    = if 0 < cLin then qmul s dH og else 0
       dIg   = qmul s (qmul s dC rn) (qm4dAff q1 q1 ig0 ig0 ig0 ig0)
