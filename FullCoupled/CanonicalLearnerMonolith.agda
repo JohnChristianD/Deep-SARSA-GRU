@@ -201,18 +201,22 @@ data Heap : Set where
   prim : Op -> Heap
   ind  : Heap -> Heap
 
+fuelPred : Int -> Int
+fuelPred fuel = (_-_) fuel 1
+{-# COMPILE AGDA2HS fuelPred #-}
+
 mutual
   unwind : Int -> Heap -> Heap
-  unwind fuel (ind t)  = if fuel <= 0 then ind t else unwind (fuel - 1) t
-  unwind fuel (ap f a) = if fuel <= 0 then ap f a else applyHead (fuel - 1) (unwind (fuel - 1) f) a
+  unwind fuel (ind t)  = if fuel <= 0 then ind t else unwind (fuelPred fuel) t
+  unwind fuel (ap f a) = if fuel <= 0 then ap f a else applyHead (fuelPred fuel) (unwind (fuelPred fuel) f) a
   unwind _ leaf        = leaf
 
   applyHead : Int -> Heap -> Heap -> Heap
-  applyHead fuel (prim opNOOP) x               = if fuel <= 0 then x else unwind (fuel - 1) x
-  applyHead fuel (ap (prim opDROP) x) _        = if fuel <= 0 then x else unwind (fuel - 1) x
-  applyHead fuel (ap (prim opNIP) _) y         = if fuel <= 0 then y else unwind (fuel - 1) y
-  applyHead fuel (ap (ap (prim opSWAP) f) x) y = if fuel <= 0 then ap (ap f y) x else unwind (fuel - 1) (ap (ap f y) x)
-  applyHead fuel (ap (prim opEXECUTE) f) x     = if fuel <= 0 then ap f x else unwind (fuel - 1) (ap f x)
+  applyHead fuel (prim opNOOP) x               = if fuel <= 0 then x else unwind (fuelPred fuel) x
+  applyHead fuel (ap (prim opDROP) x) _        = if fuel <= 0 then x else unwind (fuelPred fuel) x
+  applyHead fuel (ap (prim opNIP) _) y         = if fuel <= 0 then y else unwind (fuelPred fuel) y
+  applyHead fuel (ap (ap (prim opSWAP) f) x) y = if fuel <= 0 then ap (ap f y) x else unwind (fuelPred fuel) (ap (ap f y) x)
+  applyHead fuel (ap (prim opEXECUTE) f) x     = if fuel <= 0 then ap f x else unwind (fuelPred fuel) (ap f x)
   applyHead fuel (ap (prim opADD) a) b         =
     case (unwind fuel a , unwind fuel b) of \ where
       (val l , val r) -> val (l + r)
