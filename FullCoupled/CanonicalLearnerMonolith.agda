@@ -182,17 +182,18 @@ canDoubleDivisor dividend divisor =
   (_<=_) divisor (intSub dividend divisor)
 {-# COMPILE AGDA2HS canDoubleDivisor #-}
 
--- Scale positive divisors by powers of two. Fuel decreases structurally.
-scaleDivisors : Nat -> Int -> Int -> Int -> List (Int × Int) -> List (Int × Int)
-scaleDivisors 0 dividend divisor weight descending = descending
-scaleDivisors (suc fuel) dividend divisor weight descending
-  with canDoubleDivisor dividend divisor
-... | False = descending
-... | True =
-  let nextDivisor = intAdd divisor divisor
-      nextWeight = intAdd weight weight
-  in scaleDivisors fuel dividend nextDivisor nextWeight
-       ((nextDivisor , nextWeight) ∷ descending)
+-- Scale positive divisors by powers of two with bounded signed fuel.
+-- Int fuel avoids Agda2HS's unsupported builtin Nat constructor patterns.
+scaleDivisors : Int -> Int -> Int -> Int -> List (Int × Int) -> List (Int × Int)
+{-# TERMINATING #-}
+scaleDivisors fuel dividend divisor weight descending =
+  if fuel <= 0 then descending
+  else if canDoubleDivisor dividend divisor then
+    let nextDivisor = intAdd divisor divisor
+        nextWeight = intAdd weight weight
+    in scaleDivisors (intSub fuel 1) dividend nextDivisor nextWeight
+         ((nextDivisor , nextWeight) ∷ descending)
+  else descending
 {-# COMPILE AGDA2HS scaleDivisors #-}
 
 -- Consume descending scales, accumulating quotient and remainder.
