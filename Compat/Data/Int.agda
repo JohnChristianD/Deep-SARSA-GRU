@@ -3,6 +3,7 @@
 module Compat.Data.Int where
 
 open import Haskell.Prelude
+open import Haskell.Prim using (monusNat)
 
 -- Both names use the base library's signed 64-bit carrier.  The learner
 -- enforces its narrower Q6.26 range at the fixed-point boundary.
@@ -27,12 +28,19 @@ scaleDivisors fuel dividend divisor weight descending =
   if fuel == 0
   then descending
   else if divisor <= (dividend - divisor)
-    then scaleDivisors (fuel - 1) dividend
+    then scaleDivisors (monusNat fuel 1) dividend
            (divisor + divisor)
            (weight + weight)
            ((divisor + divisor , weight + weight) ∷ descending)
     else descending
 {-# COMPILE AGDA2HS scaleDivisors #-}
+
+private
+  scaleDivisorsZeroFuel : scaleDivisors 0 5 1 1 [] ≡ []
+  scaleDivisorsZeroFuel = refl
+
+  scaleDivisorsOneFuel : scaleDivisors 1 5 1 1 [] ≡ ((2 , 2) ∷ [])
+  scaleDivisorsOneFuel = refl
 
 -- Consume scales from largest to smallest, returning quotient and remainder.
 divideSteps : List (Int × Int) → Int → Int → Int × Int
