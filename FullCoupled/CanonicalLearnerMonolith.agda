@@ -149,7 +149,7 @@ noopWord : ∀ {a : Set} -> a -> a
 noopWord x = x
 
 -- pForth DROP
- dropWord : ∀ {a b : Set} -> a -> b -> a
+dropWord : ∀ {a b : Set} -> a -> b -> a
 dropWord kept _ = kept
 
 -- pForth NIP
