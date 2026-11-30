@@ -14,9 +14,7 @@
 module FullCoupled.CanonicalLearnerMonolith where
 
 open import Agda.Builtin.Equality.Rewrite
-open import Agda.Builtin.Int using (pos)
 open import Haskell.Prelude
-open import Haskell.Prim using (monusNat)
 
 -- 1. Stock Agda2HS-Compatible (--with-K) Impredicative Set0 Codes via Confluent Depth Rewriting
 data Depth : Set where
@@ -174,58 +172,116 @@ intMul : Int -> Int -> Int
 intMul left right = (_*_) left right
 {-# COMPILE AGDA2HS intMul #-}
 
--- A bounded binary long division over Nat. Each recursive call consumes
--- one bit, so quotient construction is total and has a fixed 64-step bound.
-powerOfTwo : Nat -> Nat
-powerOfTwo zero = 1
-powerOfTwo (suc n) = (_+_) (powerOfTwo n) (powerOfTwo n)
-{-# COMPILE AGDA2HS powerOfTwo #-}
+-- Scale positive divisors by powers of two. Fuel decreases structurally.
+scaleDivisors : Nat -> Int -> Int -> Int -> List (Int × Int) -> List (Int × Int)
+scaleDivisors zero dividend divisor weight descending = descending
+scaleDivisors (suc fuel) dividend divisor weight descending =
+  if divisor <= intSub dividend divisor
+  then
+    let nextDivisor = intAdd divisor divisor
+        nextWeight = intAdd weight weight
+    in scaleDivisors fuel dividend nextDivisor nextWeight
+         ((nextDivisor , nextWeight) ∷ descending)
+  else descending
+{-# COMPILE AGDA2HS scaleDivisors #-}
 
-natDivBits : Nat -> Nat -> Nat -> Nat
-natDivBits n d zero = if d <= n then 1 else 0
-natDivBits n d (suc bit) =
-  let place = powerOfTwo bit
-      chunk = (_*_) d place
-  in if chunk <= n
-     then (_+_) place (natDivBits (monusNat n chunk) d bit)
-     else natDivBits n d bit
-{-# COMPILE AGDA2HS natDivBits #-}
+-- Consume descending scales, accumulating quotient and remainder.
+divideSteps : List (Int × Int) -> Int -> Int -> Int × Int
+divideSteps [] remainder accumulated = accumulated , remainder
+divideSteps ((scaledDivisor , weight) ∷ rest) remainder accumulated =
+  if scaledDivisor <= remainder
+  then divideSteps rest (intSub remainder scaledDivisor) (intAdd accumulated weight)
+  else divideSteps rest remainder accumulated
+{-# COMPILE AGDA2HS divideSteps #-}
 
-natQuot : Nat -> Nat -> Nat
-natQuot _ zero = zero
-natQuot n (suc d) = natDivBits n (suc d) 64
-{-# COMPILE AGDA2HS natQuot #-}
+-- Unsigned division on nonnegative signed-carrier values.
+divideUnsigned : Int -> Int -> Int × Int
+divideUnsigned dividend divisor =
+  if divisor == 0 then (0 , dividend)
+  else if divisor <= dividend
+    then divideSteps
+      (scaleDivisors 64 dividend divisor 1 ((divisor , 1) ∷ []))
+      dividend
+      0
+    else (0 , dividend)
+{-# COMPILE AGDA2HS divideUnsigned #-}
 
-intFromMagnitude : Nat -> Int
-intFromMagnitude magnitude = integerToInt (pos magnitude)
-{-# COMPILE AGDA2HS intFromMagnitude #-}
+minSignedInt64 : Int
+minSignedInt64 = -9223372036854775808
+{-# COMPILE AGDA2HS minSignedInt64 #-}
 
+maxSignedInt64 : Int
+maxSignedInt64 = 9223372036854775807
+{-# COMPILE AGDA2HS maxSignedInt64 #-}
+
+-- The minimum Int has no positive magnitude in the signed carrier.
+quotMinimumNumerator : Int -> Int
+quotMinimumNumerator denominator with denominator == minSignedInt64
+... | True = 1
+... | False =
+  let divisorMagnitude = absInt denominator
+      (baseQuotient , baseRemainder) =
+        divideUnsigned maxSignedInt64 divisorMagnitude
+      magnitude =
+        if intAdd baseRemainder 1 == divisorMagnitude
+        then intAdd baseQuotient 1
+        else baseQuotient
+  in if denominator < 0 then magnitude else negateInt magnitude
+{-# COMPILE AGDA2HS quotMinimumNumerator #-}
+
+quotRegular : Int -> Int -> Int
+quotRegular numerator denominator with denominator == minSignedInt64
+... | True = 0
+... | False =
+  let numeratorMagnitude = absInt numerator
+      denominatorMagnitude = absInt denominator
+      (magnitude , _) = divideUnsigned numeratorMagnitude denominatorMagnitude
+  in if (numerator < 0) == (denominator < 0)
+     then magnitude
+     else negateInt magnitude
+{-# COMPILE AGDA2HS quotRegular #-}
+
+-- Signed quotient truncates toward zero; divide-by-zero maps to zero.
 quot : Int -> Int -> Int
-quot numerator denominator with denominator == 0 | isNegativeInt numerator | isNegativeInt denominator
-... | True  | _     | _     = 0
-... | False | True  | False = negateInt (intFromMagnitude (natQuot (unsafeIntToNat (absInt numerator)) (unsafeIntToNat (absInt denominator))))
-... | False | False | True  = negateInt (intFromMagnitude (natQuot (unsafeIntToNat (absInt numerator)) (unsafeIntToNat (absInt denominator))))
-... | False | _     | _     = intFromMagnitude (natQuot (unsafeIntToNat (absInt numerator)) (unsafeIntToNat (absInt denominator)))
+quot numerator denominator with denominator == 0 | numerator == minSignedInt64
+... | True  | _     = 0
+... | False | True  = quotMinimumNumerator denominator
+... | False | False = quotRegular numerator denominator
 {-# COMPILE AGDA2HS quot #-}
+
+signedRemainder : Int -> Int -> Int
+signedRemainder numerator denominator =
+  if denominator == 0 then 0
+  else intSub numerator (intMul (quot numerator denominator) denominator)
+{-# COMPILE AGDA2HS signedRemainder #-}
+
+MOD : Int -> Int -> Int -> Int
+MOD a b0 b1 = if b0 == 0 then 0 else signedRemainder a b1
 
 shiftAmount : Int -> Nat
 shiftAmount amount with isNegativeInt amount
 ... | True  = zero
-... | False = if 62 < unsafeIntToNat amount then 62 else unsafeIntToNat amount
+... | False = if amount > 62 then 62 else unsafeIntToNat amount
 {-# COMPILE AGDA2HS shiftAmount #-}
 
+powerOfTwo : Nat -> Int
+powerOfTwo zero = 1
+powerOfTwo (suc n) = intAdd (powerOfTwo n) (powerOfTwo n)
+{-# COMPILE AGDA2HS powerOfTwo #-}
+
 hsShiftL : Int -> Int -> Int
-hsShiftL value amount = intMul value (intFromMagnitude (powerOfTwo (shiftAmount amount)))
+hsShiftL value amount = intMul value (powerOfTwo (shiftAmount amount))
 {-# COMPILE AGDA2HS hsShiftL #-}
 
+-- Arithmetic right shift rounds negative values toward negative infinity.
 hsShiftR : Int -> Int -> Int
 hsShiftR value amount with isNegativeInt value
-... | False = intFromMagnitude (natQuot (unsafeIntToNat value) (powerOfTwo (shiftAmount amount)))
+... | False = quot value (powerOfTwo (shiftAmount amount))
 ... | True =
   let divisor = powerOfTwo (shiftAmount amount)
-      magnitude = unsafeIntToNat (absInt value)
-      roundedNumerator = monusNat ((_+_) magnitude divisor) 1
-  in negateInt (intFromMagnitude (natQuot roundedNumerator divisor))
+      quotient = quot value divisor
+      remainder = signedRemainder value divisor
+  in if remainder == 0 then quotient else intSub quotient 1
 {-# COMPILE AGDA2HS hsShiftR #-}
 
 clampShift : Int -> Int -> Int -> Int
@@ -237,34 +293,27 @@ ARSHIFT x s0 s1 s2 = hsShiftR x (clampShift s0 s1 s2)
 LSHIFT : Int -> Int -> Int -> Int -> Int
 LSHIFT x s0 s1 s2 = hsShiftL x (clampShift s0 s1 s2)
 
-
-signedRemainder : Int -> Int -> Int
-signedRemainder numerator denominator with denominator == 0
-... | True  = 0
-... | False = intSub numerator (intMul (quot numerator denominator) denominator)
-{-# COMPILE AGDA2HS signedRemainder #-}
-
-MOD : Int -> Int -> Int -> Int
-MOD a b0 b1 = if b0 == 0 then 0 else signedRemainder a b1
-
 private
-  quotPositive : quot 7 3 ≡ 2
-  quotPositive = refl
+  quotientPositive : quot 7 3 ≡ 2
+  quotientPositive = refl
 
-  quotNegative : quot (-7) 3 ≡ -2
-  quotNegative = refl
+  quotientNegativeNumerator : quot (-7) 3 ≡ -2
+  quotientNegativeNumerator = refl
 
-  quotNegativeDenominator : quot 7 (-3) ≡ -2
-  quotNegativeDenominator = refl
+  quotientNegativeDenominator : quot 7 (-3) ≡ -2
+  quotientNegativeDenominator = refl
 
-  quotBothNegative : quot (-7) (-3) ≡ 2
-  quotBothNegative = refl
-
-  remainderPositive : signedRemainder 7 3 ≡ 1
-  remainderPositive = refl
+  quotientBothNegative : quot (-7) (-3) ≡ 2
+  quotientBothNegative = refl
 
   quotientZeroDivisor : quot 7 0 ≡ 0
   quotientZeroDivisor = refl
+
+  quotientMinimumByMinimum : quot minSignedInt64 minSignedInt64 ≡ 1
+  quotientMinimumByMinimum = refl
+
+  quotientPositiveByMinimum : quot maxSignedInt64 minSignedInt64 ≡ 0
+  quotientPositiveByMinimum = refl
 
   remainderNegative : signedRemainder (-7) 3 ≡ -1
   remainderNegative = refl
