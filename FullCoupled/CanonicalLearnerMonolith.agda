@@ -8,7 +8,6 @@
 --exact-split
 --no-fast-reduce
 --auto-inline
---syntactic-equality=1
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
