@@ -212,59 +212,67 @@ data Heap : Set where
   prim : Op -> Heap
   ind  : Heap -> Heap
 
-fuelPred : Int -> Int
-fuelPred fuel = (_-_) fuel 1
-{-# COMPILE AGDA2HS fuelPred #-}
+evalBinary : Op -> Heap -> Heap -> Heap
+evalBinary opADD (val l) (val r) = val (intAdd l r)
+evalBinary opADD a b = ap (ap (prim opADD) a) b
+evalBinary opSUB (val l) (val r) = val (intSub l r)
+evalBinary opSUB a b = ap (ap (prim opSUB) a) b
+evalBinary opMUL (val l) (val r) = val (intMul l r)
+evalBinary opMUL a b = ap (ap (prim opMUL) a) b
+evalBinary opQUOT (val l) (val r) = val (if r == 0 then 0 else quot l r)
+evalBinary opQUOT a b = ap (ap (prim opQUOT) a) b
+evalBinary opMOD (val l) (val r) = val (signedRemainder l r)
+evalBinary opMOD a b = ap (ap (prim opMOD) a) b
+evalBinary opARSHIFT (val l) (val r) = val (hsShiftR l (clampShift r r r))
+evalBinary opARSHIFT a b = ap (ap (prim opARSHIFT) a) b
+evalBinary opLSHIFT (val l) (val r) = val (hsShiftL l (clampShift r r r))
+evalBinary opLSHIFT a b = ap (ap (prim opLSHIFT) a) b
+evalBinary opLT (val l) (val r) = prim (if l < r then opDROP else opNIP)
+evalBinary opLT a b = ap (ap (prim opLT) a) b
+evalBinary opEQ (val l) (val r) = prim (if l == r then opDROP else opNIP)
+evalBinary opEQ a b = ap (ap (prim opEQ) a) b
+{-# COMPILE AGDA2HS evalBinary #-}
 
 mutual
-  unwind : Int -> Heap -> Heap
-  unwind fuel (ind t)  = if fuel <= 0 then ind t else unwind (fuelPred fuel) t
-  unwind fuel (ap f a) = if fuel <= 0 then ap f a else applyHead (fuelPred fuel) (unwind (fuelPred fuel) f) a
-  unwind _ leaf        = leaf
+  unwind : Nat -> Heap -> Heap
+  unwind zero (ind t) = ind t
+  unwind (suc fuel) (ind t) = unwind fuel t
+  unwind zero (ap f a) = ap f a
+  unwind (suc fuel) (ap f a) = applyHead fuel (unwind fuel f) a
+  unwind _ leaf = leaf
 
-  applyHead : Int -> Heap -> Heap -> Heap
-  applyHead fuel (prim opNOOP) x               = if fuel <= 0 then x else unwind (fuelPred fuel) x
-  applyHead fuel (ap (prim opDROP) x) _        = if fuel <= 0 then x else unwind (fuelPred fuel) x
-  applyHead fuel (ap (prim opNIP) _) y         = if fuel <= 0 then y else unwind (fuelPred fuel) y
-  applyHead fuel (ap (ap (prim opSWAP) f) x) y = if fuel <= 0 then ap (ap f y) x else unwind (fuelPred fuel) (ap (ap f y) x)
-  applyHead fuel (ap (prim opEXECUTE) f) x     = if fuel <= 0 then ap f x else unwind (fuelPred fuel) (ap f x)
-  applyHead fuel (ap (prim opADD) a) b         =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (intAdd l r)
-      (la    , rb)    -> ap (ap (prim opADD) la) rb
-  applyHead fuel (ap (prim opSUB) a) b         =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (intSub l r)
-      (la    , rb)    -> ap (ap (prim opSUB) la) rb
-  applyHead fuel (ap (prim opMUL) a) b         =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (intMul l r)
-      (la    , rb)    -> ap (ap (prim opMUL) la) rb
-  applyHead fuel (ap (prim opQUOT) a) b        =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (if r == 0 then 0 else quot l r)
-      (la    , rb)    -> ap (ap (prim opQUOT) la) rb
-  applyHead fuel (ap (prim opMOD) a) b         =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (signedRemainder l r)
-      (la    , rb)    -> ap (ap (prim opMOD) la) rb
-  applyHead fuel (ap (prim opARSHIFT) a) b     =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (hsShiftR l (clampShift r r r))
-      (la    , rb)    -> ap (ap (prim opARSHIFT) la) rb
-  applyHead fuel (ap (prim opLSHIFT) a) b      =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (hsShiftL l (clampShift r r r))
-      (la    , rb)    -> ap (ap (prim opLSHIFT) la) rb
-  applyHead fuel (ap (prim opLT) a) b          =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> prim (if l < r then opDROP else opNIP)
-      (la    , rb)    -> ap (ap (prim opLT) la) rb
-  applyHead fuel (ap (prim opEQ) a) b          =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> prim (if l == r then opDROP else opNIP)
-      (la    , rb)    -> ap (ap (prim opEQ) la) rb
-  applyHead _ f a                              = ap f a
+  applyHead : Nat -> Heap -> Heap -> Heap
+  applyHead zero (prim opNOOP) x = x
+  applyHead zero (ap (prim opDROP) x) _ = x
+  applyHead zero (ap (prim opNIP) _) y = y
+  applyHead zero (ap (ap (prim opSWAP) f) x) y = ap (ap f y) x
+  applyHead zero (ap (prim opEXECUTE) f) x = ap f x
+  applyHead zero (ap (prim opADD) a) b = evalBinary opADD a b
+  applyHead zero (ap (prim opSUB) a) b = evalBinary opSUB a b
+  applyHead zero (ap (prim opMUL) a) b = evalBinary opMUL a b
+  applyHead zero (ap (prim opQUOT) a) b = evalBinary opQUOT a b
+  applyHead zero (ap (prim opMOD) a) b = evalBinary opMOD a b
+  applyHead zero (ap (prim opARSHIFT) a) b = evalBinary opARSHIFT a b
+  applyHead zero (ap (prim opLSHIFT) a) b = evalBinary opLSHIFT a b
+  applyHead zero (ap (prim opLT) a) b = evalBinary opLT a b
+  applyHead zero (ap (prim opEQ) a) b = evalBinary opEQ a b
+  applyHead zero f a = ap f a
+
+  applyHead (suc fuel) (prim opNOOP) x = unwind fuel x
+  applyHead (suc fuel) (ap (prim opDROP) x) _ = unwind fuel x
+  applyHead (suc fuel) (ap (prim opNIP) _) y = unwind fuel y
+  applyHead (suc fuel) (ap (ap (prim opSWAP) f) x) y = unwind fuel (ap (ap f y) x)
+  applyHead (suc fuel) (ap (prim opEXECUTE) f) x = unwind fuel (ap f x)
+  applyHead (suc fuel) (ap (prim opADD) a) b = evalBinary opADD (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opSUB) a) b = evalBinary opSUB (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opMUL) a) b = evalBinary opMUL (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opQUOT) a) b = evalBinary opQUOT (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opMOD) a) b = evalBinary opMOD (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opARSHIFT) a) b = evalBinary opARSHIFT (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opLSHIFT) a) b = evalBinary opLSHIFT (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opLT) a) b = evalBinary opLT (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opEQ) a) b = evalBinary opEQ (unwind fuel a) (unwind fuel b)
+  applyHead (suc _) f a = ap f a
 
 -- 5. V79 #01 Winner Hyperparameters (gamma=0.995, StdCNN2D, IQN31, Single, ns=4, ms=2, mt=3)
 record Hyper : Set where
@@ -327,10 +335,11 @@ cnn2d q1 sh k0 k1 pix =
       p1 = qmul sh k1 s0
   in qm4GeLUAff q1 q1 q1 q1 sh p1 p1 p1 p1 p1 p1 p1
 
-powIAff : Int -> Int -> Int
-powIAff b e = if e <= 0 then 1 else intMul b (powIAff b (intSub e 1))
+powIAff : Int -> Nat -> Int
+powIAff b zero = 1
+powIAff b (suc e) = intMul b (powIAff b e)
 
-fortuneNumAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
+fortuneNumAff : Nat -> Nat -> Int -> Int -> Int -> Int -> Nat -> Nat -> Int
 fortuneNumAff d0 d1 s0 s1 t0 t1 d2 d3 =
   monusAff (powIAff s0 d0) (powIAff s1 d1) (powIAff (monusAff t0 t1 1 1) d2) (powIAff (monusAff t0 t1 1 1) d3)
 
@@ -338,7 +347,7 @@ bellmanBirthdayPolicyScore : Int -> Int -> Int -> Int -> Int -> Int -> Int -> In
 bellmanBirthdayPolicyScore numF sPowK mBins nSamp0 nSamp1 rew pen =
   intSub (intMul numF rew) (quot (intMul (intMul sPowK pen) (intMul nSamp0 (intSub nSamp1 1))) (intMul 2 mBins))
 
-bertrandPayoffAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
+bertrandPayoffAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 bertrandPayoffAff sh0 sh1 p1a p1b p1c p1d p2a p2b mc0 mc1 dMax0 dMax1 =
   if p1a < p2a then hsShiftR (intMul (intSub p1b mc0) (intSub dMax0 p1c)) sh0
   else if p1d == p2b then hsShiftR (intMul (intSub p1b mc1) (intSub dMax1 p1c)) (intAdd sh1 1)
