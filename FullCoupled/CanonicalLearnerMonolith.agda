@@ -144,20 +144,25 @@ data _⊢_ : Ctx -> J -> Set where
 -- 4. Native Agda2HS Data.Bits Binding + Clamped Affine pForth Words <-> MicroHS (eval.c)
 
 
-NOOP : ∀ {a : Set} -> a -> a
-NOOP x = x
+-- pForth NOOP
+noopWord : ∀ {a : Set} -> a -> a
+noopWord x = x
 
-DROP : ∀ {a b : Set} -> a -> b -> a
-DROP kept _ = kept
+-- pForth DROP
+ dropWord : ∀ {a b : Set} -> a -> b -> a
+dropWord kept _ = kept
 
-NIP : ∀ {a b : Set} -> a -> b -> b
-NIP _ top = top
+-- pForth NIP
+nipWord : ∀ {a b : Set} -> a -> b -> b
+nipWord _ top = top
 
-SWAP : ∀ {a b c : Set} -> (a -> b -> c) -> b -> a -> c
-SWAP fn b a = fn a b
+-- pForth SWAP
+swapWord : ∀ {a b c : Set} -> (a -> b -> c) -> b -> a -> c
+swapWord fn b a = fn a b
 
-EXECUTE : ∀ {a b : Set} -> (a -> b) -> a -> b
-EXECUTE fn arg = seq arg (fn arg)
+-- pForth EXECUTE
+executeWord : ∀ {a b : Set} -> (a -> b) -> a -> b
+executeWord fn arg = seq arg (fn arg)
 
 intAdd : Int -> Int -> Int
 intAdd left right = (_+_) left right
@@ -598,11 +603,11 @@ stepModel hp
       (nwog , nwogv)= magStreamStep hp wog wogv dOg f0 lr2 invVel shVel optCert
   in seq hNxt (MkModel nk0 nkv0 nk1 nkv1 nwi nwiv nwig nwivg nwfg nwfgv nwog nwogv nvw nvv naw nav nwq nwqv cNxt hNxt)
 
-{-# COMPILE AGDA2HS NOOP #-}
-{-# COMPILE AGDA2HS DROP #-}
-{-# COMPILE AGDA2HS NIP #-}
-{-# COMPILE AGDA2HS SWAP #-}
-{-# COMPILE AGDA2HS EXECUTE #-}
+{-# COMPILE AGDA2HS noopWord #-}
+{-# COMPILE AGDA2HS dropWord #-}
+{-# COMPILE AGDA2HS nipWord #-}
+{-# COMPILE AGDA2HS swapWord #-}
+{-# COMPILE AGDA2HS executeWord #-}
 {-# COMPILE AGDA2HS clampShift #-}
 {-# COMPILE AGDA2HS ARSHIFT #-}
 {-# COMPILE AGDA2HS LSHIFT #-}
