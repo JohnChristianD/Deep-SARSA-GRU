@@ -16,6 +16,7 @@ module FullCoupled.CanonicalLearnerMonolith where
 open import Agda.Builtin.Equality.Rewrite
 open import Agda.Builtin.Int using (pos)
 open import Haskell.Prelude
+open import Haskell.Prim using (monusNat)
 
 -- 1. Stock Agda2HS-Compatible (--with-K) Impredicative Set0 Codes via Confluent Depth Rewriting
 data Depth : Set where
@@ -175,12 +176,6 @@ intMul left right = (_*_) left right
 
 -- A bounded binary long division over Nat. Each recursive call consumes
 -- one bit, so quotient construction is total and has a fixed 64-step bound.
-natMonus : Nat -> Nat -> Nat
-natMonus n zero = n
-natMonus zero (suc m) = zero
-natMonus (suc n) (suc m) = natMonus n m
-{-# COMPILE AGDA2HS natMonus #-}
-
 powerOfTwo : Nat -> Nat
 powerOfTwo zero = 1
 powerOfTwo (suc n) = powerOfTwo n + powerOfTwo n
@@ -192,7 +187,7 @@ natDivBits n d (suc bit) =
   let place = powerOfTwo bit
       chunk = d * place
   in if chunk <= n
-     then place + natDivBits (natMonus n chunk) d bit
+     then place + natDivBits (monusNat n chunk) d bit
      else natDivBits n d bit
 {-# COMPILE AGDA2HS natDivBits #-}
 
@@ -229,7 +224,7 @@ hsShiftR value amount with isNegativeInt value
 ... | True =
   let divisor = powerOfTwo (shiftAmount amount)
       magnitude = unsafeIntToNat (absInt value)
-      roundedNumerator = natMonus (magnitude + divisor) 1
+      roundedNumerator = monusNat (magnitude + divisor) 1
   in negateInt (intFromMagnitude (natQuot roundedNumerator divisor))
 {-# COMPILE AGDA2HS hsShiftR #-}
 
