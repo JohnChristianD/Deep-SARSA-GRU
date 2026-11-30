@@ -490,7 +490,7 @@ bertrandMagStreamQStep qOld0 qOld1 pay vDen lr =
 @0 optCtx = (ε ∷ (○ (↓ (↑ 𝟙)) , ■)) ∷ (● (↑ 𝟙) , □)
 
 @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
-optCert = affineDrop (var zVar)
+optCert = var (sVar zVar)
 
 magStreamStep :
   Hyper -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
