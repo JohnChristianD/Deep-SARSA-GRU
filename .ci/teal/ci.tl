@@ -209,6 +209,7 @@ local function check_agda_learner()
    run_checked(
       "require local integer and bit compatibility modules",
       "test -s Compat/Data/Int.agda && test -s Compat/Data/Bits.agda"
+         .. " && grep -Fq 'open import Compat.Data.Int using (quot)' " .. shell_quote(source)
          .. " && grep -Fq 'quotNegativeNumeratorTruncatesTowardZero' Compat/Data/Int.agda"
          .. " && grep -Fq 'scaleDivisors (monusNat fuel 1) dividend' Compat/Data/Int.agda"
          .. " && grep -Fq 'scaleDivisorsZeroFuel = refl' Compat/Data/Int.agda"
