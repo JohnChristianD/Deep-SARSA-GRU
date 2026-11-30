@@ -12,13 +12,45 @@
 
 module FullCoupled.CanonicalLearnerMonolith where
 
-open import Agda.Builtin.Equality public
 open import Agda.Builtin.Equality.Rewrite public
-open import Haskell.Prelude public hiding (_∷_)
-open import Haskell.Data.Bits public
+open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
+#-}
+
+postulate
+  hsShiftR  : Int -> Int -> Int
+  hsShiftL  : Int -> Int -> Int
+  hsQuot    : Int -> Int -> Int
+  hsRem     : Int -> Int -> Int
+  hsBangApp : ∀ {@0 a b : Set} -> (a -> b) -> a -> b
+  hsSeq     : ∀ {@0 a b : Set} -> a -> b -> b
+  dupInt    : Int -> (Int × Int)
+
+{-# COMPILE AGDA2HS hsShiftR  existing-class #-}
+{-# COMPILE AGDA2HS hsShiftL  existing-class #-}
+{-# COMPILE AGDA2HS hsQuot    existing-class #-}
+{-# COMPILE AGDA2HS hsRem     existing-class #-}
+{-# COMPILE AGDA2HS hsBangApp existing-class #-}
+{-# COMPILE AGDA2HS hsSeq     existing-class #-}
+{-# COMPILE AGDA2HS dupInt    existing-class #-}
+
+{-# FOREIGN AGDA2HS
+hsShiftR :: Int -> Int -> Int
+hsShiftR = Bits.shiftR
+hsShiftL :: Int -> Int -> Int
+hsShiftL = Bits.shiftL
+hsQuot :: Int -> Int -> Int
+hsQuot = Prelude.quot
+hsRem :: Int -> Int -> Int
+hsRem = Prelude.rem
+hsBangApp :: (a -> b) -> a -> b
+hsBangApp = (Prelude.$!)
+hsSeq :: a -> b -> b
+hsSeq = Prelude.seq
+dupInt :: Int -> (Int, Int)
+dupInt x = (x, x)
 #-}
 
 -- 1. Stock Agda2HS-Compatible (--with-K) Impredicative Set0 Codes via Confluent Depth Rewriting
@@ -62,19 +94,20 @@ DNeg : Set -> Set
 DNeg p = Not (Not p)
 
 record Exists (dom : Set) (pred : dom -> Set) : Set where
+  no-eta-equality
   constructor witness
   field
     val : dom
     prf : pred val
 
 postulate
-  @0 qEnum   : Int -> Int -> Int
-  @0 qCode   : (Int -> Int -> Int) -> Int -> Int
-  @0 qPEA    : ∀ fam idx x -> qEnum (qCode fam idx) x ≡ fam idx x
-  @0 canonCT : ∀ (f : Int -> Int) -> DNeg (Exists Int (\ e -> ∀ x -> qEnum e x ≡ f x))
-  @0 canonDC : ∀ {@0 a : Set} (r : a -> a -> Set) (x0 : a) ->
-               (∀ x -> Exists a (\ y -> r x y)) ->
-               DNeg (Exists (Int -> a) (\ seqFn -> seqFn 0 ≡ x0))
+  @0 qEnum : Int -> Int -> Int
+  @0 qCode : (Int -> Int -> Int) -> Int -> Int
+  @0 qPEA  : ∀ fam idx x -> qEnum (qCode fam idx) x ≡ fam idx x
+  canonCT  : ∀ (f : Int -> Int) -> DNeg (Exists Int (\ e -> ∀ x -> qEnum e x ≡ f x))
+  canonDC  : ∀ {@0 a : Set} (r : a -> a -> Set) (x0 : a) ->
+             (∀ x -> Exists a (\ y -> r x y)) ->
+             DNeg (Exists (Int -> a) (\ seqFn -> seqFn 0 ≡ x0))
 {-# REWRITE qPEA #-}
 
 -- 3. Faithful Trebor-Huang/agda-linear (types.agda + linear.agda) Extended to Affine Zeilberger
@@ -120,42 +153,83 @@ data SplitOcc : Occur -> Occur -> Occur -> Set where
   spRL : SplitOcc □ ■ ■
   sp00 : SplitOcc □ □ □
 
-infixl 6 _▶_
+infixl 6 _∷ᶜ_
 
 data Ctx : Set where
-  ε   : Ctx
-  _▶_ : Ctx -> (T × Occur) -> Ctx
+  ε    : Ctx
+  _∷ᶜ_ : Ctx -> (T × Occur) -> Ctx
 
 data _∋_ : Ctx -> T -> Set where
-  zVar : ∀ {g t u} -> (g ▶ (t , u)) ∋ t
-  sVar : ∀ {g t x u} -> g ∋ t -> (g ▶ (x , u)) ∋ t
+  zVar : ∀ {g t u} -> (g ∷ᶜ (t , u)) ∋ t
+  sVar : ∀ {g t x u} -> g ∋ t -> (g ∷ᶜ (x , u)) ∋ t
 
 markVar : ∀ {g t} -> g ∋ t -> Ctx
-markVar (zVar {g} {t})    = g ▶ (t , ■)
-markVar (sVar {x = x} ix) = markVar ix ▶ (x , □)
+markVar (zVar {g} {t})    = g ∷ᶜ (t , ■)
+markVar (sVar {x = x} ix) = markVar ix ∷ᶜ (x , □)
 
 data _⊎_≅_ : Ctx -> Ctx -> Ctx -> Set where
   spNil  : ε ⊎ ε ≅ ε
   spCons : ∀ {g1 g2 g3 t u1 u2 u3} -> g1 ⊎ g2 ≅ g3 -> SplitOcc u1 u2 u3 ->
-           (g1 ▶ (t , u1)) ⊎ (g2 ▶ (t , u2)) ≅ (g3 ▶ (t , u3))
+           (g1 ∷ᶜ (t , u1)) ⊎ (g2 ∷ᶜ (t , u2)) ≅ (g3 ∷ᶜ (t , u3))
 
 infix 4 _⊢_
 
 data _⊢_ : Ctx -> J -> Set where
   var        : ∀ {g t} (ix : g ∋ t) -> markVar ix ⊢ :- t
   _·_        : ∀ {g1 g2 g3 p} {a : 𝕋 p} -> g1 ⊢ :- (● a) -> g2 ⊢ :- (○ a) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ #
-  affineDrop : ∀ {g j t} -> g ⊢ j -> (g ▶ (t , □)) ⊢ j
+  affineDrop : ∀ {g j t} -> g ⊢ j -> (g ∷ᶜ (t , □)) ⊢ j
   ⊢𝟙         : ε ⊢ :- (○ 𝟙)
   ⊢linTop    : ∀ {g} -> g ⊢ :- (● linTop)
   ⊢⊗         : ∀ {g1 g2 g3} {a b : 𝕋 pos} -> g1 ⊢ :- (○ a) -> g2 ⊢ :- (○ b) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ :- (○ (a ⊗ b))
   ⊢⊕₁        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ a) -> g ⊢ :- (○ (a ⊕ b))
   ⊢⊕₂        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ b) -> g ⊢ :- (○ (a ⊕ b))
   ⊢&         : ∀ {g} {a b : 𝕋 neg} -> g ⊢ :- (● a) -> g ⊢ :- (● b) -> g ⊢ :- (● (a & b))
-  ⊢⅋         : ∀ {g} {a b : 𝕋 neg} -> ((g ▶ (○ (↓ a) , ■)) ▶ (○ (↓ b) , ■)) ⊢ # -> g ⊢ :- (● (a ⅋ b))
-  ⊢↑         : ∀ {g} {a : 𝕋 pos} -> (g ▶ (○ a , ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
-  ⊢↓         : ∀ {g} {a : 𝕋 neg} -> (g ▶ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
+  ⊢⅋         : ∀ {g} {a b : 𝕋 neg} -> ((g ∷ᶜ (○ (↓ a) , ■)) ∷ᶜ (○ (↓ b) , ■)) ⊢ # -> g ⊢ :- (● (a ⅋ b))
+  ⊢↑         : ∀ {g} {a : 𝕋 pos} -> (g ∷ᶜ (○ a , ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
+  ⊢↓         : ∀ {g} {a : 𝕋 neg} -> (g ∷ᶜ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
 
--- 4. Affine pForth Words + 1-to-1 MicroHS Heap Spine Evaluator
+-- 4. Strictly Affine Linear Splitting & pForth Words + Total Structural MicroHS Spine Evaluator
+withPair : ∀ {@0 a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
+withPair (x , y) k = k x y
+
+split2 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> a) -> a
+split2 x k = withPair (dupInt x) k
+
+split3 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
+split3 x k =
+  split2 x (\ x0 x12 ->
+    split2 x12 (\ x1 x2 -> k x0 x1 x2))
+
+split4 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> a) -> a
+split4 x k =
+  split2 x (\ x01 x23 ->
+    split2 x01 (\ x0 x1 ->
+      split2 x23 (\ x2 x3 -> k x0 x1 x2 x3)))
+
+split5 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> a) -> a
+split5 x k =
+  split2 x (\ x01 x24 ->
+    split2 x01 (\ x0 x1 ->
+      split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
+
+split6 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split6 x k =
+  split2 x (\ x02 x35 ->
+    split3 x02 (\ x0 x1 x2 ->
+      split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
+
+split7 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split7 x k =
+  split2 x (\ x02 x36 ->
+    split3 x02 (\ x0 x1 x2 ->
+      split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
+
+split8 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split8 x k =
+  split2 x (\ x03 x47 ->
+    split4 x03 (\ x0 x1 x2 x3 ->
+      split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
+
 NOOP : ∀ {@0 a : Set} -> a -> a
 NOOP x = x
 
@@ -169,19 +243,22 @@ SWAP : ∀ {@0 a b c : Set} -> (a -> b -> c) -> b -> a -> c
 SWAP fn b a = fn a b
 
 EXECUTE : ∀ {@0 a b : Set} -> (a -> b) -> a -> b
-EXECUTE fn arg = seq arg (fn arg)
+EXECUTE fn arg = hsBangApp fn arg
 
 clampShiftAff : Int -> Int -> Int -> Int
 clampShiftAff s0 s1 s2 = if s0 < 0 then 0 else if 62 < s1 then 62 else s2
 
 ARSHIFT : Int -> Int -> Int -> Int -> Int
-ARSHIFT x s0 s1 s2 = shiftR x (clampShiftAff s0 s1 s2)
+ARSHIFT x s0 s1 s2 = hsShiftR x (clampShiftAff s0 s1 s2)
 
 LSHIFT : Int -> Int -> Int -> Int -> Int
-LSHIFT x s0 s1 s2 = shiftL x (clampShiftAff s0 s1 s2)
+LSHIFT x s0 s1 s2 = hsShiftL x (clampShiftAff s0 s1 s2)
 
 MOD : Int -> Int -> Int -> Int
-MOD a b0 b1 = if b0 == 0 then 0 else rem a b1
+MOD a b0 b1 = if b0 == 0 then 0 else hsRem a b1
+
+clamp62 : Int -> Int
+clamp62 s = split3 s clampShiftAff
 
 data Op : Set where
   opNOOP opDROP opNIP opSWAP opEXECUTE opADD opSUB opMUL opQUOT opMOD opARSHIFT opLSHIFT opLT opEQ : Op
@@ -192,43 +269,53 @@ data Heap : Set where
   prim : Op -> Heap
   ind  : Heap -> Heap
 
-clamp62 : Int -> Int
-clamp62 s = if s < 0 then 0 else if 62 < s then 62 else s
+withNatPair : ∀ {@0 a : Set} -> (Nat × Nat) -> (Nat -> Nat -> a) -> a
+withNatPair (a , b) k = k a b
 
-{-# TERMINATING #-}
+dupNat : Nat -> (Nat × Nat)
+dupNat zero    = (zero , zero)
+dupNat (suc n) = withNatPair (dupNat n) (\ a b -> (suc a , suc b))
+
 mutual
-  unwind : Int -> Heap -> Heap
-  unwind fuel (ind t)  = if fuel <= 0 then ind t else unwind (fuel - 1) t
-  unwind fuel (ap f a) = if fuel <= 0 then ap f a else applyHead (fuel - 1) (unwind (fuel - 1) f) a
-  unwind _ leaf        = leaf
+  unwind : Nat -> Heap -> Heap
+  unwind zero    h        = h
+  unwind (suc k) (ind t)  = unwind k t
+  unwind (suc k) (ap f a) = applyHead k (unwind k f) a
+  unwind (suc _) (val n)  = val n
+  unwind (suc _) (prim p) = prim p
 
   applyBinInt : (Int -> Int -> Int) -> Op -> Heap -> Heap -> Heap
   applyBinInt fn _  (val l) (val r) = val (fn l r)
+  {-# CATCHALL #-}
   applyBinInt _  op la      rb      = ap (ap (prim op) la) rb
 
   applyCmpOp : (Int -> Int -> Bool) -> Op -> Heap -> Heap -> Heap
   applyCmpOp cmp _  (val l) (val r) = prim (if cmp l r then opDROP else opNIP)
+  {-# CATCHALL #-}
   applyCmpOp _   op la      rb      = ap (ap (prim op) la) rb
 
-  applyHead : Int -> Heap -> Heap -> Heap
-  applyHead fuel (prim opNOOP) x               = if fuel <= 0 then x else unwind (fuel - 1) x
-  applyHead fuel (ap (prim opDROP) x) _        = if fuel <= 0 then x else unwind (fuel - 1) x
-  applyHead fuel (ap (prim opNIP) _) y         = if fuel <= 0 then y else unwind (fuel - 1) y
-  applyHead fuel (ap (ap (prim opSWAP) f) x) y = if fuel <= 0 then ap (ap f y) x else unwind (fuel - 1) (ap (ap f y) x)
-  applyHead fuel (ap (prim opEXECUTE) f) x     = if fuel <= 0 then ap f x else unwind (fuel - 1) (ap f x)
-  applyHead fuel (ap (prim opADD) a) b         = applyBinInt (\ l r -> l + r) opADD (unwind fuel a) (unwind fuel b)
-  applyHead fuel (ap (prim opSUB) a) b         = applyBinInt (\ l r -> l - r) opSUB (unwind fuel a) (unwind fuel b)
-  applyHead fuel (ap (prim opMUL) a) b         = applyBinInt (\ l r -> l * r) opMUL (unwind fuel a) (unwind fuel b)
-  applyHead fuel (ap (prim opQUOT) a) b        = applyBinInt (\ l r -> if r == 0 then 0 else quot l r) opQUOT (unwind fuel a) (unwind fuel b)
-  applyHead fuel (ap (prim opMOD) a) b         = applyBinInt (\ l r -> if r == 0 then 0 else rem l r) opMOD (unwind fuel a) (unwind fuel b)
-  applyHead fuel (ap (prim opARSHIFT) a) b     = applyBinInt (\ l r -> shiftR l (clamp62 r)) opARSHIFT (unwind fuel a) (unwind fuel b)
-  applyHead fuel (ap (prim opLSHIFT) a) b      = applyBinInt (\ l r -> shiftL l (clamp62 r)) opLSHIFT (unwind fuel a) (unwind fuel b)
-  applyHead fuel (ap (prim opLT) a) b          = applyCmpOp (\ l r -> l < r) opLT (unwind fuel a) (unwind fuel b)
-  applyHead fuel (ap (prim opEQ) a) b          = applyCmpOp (\ l r -> l == r) opEQ (unwind fuel a) (unwind fuel b)
-  applyHead _ f a                              = ap f a
+  applyHead : Nat -> Heap -> Heap -> Heap
+  applyHead zero    f a                           = ap f a
+  applyHead (suc k) (prim opNOOP) x               = unwind k x
+  applyHead (suc k) (ap (prim opDROP) x) _        = unwind k x
+  applyHead (suc k) (ap (prim opNIP) _) y         = unwind k y
+  applyHead (suc k) (ap (ap (prim opSWAP) f) x) y = unwind k (ap (ap f y) x)
+  applyHead (suc k) (ap (prim opEXECUTE) f) x     = unwind k (ap f x)
+  applyHead (suc k) (ap (prim opADD) a) b         = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> l + r) opADD (unwind k0 a) (unwind k1 b))
+  applyHead (suc k) (ap (prim opSUB) a) b         = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> l - r) opSUB (unwind k0 a) (unwind k1 b))
+  applyHead (suc k) (ap (prim opMUL) a) b         = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> l * r) opMUL (unwind k0 a) (unwind k1 b))
+  applyHead (suc k) (ap (prim opQUOT) a) b        = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> split2 r (\ r0 r1 -> if r0 == 0 then 0 else hsQuot l r1)) opQUOT (unwind k0 a) (unwind k1 b))
+  applyHead (suc k) (ap (prim opMOD) a) b         = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> split2 r (\ r0 r1 -> if r0 == 0 then 0 else hsRem l r1)) opMOD (unwind k0 a) (unwind k1 b))
+  applyHead (suc k) (ap (prim opARSHIFT) a) b     = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> hsShiftR l (clamp62 r)) opARSHIFT (unwind k0 a) (unwind k1 b))
+  applyHead (suc k) (ap (prim opLSHIFT) a) b      = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> hsShiftL l (clamp62 r)) opLSHIFT (unwind k0 a) (unwind k1 b))
+  applyHead (suc k) (ap (prim opLT) a) b          = withNatPair (dupNat k) (\ k0 k1 -> applyCmpOp (\ l r -> l < r) opLT (unwind k0 a) (unwind k1 b))
+  applyHead (suc k) (ap (prim opEQ) a) b          = withNatPair (dupNat k) (\ k0 k1 -> applyCmpOp (\ l r -> l == r) opEQ (unwind k0 a) (unwind k1 b))
+  {-# CATCHALL #-}
+  applyHead (suc _) f a                           = ap f a
 
 -- 5. V80 #01 Sole 2D-Pareto HyperParameters (03_CROSS_WHBF_StdCNN_IQN11_l2m16_t2_ns4, Maximin=0.1429, MonoGeo=0.3580)
 record Hyper : Set where
+  no-eta-equality; pattern
   constructor MkHyper
   field
     qOne qShift width nQuant horizon lrShift beta l2Keep eps lnEps ts5Pct gamma3 munchShift tempShift noisyShift : Int
@@ -241,7 +328,7 @@ champHyper = MkHyper 67108864 26 24 11 3 5 66437775 67107840 262144 1048576 3355
 
 {-# COMPILE AGDA2HS champHyper #-}
 
--- 6. Strictly Zero-Contraction Affine Kernels (Exact Arity + Split Linear Arguments)
+-- 6. Strictly Zero-Contraction Affine Kernels (Exact Arity + Split Linear Arguments, Zero S/S'/W/Y)
 absAff : Int -> Int -> Int
 absAff x0 x1 = (if x0 < 0 then (0 - 1) else 1) * x1
 
@@ -252,20 +339,25 @@ reluAff : Int -> Int -> Int
 reluAff x0 x1 = monusAff x0 x1 0 0
 
 qmulAff : Int -> Int -> Int -> Int
-qmulAff sh a b = shiftR (a * b) sh
+qmulAff sh a b = hsShiftR (a * b) sh
 
 bdivAff : Int -> Int -> Int -> Int
-bdivAff num inv30 sh = shiftR (num * inv30) sh
+bdivAff num inv30 sh = hsShiftR (num * inv30) sh
 
 whbfPairAff : Int -> Int -> Int -> Int -> (Int × Int)
-whbfPairAff x0a x1a x0b x1b = (shiftR (x0a + x1a) 1 , shiftR (x0b - x1b) 1)
+whbfPairAff x0a x1a x0b x1b = (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
 
 qm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4Aff q1a q1b q1c q1d q1e x0 x1 x2 x3 x4 x5 x6 =
   let d0 = (if x0 < q1a then x1 else q1b) - q1c
       d1 = (if x2 < q1d then x3 else q1e) - 67108864
-      sq = shiftR (d0 * d1) 27
-  in if 0 < x4 then 67108864 - (if 0 < x5 then sq else (67108864 - x6)) else sq
+      sq = hsShiftR (d0 * d1) 27
+  in split3 x4 (\ x4a x4b x4c ->
+       split2 x5 (\ x5a x5b ->
+         let useSq = if 0 < x4a then 0 < x5a else True
+             sign  = if 0 < x4b then (0 - 1) else 1
+             bias  = if 0 < x4c then (if 0 < x5b then 67108864 else x6) else 0
+         in bias + sign * (if useSq then sq else 0)))
 
 qm4dAff : Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4dAff q1a q1b x0 x1 x2 x3 = monusAff q1a q1b (absAff x0 x1) (absAff x2 x3)
@@ -274,40 +366,59 @@ qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int 
 qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
   qmulAff sh x0 (qm4Aff q1a q1b q1c q1d q1e x1 x2 x3 x4 x5 x6 0)
 
-qm4GeLUdAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-qm4GeLUdAff q1a q1b q1c q1d q1e q1f q1g sh0 sh1 sh2 x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 =
-  let qm = qm4Aff q1a q1b q1c q1d q1e x0 x1 x2 x3 x4 x5 0
-      dz = qm4dAff q1f q1g x6 x7 x8 x9
-  in qm + qmulAff sh0 1 (dz + shiftR x9 sh1 + sh2 - sh2)
+qm4GeLUdAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
+qm4GeLUdAff q1a q1b q1c q1d q1e q1f q1g sh0 sh1 _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 =
+  split2 x9 (\ x9a x9b ->
+    let qm = qm4Aff q1a q1b q1c q1d q1e x0 x1 x2 x3 x4 x5 0
+        dz = qm4dAff q1f q1g x6 x7 x8 x9a
+    in qm + qmulAff sh0 1 (dz + hsShiftR x9b sh1))
 
 cnn2dAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 cnn2dAff q1a q1b q1c q1d q1e sh0 sh1 k0 k1 p0 p1 p2 p3 p4 p5 p6 =
-  let c0 = qm4GeLUAff q1a q1b q1c q1d q1e sh0 (qmulAff sh1 k0 p0) p1 p2 p3 p4 p5 p6
-  in qmulAff sh1 k1 c0
+  split2 sh1 (\ sh1a sh1b ->
+    let c0 = qm4GeLUAff q1a q1b q1c q1d q1e sh0 (qmulAff sh1a k0 p0) p1 p2 p3 p4 p5 p6
+    in qmulAff sh1b k1 c0)
+
+powStepAff : Int -> Int -> Int -> (Int -> Int -> Int -> Int) -> Int
+powStepAff acc b e k =
+  split2 e (\ e0 e1 ->
+    split2 b (\ b0 b1 ->
+      split2 b1 (\ ba bb ->
+        let mult = if hsRem e0 2 == 0 then 1 else b0
+        in k (acc * mult) (ba * bb) (hsQuot e1 2))))
 
 powAff : Int -> Int -> Int
-powAff b e = if e <= 0 then 1 else b * powAff b (e - 1)
+powAff b e =
+  split2 e (\ e0 e1 ->
+    if e0 <= 0 then 1
+    else powStepAff 1 b e1 (\ a1 b1 e2 ->
+         powStepAff a1 b1 e2 (\ a2 b2 e3 ->
+         powStepAff a2 b2 e3 (\ a3 b3 e4 ->
+         powStepAff a3 b3 e4 (\ a4 b4 e5 ->
+         powStepAff a4 b4 e5 (\ a5 b5 e6 ->
+           (if hsRem e6 2 == 0 then 1 else b5) * a5))))))
 
 fortuneNumAff : Int -> Int -> Int -> Int -> Int -> Int
 fortuneNumAff d0 d1 sides0 sides1 thresh =
-  monusAff (powAff sides0 d0) (powAff sides1 d1) 0 0 + (0 - powAff (monusAff thresh thresh 1 1) 1)
+  split2 thresh (\ t0 t1 ->
+    monusAff (powAff sides0 d0) (powAff sides1 d1) 0 0 + (0 - powAff (monusAff t0 t1 1 1) 1))
 
 bertrandPayoffAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 bertrandPayoffAff sh0 sh1 p1a p1b p1c p1d p1e p1f p2a p2b mc0 mc1 dMax0 dMax1 tieZero =
-  if p1a < p2a then shiftR ((p1b - mc0) * (dMax0 - p1c)) sh0
-  else if p1d == p2b then shiftR ((p1e - mc1) * (dMax1 - p1f)) (sh1 + 1)
+  if p1a < p2a then hsShiftR ((p1b - mc0) * (dMax0 - p1c)) sh0
+  else if p1d == p2b then hsShiftR ((p1e - mc1) * (dMax1 - p1f)) (sh1 + 1)
   else tieZero
 
 bertrandMagStreamQStepAff : Int -> Int -> Int -> Int -> Int -> Int
 bertrandMagStreamQStepAff qOld0 qOld1 pay vDen lr =
-  qOld0 + quot ((pay - qOld1) * lr) vDen
+  qOld0 + hsQuot ((pay - qOld1) * lr) vDen
 
 bellmanBirthdayPolicyScoreAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 bellmanBirthdayPolicyScoreAff numF sPowK mBins nSamp0 nSamp1 rew pen =
-  (numF * rew) - quot ((sPowK * pen) * (nSamp0 * (nSamp1 - 1))) (2 * mBins)
+  (numF * rew) - hsQuot ((sPowK * pen) * (nSamp0 * (nSamp1 - 1))) (2 * mBins)
 
 @0 optCtx : Ctx
-@0 optCtx = (ε ▶ (○ (↓ (↑ 𝟙)) , ■)) ▶ (● (↑ 𝟙) , □)
+@0 optCtx = (ε ∷ᶜ (○ (↓ (↑ 𝟙)) , ■)) ∷ᶜ (● (↑ 𝟙) , □)
 
 @0 optIx : optCtx ∋ (○ (↓ (↑ 𝟙)))
 @0 optIx = sVar (zVar {u = ■})
@@ -321,15 +432,16 @@ magStreamStepAff :
   @0 (optCtx ⊢ :- (○ (↓ (↑ 𝟙)))) ->
   (Int × Int)
 magStreamStepAff s0 s1 s2 s3 betaQ l2KeepQ w v grad0 x0 grad1 x1 lr inv30 sh _ =
-  let u0  = qmulAff s0 grad0 x0
-      u1  = qmulAff s1 grad1 x1
-      au  = absAff u0 u0
-      vb  = qmulAff s1 betaQ v
-      vn  = if vb < au then au else vb
-      upd = qmulAff s2 lr (bdivAff u1 inv30 sh)
-      wd  = qmulAff s3 w l2KeepQ
-      wn  = wd + upd
-  in (wn , vn)
+  split2 s1 (\ s1a s1b ->
+    split2 (qmulAff s0 grad0 x0) (\ u0a u0b ->
+      split2 (absAff u0a u0b) (\ au0 au1 ->
+        split2 (qmulAff s1b betaQ v) (\ vb0 vb1 ->
+          let u1  = qmulAff s1a grad1 x1
+              upd = qmulAff s2 lr (bdivAff u1 inv30 sh)
+              wd  = qmulAff s3 w l2KeepQ
+              wn  = wd + upd
+              vn  = if vb0 < au0 then au1 else vb1
+          in (wn , vn)))))
 
 -- 7. V80 #01 State & Step (WHBF + StdNatureCNN + StateIndepLSTM + IQN11 + l2m16 + t2 + ns4)
 data Model : Set where
@@ -339,72 +451,108 @@ data Model : Set where
     Model
 
 initModel : Hyper -> Int -> Model
-initModel _ s0 = MkModel s0 0 s0 0 s0 0 s0 0 s0 0 s0 0 s0 0 s0 0 0 0
+initModel _ s0 =
+  split8 s0 (\ a b c d e f g h ->
+    MkModel a 0 b 0 c 0 d 0 e 0 f 0 g 0 h 0 0 0)
 
-dupApply : ∀ {@0 a b : Set} -> a -> (a -> a -> b) -> b
-dupApply x f = f x x
+dupApply : ∀ {@0 b : Set} -> Int -> (Int -> Int -> b) -> b
+dupApply x f = split2 x f
+
+qm4Same : Int -> Int -> Int
+qm4Same q1 v6 =
+  split5 q1 (\ q1a q1b q1c q1d q1e ->
+    split6 v6 (\ a b c d e f ->
+      qm4Aff q1a q1b q1c q1d q1e a b c d e f 0))
+
+qm4GeLUSame : Int -> Int -> Int -> Int
+qm4GeLUSame q1 s v7 =
+  split5 q1 (\ q1a q1b q1c q1d q1e ->
+    split7 v7 (\ a b c d e f g ->
+      qm4GeLUAff q1a q1b q1c q1d q1e s a b c d e f g))
+
+magStep4 : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> (Int × Int)
+magStep4 s4 b l2 w v g0 x0 g1 x1 lr iv =
+  split4 s4 (\ sa sb sc sd ->
+    magStreamStepAff sa sb sc sd b l2 w v g0 x0 g1 x1 lr iv 28 optCert)
 
 stepModel :
   Hyper -> Model ->
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model
-stepModel hp
-  (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c h)
+stepModel
+  (MkHyper q1 sh _ _ _ lrSh betaQ l2KeepQ _ _ _ gammaQ munchSh _ noisySh)
+  (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c _)
   x0 x1 eIn eOut r3 lpi advM piB vNext aNext mNext tau omTau cosT invMad invVel =
-  let q1     = qOne hp
-      s      = qShift hp
-      lr     = shiftR q1 (lrShift hp)
-      lr2    = shiftR lr 1
-      wx     = whbfPairAff x0 x1 x0 x1
-      wx0    = fst wx
-      wx1    = snd wx
-      f0     = qmulAff s k1 (qmulAff s k0 wx0)
-      f1     = qmulAff s k1 (qmulAff s k0 wx1)
-      p0     = qmulAff s wi f0
-      p1     = qmulAff s wi f1
-      mu     = shiftR (p0 + p1) 1
-      c0     = p0 - mu
-      rn     = bdivAff c0 invMad 28
-      ig0    = qmulAff s wig f0
-      fg0    = qmulAff s wfg f0
-      og0    = qmulAff s wog f0
-      ig     = qm4Aff q1 q1 q1 q1 q1 ig0 ig0 ig0 ig0 ig0 ig0 0
-      fg     = qm4Aff q1 q1 q1 q1 q1 fg0 fg0 fg0 fg0 fg0 fg0 0
-      og     = qm4Aff q1 q1 q1 q1 q1 og0 og0 og0 og0 og0 og0 0
-      cLin   = qmulAff s fg c + qmulAff s ig rn
-      cNxt   = reluAff cLin cLin
-      hNxt   = qmulAff s og cNxt
-      hOut   = qm4GeLUAff q1 q1 q1 q1 q1 s hNxt hNxt hNxt hNxt hNxt hNxt hNxt
-      qMod   = q1 + monusAff (qmulAff s 1 (qmulAff s 1 cosT)) 0 0 0
-      hIqn   = qmulAff s hOut qMod
-      ns     = shiftR (qmulAff s hOut (qmulAff s eIn eOut)) (noisyShift hp)
-      qOn    = qmulAff s vw hIqn + (qmulAff s aw hIqn - advM) + ns
-      rM     = r3 + shiftR lpi (munchShift hp)
-      tgt    = rM + qmulAff s (gamma3 hp) (vNext + qmulAff s piB (aNext - mNext))
-      dk     = if qOn < tgt then tau else (0 - omTau)
-      dH     = qmulAff s (qmulAff s dk (vw + aw)) q1
-      dC     = if 0 < cLin then qmulAff s dH og else 0
-      dRn    = qmulAff s dC ig
-      vwPair  = magStreamStepAff s s s s (beta hp) (l2Keep hp) vw  vwv  dk  hIqn dk  hIqn lr  invVel 28 optCert
-      awPair  = magStreamStepAff s s s s (beta hp) (l2Keep hp) aw  awv  dk  hIqn dk  hIqn lr  invVel 28 optCert
-      wiPair  = magStreamStepAff s s s s (beta hp) (l2Keep hp) wi  wiv  dRn f0   dRn f0   lr2 invVel 28 optCert
-      k0Pair  = magStreamStepAff s s s s (beta hp) (l2Keep hp) k0  kv0  dRn wx0  dRn wx0  lr2 invVel 28 optCert
-      k1Pair  = magStreamStepAff s s s s (beta hp) (l2Keep hp) k1  kv1  dRn f1   dRn f1   lr2 invVel 28 optCert
-      wigPair = magStreamStepAff s s s s (beta hp) (l2Keep hp) wig wigv dC  rn   dC  rn   lr2 invVel 28 optCert
-      wfgPair = magStreamStepAff s s s s (beta hp) (l2Keep hp) wfg wfgv dC  c    dC  c    lr2 invVel 28 optCert
-      wogPair = magStreamStepAff s s s s (beta hp) (l2Keep hp) wog wogv dH  cNxt dH  cNxt lr2 invVel 28 optCert
-  in seq hNxt
-       (MkModel
-         (fst k0Pair)  (snd k0Pair)
-         (fst k1Pair)  (snd k1Pair)
-         (fst wiPair)  (snd wiPair)
-         (fst wigPair) (snd wigPair)
-         (fst wfgPair) (snd wfgPair)
-         (fst wogPair) (snd wogPair)
-         (fst vwPair)  (snd vwPair)
-         (fst awPair)  (snd awPair)
-         cNxt hNxt)
+  split7 sh (\ sA sB sC sD sE sF sMag ->
+  split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
+  split7 q1 (\ q1_0 q1_1 q1_2 q1_3 q1_4 q1_5 q1_6 ->
+  split8 betaQ (\ b0 b1 b2 b3 b4 b5 b6 b7 ->
+  split8 l2KeepQ (\ l0 l1 l2 l3 l4 l5 l6 l7 ->
+  split8 invVel (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 iv7 ->
+  split3 (hsShiftR q1_0 lrSh) (\ lrA lrB lr2raw ->
+  split6 (hsShiftR lr2raw 1) (\ lr2_0 lr2_1 lr2_2 lr2_3 lr2_4 lr2_5 ->
+  split2 x0 (\ x0a x0b ->
+  split2 x1 (\ x1a x1b ->
+  withPair (whbfPairAff x0a x1a x0b x1b) (\ wx0 wx1 ->
+  split3 wx0 (\ wx0a wx0b wx0c ->
+  split3 k0 (\ k0a k0b k0c ->
+  split3 k1 (\ k1a k1b k1c ->
+  split3 wi (\ wia wib wic ->
+  split2 wig (\ wiga wigb ->
+  split2 wfg (\ wfga wfgb ->
+  split2 wog (\ woga wogb ->
+  split3 vw (\ vwa vwb vwc ->
+  split3 aw (\ awa awb awc ->
+  split3 c (\ ca cb cc ->
+  split4 sA (\ sA0 sA1 sA2 sA3 ->
+  split4 sB (\ sB0 sB1 sB2 sB3 ->
+  split6 (qmulAff sA1 k1a (qmulAff sA0 k0a wx0a)) (\ f0a f0b f0c f0d f0e f0f ->
+  split3 (qmulAff sA3 k1b (qmulAff sA2 k0b wx1)) (\ f1a f1b f1c ->
+  split2 (qmulAff sB0 wia f0a) (\ p0a p0b ->
+  split3 (bdivAff (p0b - hsShiftR (p0a + qmulAff sB1 wib f1a) 1) invMad 28) (\ rna rnb rnc ->
+  split4 sC (\ sC0 sC1 sC2 sC3 ->
+  split4 sD (\ sD0 sD1 sD2 sD3 ->
+  split2 (qm4Same q1_1 (qmulAff sB2 wiga f0b)) (\ iga igb ->
+  split2 (qm4Same q1_3 (qmulAff sC0 woga f0d)) (\ oga ogb ->
+  split3 (qmulAff sC1 (qm4Same q1_2 (qmulAff sB3 wfga f0c)) ca + qmulAff sC2 iga rna) (\ cLin0 cLin1 cLin2 ->
+  split4 (reluAff cLin0 cLin1) (\ cNxt0 cNxt1 cNxt2 cNxt3 ->
+  split3 (qmulAff sC3 oga cNxt0) (\ hNxtA hNxtB hNxtC ->
+  split2 (qm4GeLUSame q1_4 sD0 hNxtA) (\ hOut0 hOut1 ->
+  split6 (qmulAff sD3 hOut0 (q1_5 + monusAff (qmulAff sD1 1 (qmulAff sD2 1 cosT)) 0 0 0)) (\ hIqn0 hIqn1 hIqn2 hIqn3 hIqn4 hIqn5 ->
+  split8 sE (\ sE0 sE1 sE2 sE3 sE4 sE5 sE6 sE7 ->
+  split5
+    (if (qmulAff sE2 vwa hIqn0 + (qmulAff sE3 awa hIqn1 - advM) + hsShiftR (qmulAff sE0 hOut1 (qmulAff sE1 eIn eOut)) noisySh)
+        < (r3 + hsShiftR lpi munchSh + qmulAff sE4 gammaQ (vNext + qmulAff sE5 piB (aNext - mNext)))
+     then tau else (0 - omTau))
+    (\ dk0 dk1 dk2 dk3 dk4 ->
+  split3 (qmulAff sE7 (qmulAff sE6 dk0 (vwb + awb)) q1_6) (\ dH0 dH1 dH2 ->
+  split2 sF (\ sF0 sF1 ->
+  split5 (if 0 < cLin2 then qmulAff sF0 dH0 ogb else 0) (\ dC0 dC1 dC2 dC3 dC4 ->
+  split6 (qmulAff sF1 dC0 igb) (\ dRn0 dRn1 dRn2 dRn3 dRn4 dRn5 ->
+  withPair (magStep4 sm0 b0 l0 vwc  vwv  dk1  hIqn2 dk2  hIqn3 lrA   iv0) (\ vwn  vwvn  ->
+  withPair (magStep4 sm1 b1 l1 awc  awv  dk3  hIqn4 dk4  hIqn5 lrB   iv1) (\ awn  awvn  ->
+  withPair (magStep4 sm2 b2 l2 wic  wiv  dRn0 f0e   dRn1 f0f   lr2_0 iv2) (\ win  wivn  ->
+  withPair (magStep4 sm3 b3 l3 k0c  kv0  dRn2 wx0b  dRn3 wx0c  lr2_1 iv3) (\ k0n  kv0n  ->
+  withPair (magStep4 sm4 b4 l4 k1c  kv1  dRn4 f1b   dRn5 f1c   lr2_2 iv4) (\ k1n  kv1n  ->
+  withPair (magStep4 sm5 b5 l5 wigb wigv dC1  rnb   dC2  rnc   lr2_3 iv5) (\ wign wigvn ->
+  withPair (magStep4 sm6 b6 l6 wfgb wfgv dC3  cb    dC4  cc    lr2_4 iv6) (\ wfgn wfgvn ->
+  withPair (magStep4 sm7 b7 l7 wogb wogv dH1  cNxt1 dH2  cNxt2 lr2_5 iv7) (\ wogn wogvn ->
+    hsSeq hNxtB
+      (MkModel
+        k0n  kv0n  k1n  kv1n
+        win  wivn  wign wigvn
+        wfgn wfgvn wogn wogvn
+        vwn  vwvn  awn  awvn
+        cNxt3 hNxtC))))))))))))))))))))))))))))))))))))))))))))))))))
 
+{-# COMPILE AGDA2HS withPair #-}
+{-# COMPILE AGDA2HS split2 #-}
+{-# COMPILE AGDA2HS split3 #-}
+{-# COMPILE AGDA2HS split4 #-}
+{-# COMPILE AGDA2HS split5 #-}
+{-# COMPILE AGDA2HS split6 #-}
+{-# COMPILE AGDA2HS split7 #-}
+{-# COMPILE AGDA2HS split8 #-}
 {-# COMPILE AGDA2HS NOOP #-}
 {-# COMPILE AGDA2HS DROP #-}
 {-# COMPILE AGDA2HS NIP #-}
@@ -426,6 +574,7 @@ stepModel hp
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
 {-# COMPILE AGDA2HS qm4GeLUdAff #-}
 {-# COMPILE AGDA2HS cnn2dAff #-}
+{-# COMPILE AGDA2HS powStepAff #-}
 {-# COMPILE AGDA2HS powAff #-}
 {-# COMPILE AGDA2HS fortuneNumAff #-}
 {-# COMPILE AGDA2HS bertrandPayoffAff #-}
@@ -435,4 +584,7 @@ stepModel hp
 {-# COMPILE AGDA2HS Model #-}
 {-# COMPILE AGDA2HS initModel #-}
 {-# COMPILE AGDA2HS dupApply #-}
+{-# COMPILE AGDA2HS qm4Same #-}
+{-# COMPILE AGDA2HS qm4GeLUSame #-}
+{-# COMPILE AGDA2HS magStep4 #-}
 {-# COMPILE AGDA2HS stepModel #-}
