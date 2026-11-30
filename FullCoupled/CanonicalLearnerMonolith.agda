@@ -12,34 +12,13 @@
 
 module FullCoupled.CanonicalLearnerMonolith where
 
-open import Agda.Builtin.Equality
-open import Agda.Builtin.Equality.Rewrite
-open import Haskell.Prelude
+open import Agda.Builtin.Equality public
+open import Agda.Builtin.Equality.Rewrite public
+open import Haskell.Prelude public hiding (_∷_)
+open import Haskell.Data.Bits public
 
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
-#-}
-
-postulate
-  hsShiftR : Int -> Int -> Int
-  hsShiftL : Int -> Int -> Int
-  hsQuot   : Int -> Int -> Int
-  hsRem    : Int -> Int -> Int
-
-{-# COMPILE AGDA2HS hsShiftR existing-class #-}
-{-# COMPILE AGDA2HS hsShiftL existing-class #-}
-{-# COMPILE AGDA2HS hsQuot   existing-class #-}
-{-# COMPILE AGDA2HS hsRem    existing-class #-}
-
-{-# FOREIGN AGDA2HS
-hsShiftR :: Int -> Int -> Int
-hsShiftR = Bits.shiftR
-hsShiftL :: Int -> Int -> Int
-hsShiftL = Bits.shiftL
-hsQuot :: Int -> Int -> Int
-hsQuot = Prelude.quot
-hsRem :: Int -> Int -> Int
-hsRem = Prelude.rem
 #-}
 
 -- 1. Stock Agda2HS-Compatible (--with-K) Impredicative Set0 Codes via Confluent Depth Rewriting
@@ -89,13 +68,13 @@ record Exists (dom : Set) (pred : dom -> Set) : Set where
     prf : pred val
 
 postulate
-  @0 qEnum : Int -> Int -> Int
-  @0 qCode : (Int -> Int -> Int) -> Int -> Int
-  @0 qPEA  : ∀ fam idx x -> qEnum (qCode fam idx) x ≡ fam idx x
-  canonCT  : ∀ (f : Int -> Int) -> DNeg (Exists Int (\ e -> ∀ x -> qEnum e x ≡ f x))
-  canonDC  : ∀ {@0 a : Set} (r : a -> a -> Set) (x0 : a) ->
-             (∀ x -> Exists a (\ y -> r x y)) ->
-             DNeg (Exists (Int -> a) (\ seqFn -> seqFn 0 ≡ x0))
+  @0 qEnum   : Int -> Int -> Int
+  @0 qCode   : (Int -> Int -> Int) -> Int -> Int
+  @0 qPEA    : ∀ fam idx x -> qEnum (qCode fam idx) x ≡ fam idx x
+  @0 canonCT : ∀ (f : Int -> Int) -> DNeg (Exists Int (\ e -> ∀ x -> qEnum e x ≡ f x))
+  @0 canonDC : ∀ {@0 a : Set} (r : a -> a -> Set) (x0 : a) ->
+               (∀ x -> Exists a (\ y -> r x y)) ->
+               DNeg (Exists (Int -> a) (\ seqFn -> seqFn 0 ≡ x0))
 {-# REWRITE qPEA #-}
 
 -- 3. Faithful Trebor-Huang/agda-linear (types.agda + linear.agda) Extended to Affine Zeilberger
@@ -141,40 +120,40 @@ data SplitOcc : Occur -> Occur -> Occur -> Set where
   spRL : SplitOcc □ ■ ■
   sp00 : SplitOcc □ □ □
 
-infixl 6 _∷_
+infixl 6 _▶_
 
 data Ctx : Set where
   ε   : Ctx
-  _∷_ : Ctx -> (T × Occur) -> Ctx
+  _▶_ : Ctx -> (T × Occur) -> Ctx
 
 data _∋_ : Ctx -> T -> Set where
-  zVar : ∀ {g t u} -> (g ∷ (t , u)) ∋ t
-  sVar : ∀ {g t x u} -> g ∋ t -> (g ∷ (x , u)) ∋ t
+  zVar : ∀ {g t u} -> (g ▶ (t , u)) ∋ t
+  sVar : ∀ {g t x u} -> g ∋ t -> (g ▶ (x , u)) ∋ t
 
 markVar : ∀ {g t} -> g ∋ t -> Ctx
-markVar (zVar {g} {t})    = g ∷ (t , ■)
-markVar (sVar {x = x} ix) = markVar ix ∷ (x , □)
+markVar (zVar {g} {t})    = g ▶ (t , ■)
+markVar (sVar {x = x} ix) = markVar ix ▶ (x , □)
 
 data _⊎_≅_ : Ctx -> Ctx -> Ctx -> Set where
   spNil  : ε ⊎ ε ≅ ε
   spCons : ∀ {g1 g2 g3 t u1 u2 u3} -> g1 ⊎ g2 ≅ g3 -> SplitOcc u1 u2 u3 ->
-           (g1 ∷ (t , u1)) ⊎ (g2 ∷ (t , u2)) ≅ (g3 ∷ (t , u3))
+           (g1 ▶ (t , u1)) ⊎ (g2 ▶ (t , u2)) ≅ (g3 ▶ (t , u3))
 
 infix 4 _⊢_
 
 data _⊢_ : Ctx -> J -> Set where
   var        : ∀ {g t} (ix : g ∋ t) -> markVar ix ⊢ :- t
   _·_        : ∀ {g1 g2 g3 p} {a : 𝕋 p} -> g1 ⊢ :- (● a) -> g2 ⊢ :- (○ a) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ #
-  affineDrop : ∀ {g j t} -> g ⊢ j -> (g ∷ (t , □)) ⊢ j
+  affineDrop : ∀ {g j t} -> g ⊢ j -> (g ▶ (t , □)) ⊢ j
   ⊢𝟙         : ε ⊢ :- (○ 𝟙)
   ⊢linTop    : ∀ {g} -> g ⊢ :- (● linTop)
   ⊢⊗         : ∀ {g1 g2 g3} {a b : 𝕋 pos} -> g1 ⊢ :- (○ a) -> g2 ⊢ :- (○ b) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ :- (○ (a ⊗ b))
   ⊢⊕₁        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ a) -> g ⊢ :- (○ (a ⊕ b))
   ⊢⊕₂        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ b) -> g ⊢ :- (○ (a ⊕ b))
   ⊢&         : ∀ {g} {a b : 𝕋 neg} -> g ⊢ :- (● a) -> g ⊢ :- (● b) -> g ⊢ :- (● (a & b))
-  ⊢⅋         : ∀ {g} {a b : 𝕋 neg} -> ((g ∷ (○ (↓ a) , ■)) ∷ (○ (↓ b) , ■)) ⊢ # -> g ⊢ :- (● (a ⅋ b))
-  ⊢↑         : ∀ {g} {a : 𝕋 pos} -> (g ∷ (○ a , ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
-  ⊢↓         : ∀ {g} {a : 𝕋 neg} -> (g ∷ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
+  ⊢⅋         : ∀ {g} {a b : 𝕋 neg} -> ((g ▶ (○ (↓ a) , ■)) ▶ (○ (↓ b) , ■)) ⊢ # -> g ⊢ :- (● (a ⅋ b))
+  ⊢↑         : ∀ {g} {a : 𝕋 pos} -> (g ▶ (○ a , ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
+  ⊢↓         : ∀ {g} {a : 𝕋 neg} -> (g ▶ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
 
 -- 4. Affine pForth Words + 1-to-1 MicroHS Heap Spine Evaluator
 NOOP : ∀ {@0 a : Set} -> a -> a
@@ -196,13 +175,13 @@ clampShiftAff : Int -> Int -> Int -> Int
 clampShiftAff s0 s1 s2 = if s0 < 0 then 0 else if 62 < s1 then 62 else s2
 
 ARSHIFT : Int -> Int -> Int -> Int -> Int
-ARSHIFT x s0 s1 s2 = hsShiftR x (clampShiftAff s0 s1 s2)
+ARSHIFT x s0 s1 s2 = shiftR x (clampShiftAff s0 s1 s2)
 
 LSHIFT : Int -> Int -> Int -> Int -> Int
-LSHIFT x s0 s1 s2 = hsShiftL x (clampShiftAff s0 s1 s2)
+LSHIFT x s0 s1 s2 = shiftL x (clampShiftAff s0 s1 s2)
 
 MOD : Int -> Int -> Int -> Int
-MOD a b0 b1 = if b0 == 0 then 0 else hsRem a b1
+MOD a b0 b1 = if b0 == 0 then 0 else rem a b1
 
 data Op : Set where
   opNOOP opDROP opNIP opSWAP opEXECUTE opADD opSUB opMUL opQUOT opMOD opARSHIFT opLSHIFT opLT opEQ : Op
@@ -240,10 +219,10 @@ mutual
   applyHead fuel (ap (prim opADD) a) b         = applyBinInt (\ l r -> l + r) opADD (unwind fuel a) (unwind fuel b)
   applyHead fuel (ap (prim opSUB) a) b         = applyBinInt (\ l r -> l - r) opSUB (unwind fuel a) (unwind fuel b)
   applyHead fuel (ap (prim opMUL) a) b         = applyBinInt (\ l r -> l * r) opMUL (unwind fuel a) (unwind fuel b)
-  applyHead fuel (ap (prim opQUOT) a) b        = applyBinInt (\ l r -> if r == 0 then 0 else hsQuot l r) opQUOT (unwind fuel a) (unwind fuel b)
-  applyHead fuel (ap (prim opMOD) a) b         = applyBinInt (\ l r -> if r == 0 then 0 else hsRem l r) opMOD (unwind fuel a) (unwind fuel b)
-  applyHead fuel (ap (prim opARSHIFT) a) b     = applyBinInt (\ l r -> hsShiftR l (clamp62 r)) opARSHIFT (unwind fuel a) (unwind fuel b)
-  applyHead fuel (ap (prim opLSHIFT) a) b      = applyBinInt (\ l r -> hsShiftL l (clamp62 r)) opLSHIFT (unwind fuel a) (unwind fuel b)
+  applyHead fuel (ap (prim opQUOT) a) b        = applyBinInt (\ l r -> if r == 0 then 0 else quot l r) opQUOT (unwind fuel a) (unwind fuel b)
+  applyHead fuel (ap (prim opMOD) a) b         = applyBinInt (\ l r -> if r == 0 then 0 else rem l r) opMOD (unwind fuel a) (unwind fuel b)
+  applyHead fuel (ap (prim opARSHIFT) a) b     = applyBinInt (\ l r -> shiftR l (clamp62 r)) opARSHIFT (unwind fuel a) (unwind fuel b)
+  applyHead fuel (ap (prim opLSHIFT) a) b      = applyBinInt (\ l r -> shiftL l (clamp62 r)) opLSHIFT (unwind fuel a) (unwind fuel b)
   applyHead fuel (ap (prim opLT) a) b          = applyCmpOp (\ l r -> l < r) opLT (unwind fuel a) (unwind fuel b)
   applyHead fuel (ap (prim opEQ) a) b          = applyCmpOp (\ l r -> l == r) opEQ (unwind fuel a) (unwind fuel b)
   applyHead _ f a                              = ap f a
@@ -273,19 +252,19 @@ reluAff : Int -> Int -> Int
 reluAff x0 x1 = monusAff x0 x1 0 0
 
 qmulAff : Int -> Int -> Int -> Int
-qmulAff sh a b = hsShiftR (a * b) sh
+qmulAff sh a b = shiftR (a * b) sh
 
 bdivAff : Int -> Int -> Int -> Int
-bdivAff num inv30 sh = hsShiftR (num * inv30) sh
+bdivAff num inv30 sh = shiftR (num * inv30) sh
 
 whbfPairAff : Int -> Int -> Int -> Int -> (Int × Int)
-whbfPairAff x0a x1a x0b x1b = (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
+whbfPairAff x0a x1a x0b x1b = (shiftR (x0a + x1a) 1 , shiftR (x0b - x1b) 1)
 
 qm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4Aff q1a q1b q1c q1d q1e x0 x1 x2 x3 x4 x5 x6 =
   let d0 = (if x0 < q1a then x1 else q1b) - q1c
       d1 = (if x2 < q1d then x3 else q1e) - 67108864
-      sq = hsShiftR (d0 * d1) 27
+      sq = shiftR (d0 * d1) 27
   in if 0 < x4 then 67108864 - (if 0 < x5 then sq else (67108864 - x6)) else sq
 
 qm4dAff : Int -> Int -> Int -> Int -> Int -> Int -> Int
@@ -295,11 +274,11 @@ qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int 
 qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
   qmulAff sh x0 (qm4Aff q1a q1b q1c q1d q1e x1 x2 x3 x4 x5 x6 0)
 
-qm4GeLUdAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
+qm4GeLUdAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4GeLUdAff q1a q1b q1c q1d q1e q1f q1g sh0 sh1 sh2 x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 =
   let qm = qm4Aff q1a q1b q1c q1d q1e x0 x1 x2 x3 x4 x5 0
       dz = qm4dAff q1f q1g x6 x7 x8 x9
-  in qm + qmulAff sh0 1 (dz + hsShiftR x9 sh1 + sh2 - sh2)
+  in qm + qmulAff sh0 1 (dz + shiftR x9 sh1 + sh2 - sh2)
 
 cnn2dAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 cnn2dAff q1a q1b q1c q1d q1e sh0 sh1 k0 k1 p0 p1 p2 p3 p4 p5 p6 =
@@ -315,20 +294,20 @@ fortuneNumAff d0 d1 sides0 sides1 thresh =
 
 bertrandPayoffAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 bertrandPayoffAff sh0 sh1 p1a p1b p1c p1d p1e p1f p2a p2b mc0 mc1 dMax0 dMax1 tieZero =
-  if p1a < p2a then hsShiftR ((p1b - mc0) * (dMax0 - p1c)) sh0
-  else if p1d == p2b then hsShiftR ((p1e - mc1) * (dMax1 - p1f)) (sh1 + 1)
+  if p1a < p2a then shiftR ((p1b - mc0) * (dMax0 - p1c)) sh0
+  else if p1d == p2b then shiftR ((p1e - mc1) * (dMax1 - p1f)) (sh1 + 1)
   else tieZero
 
 bertrandMagStreamQStepAff : Int -> Int -> Int -> Int -> Int -> Int
 bertrandMagStreamQStepAff qOld0 qOld1 pay vDen lr =
-  qOld0 + hsQuot ((pay - qOld1) * lr) vDen
+  qOld0 + quot ((pay - qOld1) * lr) vDen
 
 bellmanBirthdayPolicyScoreAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 bellmanBirthdayPolicyScoreAff numF sPowK mBins nSamp0 nSamp1 rew pen =
-  (numF * rew) - hsQuot ((sPowK * pen) * (nSamp0 * (nSamp1 - 1))) (2 * mBins)
+  (numF * rew) - quot ((sPowK * pen) * (nSamp0 * (nSamp1 - 1))) (2 * mBins)
 
 @0 optCtx : Ctx
-@0 optCtx = (ε ∷ (○ (↓ (↑ 𝟙)) , ■)) ∷ (● (↑ 𝟙) , □)
+@0 optCtx = (ε ▶ (○ (↓ (↑ 𝟙)) , ■)) ▶ (● (↑ 𝟙) , □)
 
 @0 optIx : optCtx ∋ (○ (↓ (↑ 𝟙)))
 @0 optIx = sVar (zVar {u = ■})
@@ -372,40 +351,40 @@ stepModel :
 stepModel hp
   (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c h)
   x0 x1 eIn eOut r3 lpi advM piB vNext aNext mNext tau omTau cosT invMad invVel =
-  let q1      = qOne hp
-      s       = qShift hp
-      lr      = hsShiftR q1 (lrShift hp)
-      lr2     = hsShiftR lr 1
-      wx      = whbfPairAff x0 x1 x0 x1
-      wx0     = fst wx
-      wx1     = snd wx
-      f0      = qmulAff s k1 (qmulAff s k0 wx0)
-      f1      = qmulAff s k1 (qmulAff s k0 wx1)
-      p0      = qmulAff s wi f0
-      p1      = qmulAff s wi f1
-      mu      = hsShiftR (p0 + p1) 1
-      c0      = p0 - mu
-      rn      = bdivAff c0 invMad 28
-      ig0     = qmulAff s wig f0
-      fg0     = qmulAff s wfg f0
-      og0     = qmulAff s wog f0
-      ig      = qm4Aff q1 q1 q1 q1 q1 ig0 ig0 ig0 ig0 ig0 ig0 0
-      fg      = qm4Aff q1 q1 q1 q1 q1 fg0 fg0 fg0 fg0 fg0 fg0 0
-      og      = qm4Aff q1 q1 q1 q1 q1 og0 og0 og0 og0 og0 og0 0
-      cLin    = qmulAff s fg c + qmulAff s ig rn
-      cNxt    = reluAff cLin cLin
-      hNxt    = qmulAff s og cNxt
-      hOut    = qm4GeLUAff q1 q1 q1 q1 q1 s hNxt hNxt hNxt hNxt hNxt hNxt hNxt
-      qMod    = q1 + monusAff (qmulAff s 1 (qmulAff s 1 cosT)) 0 0 0
-      hIqn    = qmulAff s hOut qMod
-      ns      = hsShiftR (qmulAff s hOut (qmulAff s eIn eOut)) (noisyShift hp)
-      qOn     = qmulAff s vw hIqn + (qmulAff s aw hIqn - advM) + ns
-      rM      = r3 + hsShiftR lpi (munchShift hp)
-      tgt     = rM + qmulAff s (gamma3 hp) (vNext + qmulAff s piB (aNext - mNext))
-      dk      = if qOn < tgt then tau else (0 - omTau)
-      dH      = qmulAff s (qmulAff s dk (vw + aw)) q1
-      dC      = if 0 < cLin then qmulAff s dH og else 0
-      dRn     = qmulAff s dC ig
+  let q1     = qOne hp
+      s      = qShift hp
+      lr     = shiftR q1 (lrShift hp)
+      lr2    = shiftR lr 1
+      wx     = whbfPairAff x0 x1 x0 x1
+      wx0    = fst wx
+      wx1    = snd wx
+      f0     = qmulAff s k1 (qmulAff s k0 wx0)
+      f1     = qmulAff s k1 (qmulAff s k0 wx1)
+      p0     = qmulAff s wi f0
+      p1     = qmulAff s wi f1
+      mu     = shiftR (p0 + p1) 1
+      c0     = p0 - mu
+      rn     = bdivAff c0 invMad 28
+      ig0    = qmulAff s wig f0
+      fg0    = qmulAff s wfg f0
+      og0    = qmulAff s wog f0
+      ig     = qm4Aff q1 q1 q1 q1 q1 ig0 ig0 ig0 ig0 ig0 ig0 0
+      fg     = qm4Aff q1 q1 q1 q1 q1 fg0 fg0 fg0 fg0 fg0 fg0 0
+      og     = qm4Aff q1 q1 q1 q1 q1 og0 og0 og0 og0 og0 og0 0
+      cLin   = qmulAff s fg c + qmulAff s ig rn
+      cNxt   = reluAff cLin cLin
+      hNxt   = qmulAff s og cNxt
+      hOut   = qm4GeLUAff q1 q1 q1 q1 q1 s hNxt hNxt hNxt hNxt hNxt hNxt hNxt
+      qMod   = q1 + monusAff (qmulAff s 1 (qmulAff s 1 cosT)) 0 0 0
+      hIqn   = qmulAff s hOut qMod
+      ns     = shiftR (qmulAff s hOut (qmulAff s eIn eOut)) (noisyShift hp)
+      qOn    = qmulAff s vw hIqn + (qmulAff s aw hIqn - advM) + ns
+      rM     = r3 + shiftR lpi (munchShift hp)
+      tgt    = rM + qmulAff s (gamma3 hp) (vNext + qmulAff s piB (aNext - mNext))
+      dk     = if qOn < tgt then tau else (0 - omTau)
+      dH     = qmulAff s (qmulAff s dk (vw + aw)) q1
+      dC     = if 0 < cLin then qmulAff s dH og else 0
+      dRn    = qmulAff s dC ig
       vwPair  = magStreamStepAff s s s s (beta hp) (l2Keep hp) vw  vwv  dk  hIqn dk  hIqn lr  invVel 28 optCert
       awPair  = magStreamStepAff s s s s (beta hp) (l2Keep hp) aw  awv  dk  hIqn dk  hIqn lr  invVel 28 optCert
       wiPair  = magStreamStepAff s s s s (beta hp) (l2Keep hp) wi  wiv  dRn f0   dRn f0   lr2 invVel 28 optCert
