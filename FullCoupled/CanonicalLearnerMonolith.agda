@@ -129,6 +129,9 @@ data _⊎_≅_ : Ctx -> Ctx -> Ctx -> Set where
   spCons : ∀ {g1 g2 g3 t u1 u2 u3} -> g1 ⊎ g2 ≅ g3 -> SplitOcc u1 u2 u3 ->
            (g1 ∷ (t , u1)) ⊎ (g2 ∷ (t , u2)) ≅ (g3 ∷ (t , u3))
 
+infix 4 _⊢_
+infix 5 :-_
+
 data _⊢_ : Ctx -> J -> Set where
   var  : ∀ {g t} (ix : g ∋ t) -> markVar ix ⊢ :- t
   _·_  : ∀ {g1 g2 g3 p} {a : 𝕋 p} -> g1 ⊢ :- (● a) -> g2 ⊢ :- (○ a) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ #
