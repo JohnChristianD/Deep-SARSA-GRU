@@ -104,7 +104,6 @@ postulate
   @0 qEnum : Int -> Int -> Int
   @0 qCode : (Int -> Int -> Int) -> Int -> Int
   @0 qPEA  : ∀ fam idx x -> qEnum (qCode fam idx) x ≡ fam idx x
-  canonCT  : ∀ (f : Int -> Int) -> DNeg (Exists Int (\ e -> ∀ x -> qEnum e x ≡ f x))
   canonDC  : ∀ {@0 a : Set} (r : a -> a -> Set) (x0 : a) ->
              (∀ x -> Exists a (\ y -> r x y)) ->
              DNeg (Exists (Int -> a) (\ seqFn -> seqFn 0 ≡ x0))
@@ -300,7 +299,7 @@ mkLtAcc zero    = ltAcc absurdZeroLt
 mkLtAcc (suc n) = stepLtAcc (mkLtAcc n)
 
 record SplitNat (k : Nat) : Set where
-  no-eta-equality
+  no-eta-equality; pattern
   constructor mkSplitNat
   field
     spK0  : Nat
