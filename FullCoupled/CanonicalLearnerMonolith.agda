@@ -18,7 +18,6 @@ open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Primitive public
 open import Haskell.Prim public
 open import Haskell.Prim.Int public
-open import Compat.Data.Int using (quot)
 open import Haskell.Prelude public
 
 -- 1. Stock Agda2HS-Compatible (--with-K) Impredicative Set0 Codes via Confluent Depth Rewriting
