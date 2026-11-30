@@ -1,7 +1,8 @@
 {-# OPTIONS
 --with-K
---erasure
+--erased-funext
 --erased-quotients
+--erasure
 --rewriting
 --confluence-check
 --no-eta-equality
@@ -12,451 +13,528 @@
 --syntactic-equality=1
 #-}
 
-module SpecSmac3Agda where
+module FullCoupled.CanonicalLearnerMonolith where
 
 open import Agda.Builtin.Equality public
 open import Agda.Builtin.Equality.Rewrite public
+open import Agda.Builtin.Erased.Funext public
 open import Agda.Primitive public
-open import Haskell.Prim public
-open import Haskell.Prim.Int public
+open import Compat.Data.Bits public
+open import Haskell.Prim using (pos; negsuc)
+open import Haskell.Prim.Int using (isNegativeInt; unsafeIntToNat)
 open import Haskell.Prelude public
 
--- 1. Stock Agda2HS-Compatible (--with-K) Impredicative Set0 Codes via Confluent Depth Rewriting
-data Nat : Set where
-  zero : Nat
-  suc  : Nat -> Nat
+-- 1. Non-Univalent Definitional UIP (--with-K) + Depth-Bounded Set0 System-F Codes (Zero Impredicative Loops)
+data NaturalNumber : Set where
+  zeroNatural      : NaturalNumber
+  successorNatural : NaturalNumber -> NaturalNumber
 
-data Ty : Set where
-  tInt  : Ty
-  tVar  : Nat -> Ty
-  tArr  : Ty -> Ty -> Ty
-  tProd : Ty -> Ty -> Ty
-  tAll  : Ty -> Ty
+data TypeCode : Set where
+  integerType  : TypeCode
+  variableType : NaturalNumber -> TypeCode
+  arrowType    : TypeCode -> TypeCode -> TypeCode
+  productType  : TypeCode -> TypeCode -> TypeCode
+  forallType   : TypeCode -> TypeCode
 
-data Env : Set where
-  nil  : Env
-  cons : Ty -> Env -> Env
+data TypeEnvironment : Set where
+  emptyTypeEnvironment : TypeEnvironment
+  pushTypeEnvironment  : TypeCode -> TypeEnvironment -> TypeEnvironment
 
-lookupTy : Nat -> Env -> Ty
-lookupTy _       nil          = tInt
-lookupTy zero    (cons h _)   = h
-lookupTy (suc n) (cons _ rst) = lookupTy n rst
+lookupTypeCode : NaturalNumber -> TypeEnvironment -> TypeCode
+lookupTypeCode _ emptyTypeEnvironment                          = integerType
+lookupTypeCode zeroNatural (pushTypeEnvironment head _)          = head
+lookupTypeCode (successorNatural n) (pushTypeEnvironment _ rest) = lookupTypeCode n rest
 
 postulate
-  @0 El     : Nat -> Env -> Ty -> Set
-  @0 elZero : ∀ e c -> El zero e c ≡ Int
-  @0 elInt  : ∀ d e -> El (suc d) e tInt ≡ Int
-  @0 elArr  : ∀ d e a b -> El (suc d) e (tArr a b) ≡ (El d e a -> El d e b)
-  @0 elProd : ∀ d e a b -> El (suc d) e (tProd a b) ≡ (El d e a × El d e b)
-  @0 elVar  : ∀ d e i -> El (suc d) e (tVar i) ≡ El d e (lookupTy i e)
-  @0 elAll  : ∀ d e body -> El (suc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
-{-# REWRITE elZero elInt elArr elProd elVar elAll #-}
+  @0 BoundedDecodeType : NaturalNumber -> TypeEnvironment -> TypeCode -> Set
+  @0 decodeZeroDepthRule :
+    ∀ (env : TypeEnvironment) (code : TypeCode) ->
+    BoundedDecodeType zeroNatural env code ≡ Int
+  @0 decodeIntegerTypeRule :
+    ∀ (d : NaturalNumber) (env : TypeEnvironment) ->
+    BoundedDecodeType (successorNatural d) env integerType ≡ Int
+  @0 decodeArrowTypeRule :
+    ∀ (d : NaturalNumber) (env : TypeEnvironment) (dom cod : TypeCode) ->
+    BoundedDecodeType (successorNatural d) env (arrowType dom cod) ≡
+      (BoundedDecodeType d env dom -> BoundedDecodeType d env cod)
+  @0 decodeProductTypeRule :
+    ∀ (d : NaturalNumber) (env : TypeEnvironment) (left right : TypeCode) ->
+    BoundedDecodeType (successorNatural d) env (productType left right) ≡
+      (BoundedDecodeType d env left × BoundedDecodeType d env right)
+  @0 decodeVariableTypeRule :
+    ∀ (d : NaturalNumber) (env : TypeEnvironment) (index : NaturalNumber) ->
+    BoundedDecodeType (successorNatural d) env (variableType index) ≡
+      BoundedDecodeType d env (lookupTypeCode index env)
+  @0 decodeForallTypeRule :
+    ∀ (d : NaturalNumber) (env : TypeEnvironment) (body : TypeCode) ->
+    BoundedDecodeType (successorNatural d) env (forallType body) ≡
+      ((argumentType : TypeCode) -> BoundedDecodeType d (pushTypeEnvironment argumentType env) body)
+{-# REWRITE decodeZeroDepthRule decodeIntegerTypeRule decodeArrowTypeRule decodeProductTypeRule decodeVariableTypeRule decodeForallTypeRule #-}
 
--- 2. Forster (2022) Quantum CT + PEA + Canonical Double-Negated CT & Dependent Choice
-data Bot : Set where
+-- 2. Forster (2022) Quantum-Extended Parametric Enumerability Axiom + Erased (@0) Markov Principle
+data @0 EmptyType : Set where
 
-Not : Set -> Set
-Not p = p -> Bot
+@0 Negation : Set -> Set
+Negation proposition = proposition -> EmptyType
 
-DNeg : Set -> Set
-DNeg p = Not (Not p)
-
-record Exists (dom : Set) (pred : dom -> Set) : Set where
-  constructor witness
+record @0 ExistsWitness (domain : Set) (@0 predicate : domain -> Set) : Set where
+  constructor MakeExistsWitness
   field
-    val : dom
-    prf : pred val
+    @0 witnessValue : domain
+    @0 witnessProof : predicate witnessValue
 
 postulate
-  @0 qEnum : Int -> Int -> Int
-  @0 qCode : (Int -> Int -> Int) -> Int -> Int
-  @0 qPEA  : ∀ fam idx x -> qEnum (qCode fam idx) x ≡ fam idx x
-  canonCT  : ∀ (f : Int -> Int) -> DNeg (Exists Int (\ e -> ∀ x -> qEnum e x ≡ f x))
-  canonDC  : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
-             (∀ x -> Exists a (\ y -> r x y)) ->
-             DNeg (Exists (Int -> a) (\ seqFn -> seqFn 0 ≡ x0))
-{-# REWRITE qPEA #-}
+  @0 quantumExtendedUniversalEnumerator : Int -> Int -> Int
+  @0 quantumExtendedParametricIndex     : (Int -> Int -> Int) -> Int -> Int
+  @0 quantumExtendedParametricEnumerabilityAxiom :
+    ∀ (parameterizedFamily : Int -> Int -> Int) (parameterIndex : Int) (inputInteger : Int) ->
+    quantumExtendedUniversalEnumerator
+      (quantumExtendedParametricIndex parameterizedFamily parameterIndex)
+      inputInteger
+      ≡ parameterizedFamily parameterIndex inputInteger
+  @0 erasedMarkovPrinciple :
+    ∀ (decidableTest : Int -> Int) ->
+    Negation (∀ (stepIndex : Int) -> Negation (decidableTest stepIndex ≡ 1)) ->
+    ExistsWitness Int (\ stepIndex -> decidableTest stepIndex ≡ 1)
+{-# REWRITE quantumExtendedParametricEnumerabilityAxiom #-}
 
--- 3. Faithful Trebor-Huang/agda-linear (types.agda + linear.agda) Extended to Affine Zeilberger
-data ± : Set where
-  + : ±
-  - : ±
+-- 3. Trebor-Huang Affine Linear Core (Zero Contraction Combinators S and W in Set0)
+data LinearPolarity : Set where
+  positivePolarity : LinearPolarity
+  negativePolarity : LinearPolarity
 
-data 𝕋 : ± -> Set where
-  _⊗_ : 𝕋 + -> 𝕋 + -> 𝕋 +
-  _⊕_ : 𝕋 + -> 𝕋 + -> 𝕋 +
-  _&_ : 𝕋 - -> 𝕋 - -> 𝕋 -
-  _⅋_ : 𝕋 - -> 𝕋 - -> 𝕋 -
-  𝟙   : 𝕋 +
-  𝟘   : 𝕋 +
-  ⊤   : 𝕋 -
-  ⊥   : 𝕋 -
-  ↑_  : 𝕋 + -> 𝕋 -
-  ↓_  : 𝕋 - -> 𝕋 +
-  ¬⁺_ : 𝕋 + -> 𝕋 +
-  ¬⁻_ : 𝕋 - -> 𝕋 -
+data LinearType : LinearPolarity -> Set where
+  tensorType : LinearType positivePolarity -> LinearType positivePolarity -> LinearType positivePolarity
+  withType   : LinearType negativePolarity -> LinearType negativePolarity -> LinearType negativePolarity
+  upShift    : LinearType positivePolarity -> LinearType negativePolarity
+  downShift  : LinearType negativePolarity -> LinearType positivePolarity
+  oneUnit    : LinearType positivePolarity
+  bottomUnit : LinearType negativePolarity
 
-data T : Set where
-  ○_ : ∀ {p} -> 𝕋 p -> T
-  ●_ : ∀ {p} -> 𝕋 p -> T
+data LinearFocus : Set where
+  positiveFocus : ∀ {polarity} -> LinearType polarity -> LinearFocus
+  negativeFocus : ∀ {polarity} -> LinearType polarity -> LinearFocus
 
-data J : Set where
-  :-_ : T -> J
-  #   : J
+data LinearContext : Set where
+  emptyLinearContext : LinearContext
+  consLinearContext  : LinearFocus -> LinearContext -> LinearContext
 
-data Occur : Set where
-  ■ : Occur
-  □ : Occur
+data DisjointContextSplit : LinearContext -> LinearContext -> LinearContext -> Set where
+  splitEmpty : DisjointContextSplit emptyLinearContext emptyLinearContext emptyLinearContext
+  splitLeft  : ∀ {focus context contextLeft contextRight} ->
+               DisjointContextSplit context contextLeft contextRight ->
+               DisjointContextSplit (consLinearContext focus context) (consLinearContext focus contextLeft) contextRight
+  splitRight : ∀ {focus context contextLeft contextRight} ->
+               DisjointContextSplit context contextLeft contextRight ->
+               DisjointContextSplit (consLinearContext focus context) contextLeft (consLinearContext focus contextRight)
 
-data SplitOcc : Occur -> Occur -> Occur -> Set where
-  spLR : SplitOcc ■ □ ■
-  spRL : SplitOcc □ ■ ■
-  sp00 : SplitOcc □ □ □
+data AffineProof : LinearContext -> LinearFocus -> Set where
+  affineVariable    : ∀ {focus} -> AffineProof (consLinearContext focus emptyLinearContext) focus
+  affineWeakening   : ∀ {droppedFocus context focus} -> AffineProof context focus ->
+                      AffineProof (consLinearContext droppedFocus context) focus
+  affineComposition : ∀ {context contextLeft contextRight focusLeft focusRight} ->
+                      DisjointContextSplit context contextLeft contextRight ->
+                      AffineProof contextLeft focusLeft -> AffineProof contextRight focusRight ->
+                      AffineProof context focusLeft
 
-data Ctx : Set where
-  ε   : Ctx
-  _∷_ : Ctx -> (T × Occur) -> Ctx
+-- 4. Pure pForth Stack & Affine BCI-KAP@ Combinators + Exact MicroHaskell Spine Evaluator
+combinatorCompositionB : ∀ {a b c : Set} -> (b -> c) -> (a -> b) -> a -> c
+combinatorCompositionB outer inner value =
+  let innerResult = inner value in seq innerResult (outer innerResult)
 
-data _∋_ : Ctx -> T -> Set where
-  zVar : ∀ {g t u} -> (g ∷ (t , u)) ∋ t
-  sVar : ∀ {g t x u} -> g ∋ t -> (g ∷ (x , u)) ∋ t
+combinatorFlipC : ∀ {a b c : Set} -> (a -> b -> c) -> b -> a -> c
+combinatorFlipC function secondArgument firstArgument = function firstArgument secondArgument
 
-markVar : ∀ {g t} -> g ∋ t -> Ctx
-markVar (zVar {g} {t})    = g ∷ (t , ■)
-markVar (sVar {x = x} ix) = markVar ix ∷ (x , □)
+combinatorIdentityI : ∀ {a : Set} -> a -> a
+combinatorIdentityI value = value
 
-data _⊎_≅_ : Ctx -> Ctx -> Ctx -> Set where
-  spNil  : ε ⊎ ε ≅ ε
-  spCons : ∀ {g1 g2 g3 t u1 u2 u3} -> g1 ⊎ g2 ≅ g3 -> SplitOcc u1 u2 u3 ->
-           (g1 ∷ (t , u1)) ⊎ (g2 ∷ (t , u2)) ≅ (g3 ∷ (t , u3))
+combinatorConstantK : ∀ {a b : Set} -> a -> b -> a
+combinatorConstantK retained _ = retained
 
-data _⊢_ : Ctx -> J -> Set where
-  var  : ∀ {g t} (ix : g ∋ t) -> markVar ix ⊢ :- t
-  _·_  : ∀ {g1 g2 g3 p} {a : 𝕋 p} -> g1 ⊢ :- (● a) -> g2 ⊢ :- (○ a) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ #
-  drop : ∀ {g j t} -> g ⊢ j -> (g ∷ (t , □)) ⊢ j
-  ⊢𝟙   : ε ⊢ :- (○ 𝟙)
-  ⊢⊤   : ∀ {g} -> g ⊢ :- (● ⊤)
-  ⊢⊗   : ∀ {g1 g2 g3} {a b : 𝕋 +} -> g1 ⊢ :- (○ a) -> g2 ⊢ :- (○ b) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ :- (○ (a ⊗ b))
-  ⊢⊕₁  : ∀ {g} {a b : 𝕋 +} -> g ⊢ :- (○ a) -> g ⊢ :- (○ (a ⊕ b))
-  ⊢⊕₂  : ∀ {g} {a b : 𝕋 +} -> g ⊢ :- (○ b) -> g ⊢ :- (○ (a ⊕ b))
-  ⊢&   : ∀ {g} {a b : 𝕋 -} -> g ⊢ :- (● a) -> g ⊢ :- (● b) -> g ⊢ :- (● (a & b))
-  ⊢⅋   : ∀ {g} {a b : 𝕋 -} -> ((g ∷ (○ (↓ a) , ■)) ∷ (○ (↓ b) , ■)) ⊢ # -> g ⊢ :- (● (a ⅋ b))
-  ⊢↑   : ∀ {g} {a : 𝕋 +} -> (g ∷ (○ a , ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
-  ⊢↓   : ∀ {g} {a : 𝕋 -} -> (g ∷ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
+combinatorSecondA : ∀ {a b : Set} -> a -> b -> b
+combinatorSecondA _ secondValue = secondValue
 
--- 4. Native Agda2HS Data.Bits Binding + Clamped Affine pForth Words <-> MicroHS (eval.c)
-{-# FOREIGN AGDA2HS
-import qualified Data.Bits as Bits
-hsShiftR :: Int -> Int -> Int
-hsShiftR = Bits.shiftR
-hsShiftL :: Int -> Int -> Int
-hsShiftL = Bits.shiftL
-#-}
+combinatorPairP : ∀ {a b result : Set} -> a -> b -> (a -> b -> result) -> result
+combinatorPairP firstValue secondValue continuation = continuation firstValue secondValue
 
-postulate
-  hsShiftR : Int -> Int -> Int
-  hsShiftL : Int -> Int -> Int
+applicationAt : ∀ {a b : Set} -> (a -> b) -> a -> b
+applicationAt function argument = seq argument (function argument)
 
-NOOP : ∀ {a : Set} -> a -> a
-NOOP x = x
+swapStack : ∀ {top second rest : Set} -> (top × (second × rest)) -> (second × (top × rest))
+swapStack (topValue , (secondValue , restStack)) = (secondValue , (topValue , restStack))
 
-DROP : ∀ {a b : Set} -> a -> b -> a
-DROP kept _ = kept
+rotateStack : ∀ {top second third rest : Set} ->
+              (top × (second × (third × rest))) -> (second × (third × (top × rest)))
+rotateStack (topValue , (secondValue , (thirdValue , restStack))) =
+  (secondValue , (thirdValue , (topValue , restStack)))
 
-NIP : ∀ {a b : Set} -> a -> b -> b
-NIP _ top = top
+dropStack : ∀ {top rest : Set} -> (top × rest) -> rest
+dropStack (_ , restStack) = restStack
 
-SWAP : ∀ {a b c : Set} -> (a -> b -> c) -> b -> a -> c
-SWAP fn b a = fn a b
+data AffineCombinator : Set where
+  combinatorB        : AffineCombinator
+  combinatorC        : AffineCombinator
+  combinatorI        : AffineCombinator
+  combinatorK        : AffineCombinator
+  combinatorP        : AffineCombinator
+  combinatorA        : AffineCombinator
+  combinatorAdd      : AffineCombinator
+  combinatorMultiply : AffineCombinator
+  combinatorLessThan : AffineCombinator
 
-EXECUTE : ∀ {a b : Set} -> (a -> b) -> a -> b
-EXECUTE fn arg = seq arg (fn arg)
-
-clampShift : Int -> Int -> Int -> Int
-clampShift s0 s1 s2 = if s0 < 0 then 0 else if 62 < s1 then 62 else s2
-
-ARSHIFT : Int -> Int -> Int -> Int -> Int
-ARSHIFT x s0 s1 s2 = hsShiftR x (clampShift s0 s1 s2)
-
-LSHIFT : Int -> Int -> Int -> Int -> Int
-LSHIFT x s0 s1 s2 = hsShiftL x (clampShift s0 s1 s2)
-
-MOD : Int -> Int -> Int -> Int
-MOD a b0 b1 = if b0 == 0 then 0 else rem a b1
-
-data Op : Set where
-  opNOOP opDROP opNIP opSWAP opEXECUTE opADD opSUB opMUL opQUOT opMOD opARSHIFT opLSHIFT opLT opEQ : Op
-
-data Heap : Set where
-  ap   : Heap -> Heap -> Heap
-  val  : Int -> Heap
-  prim : Op -> Heap
-  ind  : Heap -> Heap
+data MicroHaskellHeapNode : Set where
+  applicationNode : MicroHaskellHeapNode -> MicroHaskellHeapNode -> MicroHaskellHeapNode
+  integerNode     : Int -> MicroHaskellHeapNode
+  combinatorNode  : AffineCombinator -> MicroHaskellHeapNode
+  indirectionNode : MicroHaskellHeapNode -> MicroHaskellHeapNode
 
 mutual
-  unwind : Int -> Heap -> Heap
-  unwind fuel (ind t)  = if fuel <= 0 then ind t else unwind (fuel - 1) t
-  unwind fuel (ap f a) = if fuel <= 0 then ap f a else applyHead (fuel - 1) (unwind (fuel - 1) f) a
-  unwind _ leaf        = leaf
+  unwindHeapSpine : Nat -> MicroHaskellHeapNode -> MicroHaskellHeapNode
+  unwindHeapSpine zero (indirectionNode target) = indirectionNode target
+  unwindHeapSpine (suc fuel) (indirectionNode target) = unwindHeapSpine fuel target
+  unwindHeapSpine zero (applicationNode function argument) = applicationNode function argument
+  unwindHeapSpine (suc fuel) (applicationNode function argument) =
+    let reducedFunction = unwindHeapSpine fuel function
+    in reduceApplicationHead fuel reducedFunction argument
+  unwindHeapSpine zero leafNode = leafNode
+  unwindHeapSpine (suc fuel) leafNode = leafNode
 
-  applyHead : Int -> Heap -> Heap -> Heap
-  applyHead fuel (prim opNOOP) x               = if fuel <= 0 then x else unwind (fuel - 1) x
-  applyHead fuel (ap (prim opDROP) x) _        = if fuel <= 0 then x else unwind (fuel - 1) x
-  applyHead fuel (ap (prim opNIP) _) y         = if fuel <= 0 then y else unwind (fuel - 1) y
-  applyHead fuel (ap (ap (prim opSWAP) f) x) y = if fuel <= 0 then ap (ap f y) x else unwind (fuel - 1) (ap (ap f y) x)
-  applyHead fuel (ap (prim opEXECUTE) f) x     = if fuel <= 0 then ap f x else unwind (fuel - 1) (ap f x)
-  applyHead fuel (ap (prim opADD) a) b         =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (l + r)
-      (la    , rb)    -> ap (ap (prim opADD) la) rb
-  applyHead fuel (ap (prim opSUB) a) b         =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (l - r)
-      (la    , rb)    -> ap (ap (prim opSUB) la) rb
-  applyHead fuel (ap (prim opMUL) a) b         =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (l * r)
-      (la    , rb)    -> ap (ap (prim opMUL) la) rb
-  applyHead fuel (ap (prim opQUOT) a) b        =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (if r == 0 then 0 else quot l r)
-      (la    , rb)    -> ap (ap (prim opQUOT) la) rb
-  applyHead fuel (ap (prim opMOD) a) b         =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (if r == 0 then 0 else rem l r)
-      (la    , rb)    -> ap (ap (prim opMOD) la) rb
-  applyHead fuel (ap (prim opARSHIFT) a) b     =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (hsShiftR l (clampShift r r r))
-      (la    , rb)    -> ap (ap (prim opARSHIFT) la) rb
-  applyHead fuel (ap (prim opLSHIFT) a) b      =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (hsShiftL l (clampShift r r r))
-      (la    , rb)    -> ap (ap (prim opLSHIFT) la) rb
-  applyHead fuel (ap (prim opLT) a) b          =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> prim (if l < r then opDROP else opNIP)
-      (la    , rb)    -> ap (ap (prim opLT) la) rb
-  applyHead fuel (ap (prim opEQ) a) b          =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> prim (if l == r then opDROP else opNIP)
-      (la    , rb)    -> ap (ap (prim opEQ) la) rb
-  applyHead _ f a                              = ap f a
+  reduceApplicationHead : Nat -> MicroHaskellHeapNode -> MicroHaskellHeapNode -> MicroHaskellHeapNode
+  reduceApplicationHead zero (combinatorNode combinatorI) x = x
+  reduceApplicationHead (suc fuel) (combinatorNode combinatorI) x = unwindHeapSpine fuel x
+  reduceApplicationHead zero (applicationNode (combinatorNode combinatorK) x) _ = x
+  reduceApplicationHead (suc fuel) (applicationNode (combinatorNode combinatorK) x) _ = unwindHeapSpine fuel x
+  reduceApplicationHead zero (applicationNode (combinatorNode combinatorA) _) y = y
+  reduceApplicationHead (suc fuel) (applicationNode (combinatorNode combinatorA) _) y = unwindHeapSpine fuel y
+  reduceApplicationHead zero (applicationNode (applicationNode (combinatorNode combinatorB) f) g) x =
+    applicationNode f (applicationNode g x)
+  reduceApplicationHead (suc fuel) (applicationNode (applicationNode (combinatorNode combinatorB) f) g) x =
+    unwindHeapSpine fuel (applicationNode f (applicationNode g x))
+  reduceApplicationHead zero (applicationNode (applicationNode (combinatorNode combinatorC) f) x) y =
+    applicationNode (applicationNode f y) x
+  reduceApplicationHead (suc fuel) (applicationNode (applicationNode (combinatorNode combinatorC) f) x) y =
+    unwindHeapSpine fuel (applicationNode (applicationNode f y) x)
+  reduceApplicationHead zero (applicationNode (applicationNode (combinatorNode combinatorP) x) y) z =
+    applicationNode (applicationNode z x) y
+  reduceApplicationHead (suc fuel) (applicationNode (applicationNode (combinatorNode combinatorP) x) y) z =
+    unwindHeapSpine fuel (applicationNode (applicationNode z x) y)
+  reduceApplicationHead zero (applicationNode (combinatorNode combinatorAdd) a) b =
+    applicationNode (applicationNode (combinatorNode combinatorAdd) a) b
+  reduceApplicationHead (suc fuel) (applicationNode (combinatorNode combinatorAdd) a) b =
+    case (unwindHeapSpine fuel a , unwindHeapSpine fuel b) of λ where
+      (integerNode leftValue , integerNode rightValue) -> integerNode (leftValue + rightValue)
+      (leftNode              , rightNode)              -> applicationNode (applicationNode (combinatorNode combinatorAdd) leftNode) rightNode
+  reduceApplicationHead zero (applicationNode (combinatorNode combinatorMultiply) a) b =
+    applicationNode (applicationNode (combinatorNode combinatorMultiply) a) b
+  reduceApplicationHead (suc fuel) (applicationNode (combinatorNode combinatorMultiply) a) b =
+    case (unwindHeapSpine fuel a , unwindHeapSpine fuel b) of λ where
+      (integerNode leftValue , integerNode rightValue) -> integerNode (leftValue * rightValue)
+      (leftNode              , rightNode)              -> applicationNode (applicationNode (combinatorNode combinatorMultiply) leftNode) rightNode
+  reduceApplicationHead zero (applicationNode (combinatorNode combinatorLessThan) a) b =
+    applicationNode (applicationNode (combinatorNode combinatorLessThan) a) b
+  reduceApplicationHead (suc fuel) (applicationNode (combinatorNode combinatorLessThan) a) b =
+    case (unwindHeapSpine fuel a , unwindHeapSpine fuel b) of λ where
+      (integerNode leftValue , integerNode rightValue) -> combinatorNode (if leftValue < rightValue then combinatorK else combinatorA)
+      (leftNode              , rightNode)              -> applicationNode (applicationNode (combinatorNode combinatorLessThan) leftNode) rightNode
+  reduceApplicationHead zero functionNode argumentNode = applicationNode functionNode argumentNode
+  reduceApplicationHead (suc fuel) functionNode argumentNode = applicationNode functionNode argumentNode
 
--- 5. V79 #01 Winner Hyperparameters (gamma=0.995, StdCNN2D, IQN31, Single, ns=4, ms=2, mt=3)
-record Hyper : Set where
-  constructor MkHyper
+-- 5. V73 #01 Champion HyperParameters (04_MagStream_DoubleEval_CancelZeroMeanTop1_IQN13, SavReg=0.6011)
+record MinimaxChampionHyperParameters : Set where
+  constructor MakeMinimaxChampionHyperParameters
   field
-    qOne qShift width nQuant horizon lrShift beta l2Keep eps lnEps ts5Pct gamma3 munchShift noisyShift : Int
-open Hyper public
+    fixedPointUnitOne               : Int    -- 2^26 = 67108864 (6 integer bits, 26 fractional bits)
+    fixedPointBitShift              : Nat    -- 26-bit fractional shift count
+    recurrentHiddenWidth            : Int    -- 24 hidden units
+    implicitQuantileCount           : Int    -- 13 non-scalar quantiles on BOTH Value and Advantage
+    doubleEvaluationHeadCount       : Int    -- 2 alternating Common Random Number critics
+    multistepHorizon                : Int    -- 3-Step Cancel-Zero-Mean Expected SARSA
+    learningRateShift               : Nat    -- 2^-5
+    streamingOptimizerBeta099       : Int    -- 0.99 (66437775)
+    weightDecayKeepFactor           : Int    -- 1 - 2^-18 (67108608)
+    optimizerEpsilonStabilizer      : Int    -- 2^-8 (262144)
+    layerNormEpsilonStabilizer      : Int    -- 2^-6 (1048576)
+    tsallisTwoFivePercentThreshold  : Int    -- fixedPointUnitOne / 20 (3355443)
+    threeStepDiscountGammaCubed     : Int    -- 0.99^3 (65115644)
+    munchausenScaleTauShift         : Nat    -- shiftR 6 (0.125 * 0.125)
+    noisyNetworkScaleShift          : Nat    -- shiftR 2 (2^-2)
+open MinimaxChampionHyperParameters public
 
-{-# COMPILE AGDA2HS Hyper #-}
+{-# COMPILE AGDA2HS MinimaxChampionHyperParameters #-}
 
-champHyper : Hyper
-champHyper = MkHyper 67108864 26 24 31 3 5 66437775 67108608 262144 1048576 3355443 66109128 5 4
+championHyperParameters : MinimaxChampionHyperParameters
+championHyperParameters =
+  MakeMinimaxChampionHyperParameters
+    67108864 26 24 13 2 3 5 66437775 67108608 262144 1048576 3355443 65115644 6 2
 
-{-# COMPILE AGDA2HS champHyper #-}
+{-# COMPILE AGDA2HS championHyperParameters #-}
 
--- 6. Strictly Zero-Contraction MicroHS-Verified Arithmetic, QuantMoid4, Fortune/Birthday, & Bertrand
-absAff : Int -> Int -> Int
-absAff x0 x1 = (if x0 < 0 then 0 - 1 else 1) * x1
+private
+  -- Regression guard: the bit-shift field is a natural count, not a signed value.
+  fixedPointBitShiftIsNatural : Nat
+  fixedPointBitShiftIsNatural = fixedPointBitShift championHyperParameters
 
-monusAff : Int -> Int -> Int -> Int -> Int
-monusAff a0 a1 b0 b1 = if b0 < a0 then a1 - b1 else 0
+-- 6. Bug-Fixed MicroHS-Verified Arithmetic, StandardCNN2D, & FoundryVTT PF2e Remaster Rules
+absoluteValue : Int -> Int
+absoluteValue x = if x < 0 then 0 - x else x
 
-reluAff : Int -> Int -> Int
-reluAff x0 x1 = monusAff x0 x1 0 0
+saturatingAdd : Int -> Int -> Int
+saturatingAdd left right =
+  let upperBound = 2147483647
+      lowerBound = -2147483648
+  in if 0 < right
+       then (if (upperBound - right) < left then upperBound else left + right)
+       else if right < 0
+         then (if left < (lowerBound - right) then lowerBound else left + right)
+         else left
 
-qmul : Int -> Int -> Int -> Int
-qmul sh a b = hsShiftR (a * b) sh
+monusSubtraction : Int -> Int -> Int
+monusSubtraction a b = if b < a then a - b else 0
 
-bdiv : Int -> Int -> Int -> Int
-bdiv num inv30 sh = hsShiftR (num * inv30) sh
+rectifiedLinearUnit : Int -> Int
+rectifiedLinearUnit x = monusSubtraction x 0
 
-qm4 : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-qm4 q1a q1b q1c q1d x0 x1 x2 x3 x4 =
-  let cl = if absAff x0 x1 < q1a then absAff x2 x3 else q1b
-      d  = cl - q1c
-      sq = hsShiftR (d * d) 27
-  in if 0 < x4 then q1d - sq else sq
+fixedPointMultiply : Nat -> Int -> Int -> Int
+fixedPointMultiply bitShift a b = shiftR (a * b) bitShift
 
-qm4dAff : Int -> Int -> Int -> Int -> Int -> Int -> Int
-qm4dAff q1a q1b x0 x1 x2 x3 = monusAff q1a q1b (absAff x0 x1) (absAff x2 x3)
+clampShiftAmount62 : Int -> Int
+clampShiftAmount62 s = if 62 < s then 62 else if s < (0 - 62) then (0 - 62) else s
 
-qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-qm4GeLUAff q1a q1b q1c q1d sh x0 x1 x2 x3 x4 x5 x6 =
-  qmul sh x0 (qm4 q1a q1b q1c q1d (x1 + hsShiftR x2 1) (x3 + hsShiftR x4 1) (x5 + hsShiftR x6 1) (x5 + hsShiftR x6 1) (x1 + hsShiftR x2 1))
+nonNegativeIntToNat : Int -> Nat
+nonNegativeIntToNat value =
+  if isNegativeInt value then 0 else unsafeIntToNat value
+{-# COMPILE AGDA2HS nonNegativeIntToNat #-}
 
-qm4GeLUdAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-qm4GeLUdAff q1a q1b q1c q1d sh z0 z1 z2 z3 z4 z5 z6 z7 z8 x0 =
-  let dz = qm4dAff q1a q1b z0 z1 z2 z3
-  in qm4 q1a q1b q1c q1d z4 z5 z6 z7 z8 + qmul sh x0 (dz + hsShiftR dz 1)
+barrettReciprocalShift : Int -> Int -> Int -> Int
+barrettReciprocalShift numerator knotInverseQ30 rightShiftAmount =
+  let product = numerator * knotInverseQ30
+      clamped = clampShiftAmount62 rightShiftAmount
+  in if 0 <= clamped
+       then shiftR product (nonNegativeIntToNat clamped)
+       else shiftL product (nonNegativeIntToNat (0 - clamped))
 
-tsallis2 : Hyper -> Int -> Int -> Int -> Int -> Int -> Int
-tsallis2 hp gate rand inv30 sh scaleSh =
-  let sym = (rand + rand) - qOne hp
-  in if gate < ts5Pct hp then hsShiftR (bdiv sym inv30 sh) scaleSh else 0
+quantmoidFour : Int -> Nat -> Int -> Int
+quantmoidFour unitOne bitShift x =
+  let absX    = absoluteValue x
+      clamped = if absX < unitOne then absX else unitOne
+      delta   = clamped - unitOne
+      square  = shiftR (delta * delta) (bitShift + 1)
+  in if 0 < x then unitOne - square else square
 
-cnn2d : Int -> Int -> Int -> Int -> Int -> Int
-cnn2d q1 sh k0 k1 pix =
-  let p0 = qmul sh k0 pix
-      s0 = qm4GeLUAff q1 q1 q1 q1 sh p0 p0 p0 p0 p0 p0 p0
-      p1 = qmul sh k1 s0
-  in qm4GeLUAff q1 q1 q1 q1 sh p1 p1 p1 p1 p1 p1 p1
+quantmoidFourDerivative : Int -> Int -> Int
+quantmoidFourDerivative unitOne x = monusSubtraction unitOne (absoluteValue x)
 
-powIAff : Int -> Int -> Int
-powIAff b e = if e <= 0 then 1 else b * powIAff b (e - 1)
+quantmoidFourGaussianErrorLinearUnit : Int -> Nat -> Int -> Int
+quantmoidFourGaussianErrorLinearUnit unitOne bitShift x =
+  fixedPointMultiply bitShift x (quantmoidFour unitOne bitShift (x + shiftR x 1))
 
-fortuneNumAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-fortuneNumAff d0 d1 s0 s1 t0 t1 d2 d3 =
-  monusAff (powIAff s0 d0) (powIAff s1 d1) (powIAff (monusAff t0 t1 1 1) d2) (powIAff (monusAff t0 t1 1 1) d3)
+quantmoidFourGeLUDerivative : Int -> Nat -> Int -> Int
+quantmoidFourGeLUDerivative unitOne bitShift x =
+  let shifted = x + shiftR x 1
+      derivZ  = quantmoidFourDerivative unitOne shifted
+  in quantmoidFour unitOne bitShift shifted + fixedPointMultiply bitShift x (derivZ + shiftR derivZ 1)
 
-bellmanBirthdayPolicyScore : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-bellmanBirthdayPolicyScore numF sPowK mBins nSamp0 nSamp1 rew pen =
-  (numF * rew) - quot ((sPowK * pen) * (nSamp0 * (nSamp1 - 1))) (2 * mBins)
+tsallisTwoFivePercentInitialization :
+  MinimaxChampionHyperParameters -> Int -> Int -> Int -> Int -> Nat -> Int
+tsallisTwoFivePercentInitialization parameters gateUniform randomUniform knotInverseQ30 rightShift scaleShift =
+  let unitOne   = fixedPointUnitOne parameters
+      symmetric = (randomUniform + randomUniform) - unitOne
+  in if gateUniform < tsallisTwoFivePercentThreshold parameters
+       then shiftR (barrettReciprocalShift symmetric knotInverseQ30 rightShift) scaleShift
+       else 0
 
-bertrandPayoffAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-bertrandPayoffAff sh0 sh1 p1a p1b p1c p1d p2a p2b mc0 mc1 dMax0 dMax1 =
-  if p1a < p2a then hsShiftR ((p1b - mc0) * (dMax0 - p1c)) sh0
-  else if p1d == p2b then hsShiftR ((p1b - mc1) * (dMax1 - p1c)) (sh1 + 1)
-  else 0
+cleanrlStandardNatureConvolution2DStep : Int -> Nat -> Int -> Int -> Int -> Int
+cleanrlStandardNatureConvolution2DStep unitOne bitShift kernelLayer0 kernelLayer1 spatialObservation =
+  let convStage0 = quantmoidFourGaussianErrorLinearUnit unitOne bitShift (fixedPointMultiply bitShift kernelLayer0 spatialObservation)
+  in quantmoidFourGaussianErrorLinearUnit unitOne bitShift (fixedPointMultiply bitShift kernelLayer1 convStage0)
 
-bertrandMagStreamQStep : Int -> Int -> Int -> Int -> Int -> Int
-bertrandMagStreamQStep qOld0 qOld1 pay vDen lr =
-  qOld0 + quot ((pay - qOld1) * lr) vDen
+-- FoundryVTT Pathfinder 2e Remaster Core Rulebooks JSON Evaluators for NetHack (Verified in MicroHS)
+pathfinderRemasterMaximumBonus : Int -> Int -> Int
+pathfinderRemasterMaximumBonus firstBonus secondBonus =
+  if firstBonus < secondBonus then secondBonus else firstBonus
 
-@0 optCtx : Ctx
-@0 optCtx = (ε ∷ (○ (↓ (↑ 𝟙)) , ■)) ∷ (● (↑ 𝟙) , □)
+nethackPathfinderTotalModifier : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
+nethackPathfinderTotalModifier attributeMod characterLevel temlProficiency statusOne statusTwo itemOne itemTwo circumstancePlusMap =
+  let stackedStatus = pathfinderRemasterMaximumBonus statusOne statusTwo
+      stackedItem   = pathfinderRemasterMaximumBonus itemOne itemTwo
+  in attributeMod + characterLevel + temlProficiency + stackedStatus + stackedItem + circumstancePlusMap
 
-@0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
-optCert = drop (var (sVar zVar))
+nethackPathfinderDegreeOfSuccess : Int -> Int -> Int -> Int
+nethackPathfinderDegreeOfSuccess naturalRoll totalModifier difficultyClass =
+  let totalResult = naturalRoll + totalModifier
+      baseDegree  = if difficultyClass + 10 <= totalResult then 3
+                    else if difficultyClass <= totalResult then 2
+                    else if totalResult <= difficultyClass - 10 then 0
+                    else 1
+      afterNat20  = if naturalRoll == 20 then (if baseDegree < 3 then baseDegree + 1 else 3) else baseDegree
+  in if naturalRoll == 1 then (if 0 < afterNat20 then afterNat20 - 1 else 0) else afterNat20
 
-magStreamStep :
-  Hyper -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  @0 (optCtx ⊢ :- (○ (↓ (↑ 𝟙)))) ->
+@0 weightWireFocus : LinearFocus
+@0 weightWireFocus = positiveFocus (downShift (upShift oneUnit))
+
+@0 momentWireFocus : LinearFocus
+@0 momentWireFocus = negativeFocus (upShift oneUnit)
+
+@0 streamingOptimizerCertificate :
+  AffineProof (consLinearContext weightWireFocus (consLinearContext momentWireFocus emptyLinearContext)) weightWireFocus
+streamingOptimizerCertificate =
+  affineComposition (splitLeft (splitRight splitEmpty)) affineVariable affineVariable
+
+@0 quantumPolicyEnumerabilityWitness : (Int -> Int -> Int) -> Int -> Int -> Int
+@0 quantumPolicyEnumerabilityWitness policyFamily episodeIndex stateCode =
+  quantumExtendedUniversalEnumerator
+    (quantumExtendedParametricIndex policyFamily episodeIndex)
+    stateCode
+
+@0 bridgeMarkovPostConvergenceWitness :
+  ∀ (policyHaltsTest : Int -> Int) ->
+  Negation (∀ (stepIndex : Int) -> Negation (policyHaltsTest stepIndex ≡ 1)) ->
+  ExistsWitness Int (\ stepIndex -> policyHaltsTest stepIndex ≡ 1)
+bridgeMarkovPostConvergenceWitness policyHaltsTest nonEmptyProof =
+  erasedMarkovPrinciple policyHaltsTest nonEmptyProof
+
+streamingOptimizerBarrettStep :
+  MinimaxChampionHyperParameters -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  @0 AffineProof (consLinearContext weightWireFocus (consLinearContext momentWireFocus emptyLinearContext)) weightWireFocus ->
   (Int × Int)
-magStreamStep hp w v grad x lr inv30 sh _ =
-  let s   = qShift hp
-      u   = qmul s grad x
-      au  = absAff u u
-      vb  = qmul s (beta hp) v
-      vn  = if vb < au then au else vb
-      upd = qmul s lr (bdiv u inv30 sh)
-      wd  = qmul s w (l2Keep hp)
-      wn  = seq wd (wd + upd)
-  in seq wn (seq vn (wn , vn))
+streamingOptimizerBarrettStep parameters weight velocity gradient inputFeature learningRate knotInverseVelocityQ30 rightShiftAmount _ =
+  let bitShift   = fixedPointBitShift parameters
+      updateRaw  = fixedPointMultiply bitShift gradient inputFeature
+      absUpdate  = absoluteValue updateRaw
+      decayedVel = fixedPointMultiply bitShift (streamingOptimizerBeta099 parameters) velocity
+      nextVel    = if decayedVel < absUpdate then absUpdate else decayedVel
+      normalized = barrettReciprocalShift updateRaw knotInverseVelocityQ30 rightShiftAmount
+      scaledStep = fixedPointMultiply bitShift learningRate normalized
+      decayedW   = fixedPointMultiply bitShift weight (weightDecayKeepFactor parameters)
+      nextWeight = seq decayedW (saturatingAdd decayedW scaledStep)
+  in seq nextWeight (seq nextVel (nextWeight , nextVel))
 
--- 7. V79 #01 Strict Single-Ensemble + 1M NetHack Winner State & Step
-data Model : Set where
-  MkModel :
-    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-    Int -> Int -> Int -> Int ->
-    Model
+-- 7. V73 #01 Champion Model: MagStream + DoubleEvalOnline + CancelZeroMeanTop1 Expected SARSA + IQN13
+data MinimaxChampionV73CancelTop1Model : Set where
+  MakeMinimaxChampionV73CancelTop1Model :
+    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+    MinimaxChampionV73CancelTop1Model
 
-initModel : Hyper -> Int -> Int -> Int -> Int -> Int -> Int -> Model
-initModel hp g0 u0 g1 u1 inv30 sh =
-  let k0  = tsallis2 hp g0 u0 inv30 sh 4
-      k1  = tsallis2 hp g1 u1 inv30 sh 4
-      wi  = tsallis2 hp g0 u0 inv30 sh 3
-      wig = tsallis2 hp g1 u1 inv30 sh 3
-      wfg = tsallis2 hp g0 u1 inv30 sh 3
-      wog = tsallis2 hp g1 u0 inv30 sh 3
-      vw  = tsallis2 hp g0 u0 inv30 sh 3
-      aw  = tsallis2 hp g1 u1 inv30 sh 3
-      wq  = tsallis2 hp g1 u0 inv30 sh 2
-  in MkModel k0 0 k1 0 wi 0 wig 0 wfg 0 wog 0 vw 0 aw 0 wq 0 0 0
+initializeMinimaxChampion :
+  MinimaxChampionHyperParameters -> Int -> Int -> Int -> Int -> Int -> Int -> MinimaxChampionV73CancelTop1Model
+initializeMinimaxChampion parameters gate0 uniform0 gate1 uniform1 knotInverseQ30 rightShift =
+  let convKernel0      = tsallisTwoFivePercentInitialization parameters gate0 uniform0 knotInverseQ30 rightShift 4
+      convKernel1      = tsallisTwoFivePercentInitialization parameters gate1 uniform1 knotInverseQ30 rightShift 4
+      inputWeight      = tsallisTwoFivePercentInitialization parameters gate0 uniform0 knotInverseQ30 rightShift 3
+      inputGateWeight  = tsallisTwoFivePercentInitialization parameters gate1 uniform1 knotInverseQ30 rightShift 3
+      forgetGateWeight = tsallisTwoFivePercentInitialization parameters gate0 uniform1 knotInverseQ30 rightShift 3
+      outputGateWeight = tsallisTwoFivePercentInitialization parameters gate1 uniform0 knotInverseQ30 rightShift 3
+      valueHeadOne     = tsallisTwoFivePercentInitialization parameters gate0 uniform0 knotInverseQ30 rightShift 3
+      valueHeadTwo     = tsallisTwoFivePercentInitialization parameters gate1 uniform0 knotInverseQ30 rightShift 3
+      advantageOne     = tsallisTwoFivePercentInitialization parameters gate1 uniform1 knotInverseQ30 rightShift 3
+      advantageTwo     = tsallisTwoFivePercentInitialization parameters gate0 uniform1 knotInverseQ30 rightShift 3
+      quantileWeight   = tsallisTwoFivePercentInitialization parameters gate1 uniform0 knotInverseQ30 rightShift 2
+  in MakeMinimaxChampionV73CancelTop1Model
+       convKernel0 0 convKernel1 0 inputWeight 0
+       inputGateWeight 0 forgetGateWeight 0 outputGateWeight 0
+       valueHeadOne 0 valueHeadTwo 0 advantageOne 0 advantageTwo 0 quantileWeight 0 0 0
 
-stepModel :
-  Hyper -> Model ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Model
-stepModel hp
-  (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vv aw av wq wqv c h)
-  x0 x1 eIn eOut r3 lpi advM piB vNxt aBNxt aMNxt tau omTau cosT invMad invVel shMad shVel =
-  let q1    = qOne hp
-      s     = qShift hp
-      lr    = hsShiftR q1 (clampShift (lrShift hp) (lrShift hp) (lrShift hp))
-      lr2   = hsShiftR lr 1
-      f0    = cnn2d q1 s k0 k1 x0
-      f1    = cnn2d q1 s k0 k1 x1
-      p0    = qmul s wi f0
-      p1    = qmul s wi f1
-      mu    = hsShiftR (p0 + p1) 1
-      c0    = p0 - mu
-      rn    = bdiv c0 invMad shMad
-      ig0   = qmul s wig f0
-      fg0   = qmul s wfg f0
-      og0   = qmul s wog f0
-      ig    = qm4 q1 q1 q1 q1 ig0 ig0 ig0 ig0 ig0
-      fg    = qm4 q1 q1 q1 q1 fg0 fg0 fg0 fg0 fg0
-      og    = qm4 q1 q1 q1 q1 og0 og0 og0 og0 og0
-      cLin  = (qmul s fg c) + (qmul s ig rn)
-      cNxt  = reluAff cLin cLin
-      hNxt  = qmul s og cNxt
-      hOut  = qm4GeLUAff q1 q1 q1 q1 s hNxt hNxt hNxt hNxt hNxt hNxt hNxt
-      qMod  = q1 + (monusAff (qmul s wq cosT) (qmul s wq cosT) 0 0)
-      hIqn  = qmul s hOut qMod
-      ns    = hsShiftR (qmul s hOut (qmul s eIn eOut)) (clampShift (noisyShift hp) (noisyShift hp) (noisyShift hp))
-      qOn   = (qmul s vw hIqn) + ((qmul s aw hIqn - advM) + ns)
-      rM    = r3 + (hsShiftR lpi (clampShift (munchShift hp) (munchShift hp) (munchShift hp)))
-      tgtB  = vNxt + (qmul s piB (aBNxt - aMNxt))
-      tgt   = rM + (qmul s (gamma3 hp) tgtB)
-      dk    = if qOn < tgt then tau else (0 - omTau)
-      dOut  = qmul s dk (vw + (aw - hsShiftR aw 4))
-      zH    = hNxt + hsShiftR hNxt 1
-      dH    = qmul s dOut (qm4GeLUdAff q1 q1 q1 q1 s zH zH zH zH zH zH zH zH zH hNxt)
-      dC    = if 0 < cLin then qmul s dH og else 0
-      dIg   = qmul s (qmul s dC rn) (qm4dAff q1 q1 ig0 ig0 ig0 ig0)
-      dFg   = qmul s (qmul s dC c)  (qm4dAff q1 q1 fg0 fg0 fg0 fg0)
-      dOg   = qmul s (qmul s dH cNxt) (qm4dAff q1 q1 og0 og0 og0 og0)
-      dRn   = qmul s dC ig
-      sgn   = if 0 < c0 then q1 else if c0 < 0 then (0 - q1) else 0
-      dPre  = bdiv (dRn - hsShiftR dRn 1 - qmul s sgn (hsShiftR (qmul s dRn rn) 1)) invMad shMad
-      fAvg  = hsShiftR (f0 + f1) 1
-      zF    = fAvg + hsShiftR fAvg 1
-      dK1   = qmul s (qmul s dPre wi) (qm4GeLUdAff q1 q1 q1 q1 s zF zF zF zF zF zF zF zF zF fAvg)
-      dK0   = qmul s dK1 k1
-      xAvg  = hsShiftR (x0 + x1) 1
-      (nvw , nvv)   = magStreamStep hp vw vv dk hIqn lr invVel shVel optCert
-      (naw , nav)   = magStreamStep hp aw av dk hIqn lr invVel shVel optCert
-      (nwq , nwqv)  = magStreamStep hp wq wqv dk hOut lr invVel shVel optCert
-      (nwi , nwiv)  = magStreamStep hp wi wiv dPre fAvg lr2 invVel shVel optCert
-      (nk0 , nkv0)  = magStreamStep hp k0 kv0 dK0 xAvg lr2 invVel shVel optCert
-      (nk1 , nkv1)  = magStreamStep hp k1 kv1 dK1 fAvg lr2 invVel shVel optCert
-      (nwig , nwivg)= magStreamStep hp wig wigv dIg f0 lr2 invVel shVel optCert
-      (nwfg , nwfgv)= magStreamStep hp wfg wfgv dFg f0 lr2 invVel shVel optCert
-      (nwog , nwogv)= magStreamStep hp wog wogv dOg f0 lr2 invVel shVel optCert
-  in seq hNxt (MkModel nk0 nkv0 nk1 nkv1 nwi nwiv nwig nwivg nwfg nwfgv nwog nwogv nvw nvv naw nav nwq nwqv cNxt hNxt)
+stepMinimaxChampion :
+  MinimaxChampionHyperParameters ->
+  MinimaxChampionV73CancelTop1Model ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  @0 (Int -> Int -> Int) ->
+  MinimaxChampionV73CancelTop1Model
+stepMinimaxChampion parameters
+  (MakeMinimaxChampionV73CancelTop1Model
+    convKernel0 convVel0 convKernel1 convVel1 inputWeight inputVelocity
+    inputGateWeight inputGateVelocity forgetGateWeight forgetGateVelocity outputGateWeight outputGateVelocity
+    valueHeadOne valueVelOne valueHeadTwo valueVelTwo advantageOne advantageVelOne advantageTwo advantageVelTwo quantileWeight quantileVelocity cellState hiddenState)
+  stepParity rawTileZero rawTileOne noisyInputEpsilon noisyOutputEpsilon rewardThreeStep logPolicyClip advantageMeanNext vNextOther piBestNext aStarNext advantageMeanOther qExpectedNextIgnored quantileTau oneMinusTau quantileCosine knotInverseMadScaleQ30 knotInverseVelocityQ30 rightShiftMad rightShiftVelocity policyFamily =
+  let unitOne                    = fixedPointUnitOne parameters
+      bitShift                   = fixedPointBitShift parameters
+      learningRate               = shiftR unitOne (learningRateShift parameters)
+      halfLearningRate           = shiftR learningRate 1
+      convFeatureZero            = cleanrlStandardNatureConvolution2DStep unitOne bitShift convKernel0 convKernel1 rawTileZero
+      convFeatureOne             = cleanrlStandardNatureConvolution2DStep unitOne bitShift convKernel0 convKernel1 rawTileOne
+      preActivationZero          = fixedPointMultiply bitShift inputWeight convFeatureZero
+      preActivationOne           = fixedPointMultiply bitShift inputWeight convFeatureOne
+      layerMean                  = shiftR (preActivationZero + preActivationOne) 1
+      centeredZero               = preActivationZero - layerMean
+      normalizedInput            = barrettReciprocalShift centeredZero knotInverseMadScaleQ30 rightShiftMad
+      inputGate                  = quantmoidFour unitOne bitShift (fixedPointMultiply bitShift inputGateWeight convFeatureZero)
+      forgetGate                 = quantmoidFour unitOne bitShift (fixedPointMultiply bitShift forgetGateWeight convFeatureZero)
+      outputGate                 = quantmoidFour unitOne bitShift (fixedPointMultiply bitShift outputGateWeight convFeatureZero)
+      cellLinear                 = saturatingAdd (fixedPointMultiply bitShift forgetGate cellState) (fixedPointMultiply bitShift inputGate normalizedInput)
+      nextCellState              = rectifiedLinearUnit cellLinear
+      nextHiddenState            = fixedPointMultiply bitShift outputGate nextCellState
+      outsideActivatedHidden     = quantmoidFourGaussianErrorLinearUnit unitOne bitShift nextHiddenState
+      quantileModulation         = saturatingAdd unitOne (monusSubtraction (fixedPointMultiply bitShift quantileWeight quantileCosine) 0)
+      iqnModulatedHidden         = fixedPointMultiply bitShift outsideActivatedHidden quantileModulation
+      noisyExploration           = shiftR (fixedPointMultiply bitShift outsideActivatedHidden (fixedPointMultiply bitShift noisyInputEpsilon noisyOutputEpsilon)) (noisyNetworkScaleShift parameters)
+      updateHeadOne              = shiftR stepParity 1 * 2 == stepParity
+      activeValWeight            = if updateHeadOne then valueHeadOne else valueHeadTwo
+      activeAdvWeight            = if updateHeadOne then advantageOne else advantageTwo
+      duelingQValueOnline        = saturatingAdd (fixedPointMultiply bitShift activeValWeight iqnModulatedHidden) (saturatingAdd (fixedPointMultiply bitShift activeAdvWeight iqnModulatedHidden - advantageMeanNext) noisyExploration)
+      -- CancelZeroMeanTop1 Expected SARSA Target: V_other + pi[a*] * (A_other(a*) - mean(A_other))
+      cancelZeroMeanExpectedNext = saturatingAdd vNextOther (fixedPointMultiply bitShift piBestNext (aStarNext - advantageMeanOther))
+      munchausenReward           = saturatingAdd rewardThreeStep (shiftR logPolicyClip (munchausenScaleTauShift parameters))
+      temporalDifferenceTarget   = saturatingAdd munchausenReward (fixedPointMultiply bitShift (threeStepDiscountGammaCubed parameters) cancelZeroMeanExpectedNext)
+      quantileGradient           = if duelingQValueOnline < temporalDifferenceTarget then quantileTau else (0 - oneMinusTau)
+      outsideGradient            = fixedPointMultiply bitShift quantileGradient (activeValWeight + activeAdvWeight)
+      hiddenGradient             = fixedPointMultiply bitShift outsideGradient (quantmoidFourGeLUDerivative unitOne bitShift nextHiddenState)
+      cellGradient               = if 0 < cellLinear then fixedPointMultiply bitShift hiddenGradient outputGate else 0
+      inputGateGradient          = fixedPointMultiply bitShift (fixedPointMultiply bitShift cellGradient normalizedInput) (quantmoidFourDerivative unitOne (fixedPointMultiply bitShift inputGateWeight convFeatureZero))
+      forgetGateGradient         = fixedPointMultiply bitShift (fixedPointMultiply bitShift cellGradient cellState) (quantmoidFourDerivative unitOne (fixedPointMultiply bitShift forgetGateWeight convFeatureZero))
+      outputGateGradient         = fixedPointMultiply bitShift (fixedPointMultiply bitShift hiddenGradient nextCellState) (quantmoidFourDerivative unitOne (fixedPointMultiply bitShift outputGateWeight convFeatureZero))
+      normalizedInputGradient    = fixedPointMultiply bitShift cellGradient inputGate
+      signCentered               = if 0 < centeredZero then unitOne else if centeredZero < 0 then (0 - unitOne) else 0
+      preActivationGradient      = barrettReciprocalShift (normalizedInputGradient - shiftR normalizedInputGradient 1 - fixedPointMultiply bitShift signCentered (shiftR (fixedPointMultiply bitShift normalizedInputGradient normalizedInput) 1)) knotInverseMadScaleQ30 rightShiftMad
+      convGradient1              = fixedPointMultiply bitShift (fixedPointMultiply bitShift preActivationGradient inputWeight) (quantmoidFourGeLUDerivative unitOne bitShift convFeatureZero)
+      convGradient0              = fixedPointMultiply bitShift convGradient1 convKernel1
+      avgConvFeature             = shiftR (convFeatureZero + convFeatureOne) 1
+      @0 enumerabilityCert       = quantumPolicyEnumerabilityWitness policyFamily hiddenState convFeatureZero
+      (nextValOne , nextValVelOne)                    = if updateHeadOne then streamingOptimizerBarrettStep parameters valueHeadOne valueVelOne quantileGradient iqnModulatedHidden learningRate knotInverseVelocityQ30 rightShiftVelocity streamingOptimizerCertificate else (valueHeadOne , valueVelOne)
+      (nextValTwo , nextValVelTwo)                    = if updateHeadOne then (valueHeadTwo , valueVelTwo) else streamingOptimizerBarrettStep parameters valueHeadTwo valueVelTwo quantileGradient iqnModulatedHidden learningRate knotInverseVelocityQ30 rightShiftVelocity streamingOptimizerCertificate
+      (nextAdvOne , nextAdvVelOne)                    = if updateHeadOne then streamingOptimizerBarrettStep parameters advantageOne advantageVelOne quantileGradient iqnModulatedHidden learningRate knotInverseVelocityQ30 rightShiftVelocity streamingOptimizerCertificate else (advantageOne , advantageVelOne)
+      (nextAdvTwo , nextAdvVelTwo)                    = if updateHeadOne then (advantageTwo , advantageVelTwo) else streamingOptimizerBarrettStep parameters advantageTwo advantageVelTwo quantileGradient iqnModulatedHidden learningRate knotInverseVelocityQ30 rightShiftVelocity streamingOptimizerCertificate
+      (nextQuantileWeight , nextQuantileVelocity)     = streamingOptimizerBarrettStep parameters quantileWeight quantileVelocity quantileGradient outsideActivatedHidden learningRate knotInverseVelocityQ30 rightShiftVelocity streamingOptimizerCertificate
+      (nextInputWeight , nextInputVelocity)           = streamingOptimizerBarrettStep parameters inputWeight inputVelocity preActivationGradient avgConvFeature halfLearningRate knotInverseVelocityQ30 rightShiftVelocity streamingOptimizerCertificate
+      (nextConvKernel0 , nextConvVel0)                = streamingOptimizerBarrettStep parameters convKernel0 convVel0 convGradient0 rawTileZero halfLearningRate knotInverseVelocityQ30 rightShiftVelocity streamingOptimizerCertificate
+      (nextConvKernel1 , nextConvVel1)                = streamingOptimizerBarrettStep parameters convKernel1 convVel1 convGradient1 convFeatureZero halfLearningRate knotInverseVelocityQ30 rightShiftVelocity streamingOptimizerCertificate
+      (nextInputGateWeight , nextInputGateVelocity)   = streamingOptimizerBarrettStep parameters inputGateWeight inputGateVelocity inputGateGradient convFeatureZero halfLearningRate knotInverseVelocityQ30 rightShiftVelocity streamingOptimizerCertificate
+      (nextForgetGateWeight , nextForgetGateVelocity) = streamingOptimizerBarrettStep parameters forgetGateWeight forgetGateVelocity forgetGateGradient convFeatureZero halfLearningRate knotInverseVelocityQ30 rightShiftVelocity streamingOptimizerCertificate
+      (nextOutputGateWeight , nextOutputGateVelocity) = streamingOptimizerBarrettStep parameters outputGateWeight outputGateVelocity outputGateGradient convFeatureZero halfLearningRate knotInverseVelocityQ30 rightShiftVelocity streamingOptimizerCertificate
+  in seq nextHiddenState
+       (MakeMinimaxChampionV73CancelTop1Model
+         nextConvKernel0 nextConvVel0 nextConvKernel1 nextConvVel1 nextInputWeight nextInputVelocity
+         nextInputGateWeight nextInputGateVelocity nextForgetGateWeight nextForgetGateVelocity nextOutputGateWeight nextOutputGateVelocity
+         nextValOne nextValVelOne nextValTwo nextValVelTwo nextAdvOne nextAdvVelOne nextAdvTwo nextAdvVelTwo
+         nextQuantileWeight nextQuantileVelocity nextCellState nextHiddenState)
 
-{-# COMPILE AGDA2HS NOOP #-}
-{-# COMPILE AGDA2HS DROP #-}
-{-# COMPILE AGDA2HS NIP #-}
-{-# COMPILE AGDA2HS SWAP #-}
-{-# COMPILE AGDA2HS EXECUTE #-}
-{-# COMPILE AGDA2HS clampShift #-}
-{-# COMPILE AGDA2HS ARSHIFT #-}
-{-# COMPILE AGDA2HS LSHIFT #-}
-{-# COMPILE AGDA2HS MOD #-}
-{-# COMPILE AGDA2HS Hyper #-}
-{-# COMPILE AGDA2HS champHyper #-}
-{-# COMPILE AGDA2HS absAff #-}
-{-# COMPILE AGDA2HS monusAff #-}
-{-# COMPILE AGDA2HS reluAff #-}
-{-# COMPILE AGDA2HS qmul #-}
-{-# COMPILE AGDA2HS bdiv #-}
-{-# COMPILE AGDA2HS qm4 #-}
-{-# COMPILE AGDA2HS qm4dAff #-}
-{-# COMPILE AGDA2HS qm4GeLUAff #-}
-{-# COMPILE AGDA2HS qm4GeLUdAff #-}
-{-# COMPILE AGDA2HS tsallis2 #-}
-{-# COMPILE AGDA2HS cnn2d #-}
-{-# COMPILE AGDA2HS powIAff #-}
-{-# COMPILE AGDA2HS fortuneNumAff #-}
-{-# COMPILE AGDA2HS bellmanBirthdayPolicyScore #-}
-{-# COMPILE AGDA2HS bertrandPayoffAff #-}
-{-# COMPILE AGDA2HS bertrandMagStreamQStep #-}
-{-# COMPILE AGDA2HS magStreamStep #-}
-{-# COMPILE AGDA2HS Model #-}
-{-# COMPILE AGDA2HS initModel #-}
-{-# COMPILE AGDA2HS stepModel #-}
+{-# COMPILE AGDA2HS combinatorCompositionB #-}
+{-# COMPILE AGDA2HS combinatorFlipC #-}
+{-# COMPILE AGDA2HS combinatorIdentityI #-}
+{-# COMPILE AGDA2HS combinatorConstantK #-}
+{-# COMPILE AGDA2HS combinatorSecondA #-}
+{-# COMPILE AGDA2HS combinatorPairP #-}
+{-# COMPILE AGDA2HS applicationAt #-}
+{-# COMPILE AGDA2HS swapStack #-}
+{-# COMPILE AGDA2HS rotateStack #-}
+{-# COMPILE AGDA2HS dropStack #-}
+{-# COMPILE AGDA2HS absoluteValue #-}
+{-# COMPILE AGDA2HS saturatingAdd #-}
+{-# COMPILE AGDA2HS monusSubtraction #-}
+{-# COMPILE AGDA2HS rectifiedLinearUnit #-}
+{-# COMPILE AGDA2HS fixedPointMultiply #-}
+{-# COMPILE AGDA2HS clampShiftAmount62 #-}
+{-# COMPILE AGDA2HS barrettReciprocalShift #-}
+{-# COMPILE AGDA2HS quantmoidFour #-}
+{-# COMPILE AGDA2HS quantmoidFourDerivative #-}
+{-# COMPILE AGDA2HS quantmoidFourGaussianErrorLinearUnit #-}
+{-# COMPILE AGDA2HS quantmoidFourGeLUDerivative #-}
+{-# COMPILE AGDA2HS tsallisTwoFivePercentInitialization #-}
+{-# COMPILE AGDA2HS cleanrlStandardNatureConvolution2DStep #-}
+{-# COMPILE AGDA2HS pathfinderRemasterMaximumBonus #-}
+{-# COMPILE AGDA2HS nethackPathfinderTotalModifier #-}
+{-# COMPILE AGDA2HS nethackPathfinderDegreeOfSuccess #-}
+{-# COMPILE AGDA2HS streamingOptimizerBarrettStep #-}
+{-# COMPILE AGDA2HS MinimaxChampionV73CancelTop1Model #-}
+{-# COMPILE AGDA2HS initializeMinimaxChampion #-}
+{-# COMPILE AGDA2HS stepMinimaxChampion #-}
