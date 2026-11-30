@@ -1,5 +1,4 @@
 {-# OPTIONS
---with-K
 --erasure
 --erased-quotients
 --rewriting
