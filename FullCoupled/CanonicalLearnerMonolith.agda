@@ -8,17 +8,12 @@
 --exact-split
 --no-fast-reduce
 --auto-inline
---syntactic-equality=1
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
 
-open import Agda.Builtin.Equality public
-open import Agda.Builtin.Equality.Rewrite public
-open import Agda.Primitive public
-open import Haskell.Prim public
-open import Haskell.Prim.Int public
-open import Haskell.Prelude public
+open import Agda.Builtin.Equality.Rewrite
+open import Haskell.Prelude
 
 -- 1. Stock Agda2HS-Compatible (--with-K) Impredicative Set0 Codes via Confluent Depth Rewriting
 data Depth : Set where
@@ -149,33 +144,25 @@ data _⊢_ : Ctx -> J -> Set where
 -- 4. Native Agda2HS Data.Bits Binding + Clamped Affine pForth Words <-> MicroHS (eval.c)
 
 
-postulate
-  hsShiftR : Int -> Int -> Int
-  hsShiftL : Int -> Int -> Int
+-- pForth NOOP
+noopWord : ∀ {a : Set} -> a -> a
+noopWord x = x
 
-NOOP : ∀ {a : Set} -> a -> a
-NOOP x = x
+-- pForth DROP
+dropWord : ∀ {a b : Set} -> a -> b -> a
+dropWord kept _ = kept
 
-DROP : ∀ {a b : Set} -> a -> b -> a
-DROP kept _ = kept
+-- pForth NIP
+nipWord : ∀ {a b : Set} -> a -> b -> b
+nipWord _ top = top
 
-NIP : ∀ {a b : Set} -> a -> b -> b
-NIP _ top = top
+-- pForth SWAP
+swapWord : ∀ {a b c : Set} -> (a -> b -> c) -> b -> a -> c
+swapWord fn b a = fn a b
 
-SWAP : ∀ {a b c : Set} -> (a -> b -> c) -> b -> a -> c
-SWAP fn b a = fn a b
-
-EXECUTE : ∀ {a b : Set} -> (a -> b) -> a -> b
-EXECUTE fn arg = seq arg (fn arg)
-
-clampShift : Int -> Int -> Int -> Int
-clampShift s0 s1 s2 = if s0 < 0 then 0 else if 62 < s1 then 62 else s2
-
-ARSHIFT : Int -> Int -> Int -> Int -> Int
-ARSHIFT x s0 s1 s2 = hsShiftR x (clampShift s0 s1 s2)
-
-LSHIFT : Int -> Int -> Int -> Int -> Int
-LSHIFT x s0 s1 s2 = hsShiftL x (clampShift s0 s1 s2)
+-- pForth EXECUTE
+executeWord : ∀ {a b : Set} -> (a -> b) -> a -> b
+executeWord fn arg = seq arg (fn arg)
 
 intAdd : Int -> Int -> Int
 intAdd left right = (_+_) left right
@@ -188,13 +175,166 @@ intSub left right = (_-_) left right
 intMul : Int -> Int -> Int
 intMul left right = (_*_) left right
 {-# COMPILE AGDA2HS intMul #-}
+
+-- Keep the comparison outside the let-expression grammar.
+canDoubleDivisor : Int -> Int -> Bool
+canDoubleDivisor dividend divisor =
+  (_<=_) divisor (intSub dividend divisor)
+{-# COMPILE AGDA2HS canDoubleDivisor #-}
+
+-- Scale positive divisors by powers of two with bounded signed fuel.
+-- Int fuel avoids Agda2HS's unsupported builtin Nat constructor patterns.
+scaleDivisors : Int -> Int -> Int -> Int -> List (Int × Int) -> List (Int × Int)
+{-# TERMINATING #-}
+scaleDivisors fuel dividend divisor weight descending =
+  if fuel <= 0 then descending
+  else if canDoubleDivisor dividend divisor then
+    let nextDivisor = intAdd divisor divisor
+        nextWeight = intAdd weight weight
+    in scaleDivisors (intSub fuel 1) dividend nextDivisor nextWeight
+         ((nextDivisor , nextWeight) ∷ descending)
+  else descending
+{-# COMPILE AGDA2HS scaleDivisors #-}
+
+-- Consume descending scales, accumulating quotient and remainder.
+divideSteps : List (Int × Int) -> Int -> Int -> Int × Int
+divideSteps [] remainder accumulated = accumulated , remainder
+divideSteps ((scaledDivisor , weight) ∷ rest) remainder accumulated =
+  if scaledDivisor <= remainder
+  then divideSteps rest (intSub remainder scaledDivisor) (intAdd accumulated weight)
+  else divideSteps rest remainder accumulated
+{-# COMPILE AGDA2HS divideSteps #-}
+
+-- Unsigned division on nonnegative signed-carrier values.
+divideUnsigned : Int -> Int -> Int × Int
+divideUnsigned dividend divisor =
+  if divisor == 0 then (0 , dividend)
+  else if divisor <= dividend
+    then divideSteps
+      (scaleDivisors 64 dividend divisor 1 ((divisor , 1) ∷ []))
+      dividend
+      0
+    else (0 , dividend)
+{-# COMPILE AGDA2HS divideUnsigned #-}
+
+minSignedInt64 : Int
+minSignedInt64 = -9223372036854775808
+{-# COMPILE AGDA2HS minSignedInt64 #-}
+
+maxSignedInt64 : Int
+maxSignedInt64 = 9223372036854775807
+{-# COMPILE AGDA2HS maxSignedInt64 #-}
+
+-- The minimum Int has no positive magnitude in the signed carrier.
+quotMinimumNumerator : Int -> Int
+quotMinimumNumerator denominator with denominator == minSignedInt64
+... | True = 1
+... | False =
+  let divisorMagnitude = absInt denominator
+      (baseQuotient , baseRemainder) =
+        divideUnsigned maxSignedInt64 divisorMagnitude
+      magnitude =
+        if intAdd baseRemainder 1 == divisorMagnitude
+        then intAdd baseQuotient 1
+        else baseQuotient
+  in if denominator < 0 then magnitude else negateInt magnitude
+{-# COMPILE AGDA2HS quotMinimumNumerator #-}
+
+quotRegular : Int -> Int -> Int
+quotRegular numerator denominator with denominator == minSignedInt64
+... | True = 0
+... | False =
+  let numeratorMagnitude = absInt numerator
+      denominatorMagnitude = absInt denominator
+      (magnitude , _) = divideUnsigned numeratorMagnitude denominatorMagnitude
+  in if (numerator < 0) == (denominator < 0)
+     then magnitude
+     else negateInt magnitude
+{-# COMPILE AGDA2HS quotRegular #-}
+
+-- Signed quotient truncates toward zero; divide-by-zero maps to zero.
+quot : Int -> Int -> Int
+quot numerator denominator with denominator == 0 | numerator == minSignedInt64
+... | True  | _     = 0
+... | False | True  = quotMinimumNumerator denominator
+... | False | False = quotRegular numerator denominator
+{-# COMPILE AGDA2HS quot #-}
+
 signedRemainder : Int -> Int -> Int
-signedRemainder numerator denominator with denominator == 0
-... | True  = 0
-... | False = intAdd numerator (negate (intMul (quot numerator denominator) denominator))
+signedRemainder numerator denominator =
+  if denominator == 0 then 0
+  else intSub numerator (intMul (quot numerator denominator) denominator)
 {-# COMPILE AGDA2HS signedRemainder #-}
+
 MOD : Int -> Int -> Int -> Int
 MOD a b0 b1 = if b0 == 0 then 0 else signedRemainder a b1
+
+shiftAmount : Int -> Nat
+shiftAmount amount with isNegativeInt amount
+... | True  = zero
+... | False = if amount > 62 then 62 else unsafeIntToNat amount
+{-# COMPILE AGDA2HS shiftAmount #-}
+
+powerOfTwo : Nat -> Int
+powerOfTwo zero = 1
+powerOfTwo (suc n) = intAdd (powerOfTwo n) (powerOfTwo n)
+{-# COMPILE AGDA2HS powerOfTwo #-}
+
+hsShiftL : Int -> Int -> Int
+hsShiftL value amount = intMul value (powerOfTwo (shiftAmount amount))
+{-# COMPILE AGDA2HS hsShiftL #-}
+
+-- Arithmetic right shift rounds negative values toward negative infinity.
+hsShiftR : Int -> Int -> Int
+hsShiftR value amount with isNegativeInt value
+... | False = quot value (powerOfTwo (shiftAmount amount))
+... | True =
+  let divisor = powerOfTwo (shiftAmount amount)
+      quotient = quot value divisor
+      remainder = signedRemainder value divisor
+  in if remainder == 0 then quotient else intSub quotient 1
+{-# COMPILE AGDA2HS hsShiftR #-}
+
+clampShift : Int -> Int -> Int -> Int
+clampShift s0 s1 s2 = if s0 < 0 then 0 else if 62 < s1 then 62 else s2
+
+ARSHIFT : Int -> Int -> Int -> Int -> Int
+ARSHIFT x s0 s1 s2 = hsShiftR x (clampShift s0 s1 s2)
+
+LSHIFT : Int -> Int -> Int -> Int -> Int
+LSHIFT x s0 s1 s2 = hsShiftL x (clampShift s0 s1 s2)
+
+private
+  quotientPositive : quot 7 3 ≡ 2
+  quotientPositive = refl
+
+  quotientNegativeNumerator : quot (-7) 3 ≡ -2
+  quotientNegativeNumerator = refl
+
+  quotientNegativeDenominator : quot 7 (-3) ≡ -2
+  quotientNegativeDenominator = refl
+
+  quotientBothNegative : quot (-7) (-3) ≡ 2
+  quotientBothNegative = refl
+
+  quotientZeroDivisor : quot 7 0 ≡ 0
+  quotientZeroDivisor = refl
+
+  quotientMinimumByMinimum : quot minSignedInt64 minSignedInt64 ≡ 1
+  quotientMinimumByMinimum = refl
+
+  quotientPositiveByMinimum : quot maxSignedInt64 minSignedInt64 ≡ 0
+  quotientPositiveByMinimum = refl
+
+  remainderNegative : signedRemainder (-7) 3 ≡ -1
+  remainderNegative = refl
+
+  arithmeticShiftNegative : hsShiftR (-3) 1 ≡ -2
+  arithmeticShiftNegative = refl
+
+  arithmeticShiftPositive : hsShiftR 3 1 ≡ 1
+  arithmeticShiftPositive = refl
+
 
 data Op : Set where
   opNOOP opDROP opNIP opSWAP opEXECUTE opADD opSUB opMUL opQUOT opMOD opARSHIFT opLSHIFT opLT opEQ : Op
@@ -354,8 +494,17 @@ bertrandMagStreamQStep qOld0 qOld1 pay vDen lr =
 @0 optCtx : Ctx
 @0 optCtx = (ε ∷ (○ (↓ (↑ 𝟙)) , ■)) ∷ (● (↑ 𝟙) , □)
 
+@0 optIx : _∋_ optCtx (○ (↓ (↑ 𝟙)))
+@0 optIx =
+  sVar
+    {g = ε ∷ (○ (↓ (↑ 𝟙)) , ■)}
+    {t = ○ (↓ (↑ 𝟙))}
+    {x = ● (↑ 𝟙)}
+    {u = □}
+    (zVar {g = ε} {t = ○ (↓ (↑ 𝟙))} {u = ■})
+
 @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
-optCert = affineDrop (var zVar)
+optCert = var optIx
 
 magStreamStep :
   Hyper -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
@@ -455,11 +604,11 @@ stepModel hp
       (nwog , nwogv)= magStreamStep hp wog wogv dOg f0 lr2 invVel shVel optCert
   in seq hNxt (MkModel nk0 nkv0 nk1 nkv1 nwi nwiv nwig nwivg nwfg nwfgv nwog nwogv nvw nvv naw nav nwq nwqv cNxt hNxt)
 
-{-# COMPILE AGDA2HS NOOP #-}
-{-# COMPILE AGDA2HS DROP #-}
-{-# COMPILE AGDA2HS NIP #-}
-{-# COMPILE AGDA2HS SWAP #-}
-{-# COMPILE AGDA2HS EXECUTE #-}
+{-# COMPILE AGDA2HS noopWord #-}
+{-# COMPILE AGDA2HS dropWord #-}
+{-# COMPILE AGDA2HS nipWord #-}
+{-# COMPILE AGDA2HS swapWord #-}
+{-# COMPILE AGDA2HS executeWord #-}
 {-# COMPILE AGDA2HS clampShift #-}
 {-# COMPILE AGDA2HS ARSHIFT #-}
 {-# COMPILE AGDA2HS LSHIFT #-}

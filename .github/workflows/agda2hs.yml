@@ -1,0 +1,64 @@
+name: Agda2HS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Agda2HS end-to-end
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    env:
+      NIX_CONFIG: |
+        max-jobs = 1
+        cores = 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: NixOS/nix-installer-action@62c1943b776c509394b550f3f983adc14e9212d6
+        with:
+          installer-version: '2.35.1'
+          extra-conf: |
+            auto-optimise-store = false
+
+      - name: Restore Nix store
+        id: nix-store-cache
+        uses: nix-community/cache-nix-action/restore@b16f249a0248efec86dd9d4224cb75f1ffa48bcc
+        with:
+          primary-key: nix-${{ runner.os }}-agda2hs-${{ hashFiles('flake.nix', 'flake.lock') }}
+          restore-prefixes-first-match: |
+            nix-${{ runner.os }}-no-hardlinks-v1-
+
+      - name: Prepare compiler outputs
+        run: mkdir -p build/agda2hs build/ghc
+
+      - name: Typecheck safe theorem module with Agda2HS
+        env:
+          XDG_CACHE_HOME: ${{ github.workspace }}/.cache
+        run: nix develop -L .#agda-ci -c bash -euo pipefail -c 'cd FullCoupled && agda2hs --disable-backend TheoremsMonolith.agda'
+
+      - name: Extract canonical learner with Agda2HS
+        env:
+          XDG_CACHE_HOME: ${{ github.workspace }}/.cache
+        run: nix develop -L .#agda-ci -c agda2hs FullCoupled/CanonicalLearnerMonolith.agda -o build/agda2hs
+
+      - name: Typecheck extracted Haskell with GHC
+        run: nix develop -L .#agda-ci -c ghc -fno-code -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc build/agda2hs/FullCoupled/CanonicalLearnerMonolith.hs
+
+      - name: Save Nix store
+        if: always() && steps.nix-store-cache.outcome == 'success' && steps.nix-store-cache.outputs.hit-primary-key != 'true'
+        uses: nix-community/cache-nix-action/save@b16f249a0248efec86dd9d4224cb75f1ffa48bcc
+        with:
+          primary-key: nix-${{ runner.os }}-agda2hs-${{ hashFiles('flake.nix', 'flake.lock') }}
+          gc-max-store-size-linux: 12G
