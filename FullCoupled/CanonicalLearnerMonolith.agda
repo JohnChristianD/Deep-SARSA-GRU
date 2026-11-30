@@ -135,7 +135,7 @@ infix 5 :-_
 data _⊢_ : Ctx -> J -> Set where
   var  : ∀ {g t} (ix : g ∋ t) -> markVar ix ⊢ :- t
   _·_  : ∀ {g1 g2 g3 p} {a : 𝕋 p} -> g1 ⊢ :- (● a) -> g2 ⊢ :- (○ a) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ #
-  drop : ∀ {g j t} -> g ⊢ j -> (g ∷ (t , □)) ⊢ j
+  affineDrop : ∀ {g j t} -> g ⊢ j -> (g ∷ (t , □)) ⊢ j
   ⊢𝟙   : ε ⊢ :- (○ 𝟙)
   ⊢linTop : ∀ {g} -> g ⊢ :- (● linTop)
   ⊢⊗   : ∀ {g1 g2 g3} {a b : 𝕋 +} -> g1 ⊢ :- (○ a) -> g2 ⊢ :- (○ b) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ :- (○ (a ⊗ b))
@@ -331,7 +331,7 @@ bertrandMagStreamQStep qOld0 qOld1 pay vDen lr =
 @0 optCtx = (ε ∷ (○ (↓ (↑ 𝟙)) , ■)) ∷ (● (↑ 𝟙) , □)
 
 @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
-optCert = drop (var (sVar zVar))
+optCert = affineDrop (var (sVar zVar))
 
 magStreamStep :
   Hyper -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
