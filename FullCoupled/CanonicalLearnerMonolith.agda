@@ -432,7 +432,7 @@ qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
   qmulAff sh x0 (qm4Aff q1a q1b q1c q1d q1e x1 x2 x3 x4 x5 x6 0)
 
 qm4GeLUdAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-qm4GeLUdAff q1a q1b q1c q1d q1e q1f q1g sh0 sh1 _ x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 =
+qm4GeLUdAff q1a q1b q1c q1d q1e q1f q1g sh0 sh1 x0 x1 x2 x3 x4 x5 x6 x7 x8 x9 =
   split2 x9 (\ x9a x9b ->
     let qm = qm4Aff q1a q1b q1c q1d q1e x0 x1 x2 x3 x4 x5 0
         dz = qm4dAff q1f q1g x6 x7 x8 x9a
