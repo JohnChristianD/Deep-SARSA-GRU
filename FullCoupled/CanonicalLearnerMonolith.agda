@@ -184,10 +184,21 @@ ARSHIFT x s0 s1 s2 = hsShiftR x (clampShift s0 s1 s2)
 LSHIFT : Int -> Int -> Int -> Int -> Int
 LSHIFT x s0 s1 s2 = hsShiftL x (clampShift s0 s1 s2)
 
+intAdd : Int -> Int -> Int
+intAdd left right = (_+_) left right
+{-# COMPILE AGDA2HS intAdd #-}
+
+intSub : Int -> Int -> Int
+intSub left right = (_-_) left right
+{-# COMPILE AGDA2HS intSub #-}
+
+intMul : Int -> Int -> Int
+intMul left right = (_*_) left right
+{-# COMPILE AGDA2HS intMul #-}
 signedRemainder : Int -> Int -> Int
 signedRemainder numerator denominator with denominator == 0
 ... | True  = 0
-... | False = (_+_) numerator (negate ((quot numerator denominator) * denominator))
+... | False = intAdd numerator (negate (intMul (quot numerator denominator) denominator))
 {-# COMPILE AGDA2HS signedRemainder #-}
 MOD : Int -> Int -> Int -> Int
 MOD a b0 b1 = if b0 == 0 then 0 else signedRemainder a b1
@@ -219,15 +230,15 @@ mutual
   applyHead fuel (ap (prim opEXECUTE) f) x     = if fuel <= 0 then ap f x else unwind (fuelPred fuel) (ap f x)
   applyHead fuel (ap (prim opADD) a) b         =
     case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (l + r)
+      (val l , val r) -> val (intAdd l r)
       (la    , rb)    -> ap (ap (prim opADD) la) rb
   applyHead fuel (ap (prim opSUB) a) b         =
     case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (l - r)
+      (val l , val r) -> val (intSub l r)
       (la    , rb)    -> ap (ap (prim opSUB) la) rb
   applyHead fuel (ap (prim opMUL) a) b         =
     case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (l * r)
+      (val l , val r) -> val (intMul l r)
       (la    , rb)    -> ap (ap (prim opMUL) la) rb
   applyHead fuel (ap (prim opQUOT) a) b        =
     case (unwind fuel a , unwind fuel b) of \ where
@@ -271,42 +282,42 @@ champHyper = MkHyper 67108864 26 24 31 3 5 66437775 67108608 262144 1048576 3355
 
 -- 6. Strictly Zero-Contraction MicroHS-Verified Arithmetic, QuantMoid4, Fortune/Birthday, & Bertrand
 absAff : Int -> Int -> Int
-absAff x0 x1 = (if x0 < 0 then 0 - 1 else 1) * x1
+absAff x0 x1 = intMul (if x0 < 0 then intSub 0 1 else 1) x1
 
 monusAff : Int -> Int -> Int -> Int -> Int
-monusAff a0 a1 b0 b1 = if b0 < a0 then a1 - b1 else 0
+monusAff a0 a1 b0 b1 = if b0 < a0 then intSub a1 b1 else 0
 
 reluAff : Int -> Int -> Int
 reluAff x0 x1 = monusAff x0 x1 0 0
 
 qmul : Int -> Int -> Int -> Int
-qmul sh a b = hsShiftR (a * b) sh
+qmul sh a b = hsShiftR (intMul a b) sh
 
 bdiv : Int -> Int -> Int -> Int
-bdiv num inv30 sh = hsShiftR (num * inv30) sh
+bdiv num inv30 sh = hsShiftR (intMul num inv30) sh
 
 qm4 : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4 q1a q1b q1c q1d x0 x1 x2 x3 x4 =
   let cl = if absAff x0 x1 < q1a then absAff x2 x3 else q1b
-      d  = cl - q1c
-      sq = hsShiftR (d * d) 27
-  in if 0 < x4 then q1d - sq else sq
+      d  = intSub cl q1c
+      sq = hsShiftR (intMul d d) 27
+  in if 0 < x4 then intSub q1d sq else sq
 
 qm4dAff : Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4dAff q1a q1b x0 x1 x2 x3 = monusAff q1a q1b (absAff x0 x1) (absAff x2 x3)
 
 qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4GeLUAff q1a q1b q1c q1d sh x0 x1 x2 x3 x4 x5 x6 =
-  qmul sh x0 (qm4 q1a q1b q1c q1d (x1 + hsShiftR x2 1) (x3 + hsShiftR x4 1) (x5 + hsShiftR x6 1) (x5 + hsShiftR x6 1) (x1 + hsShiftR x2 1))
+  qmul sh x0 (qm4 q1a q1b q1c q1d (intAdd x1 (hsShiftR x2 1)) (intAdd x3 (hsShiftR x4 1)) (intAdd x5 (hsShiftR x6 1)) (intAdd x5 (hsShiftR x6 1)) (intAdd x1 (hsShiftR x2 1)))
 
 qm4GeLUdAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4GeLUdAff q1a q1b q1c q1d sh z0 z1 z2 z3 z4 z5 z6 z7 z8 x0 =
   let dz = qm4dAff q1a q1b z0 z1 z2 z3
-  in qm4 q1a q1b q1c q1d z4 z5 z6 z7 z8 + qmul sh x0 (dz + hsShiftR dz 1)
+  in intAdd (qm4 q1a q1b q1c q1d z4 z5 z6 z7 z8) (qmul sh x0 (intAdd dz (hsShiftR dz 1)))
 
 tsallis2 : Hyper -> Int -> Int -> Int -> Int -> Int -> Int
 tsallis2 hp gate rand inv30 sh scaleSh =
-  let sym = (rand + rand) - qOne hp
+  let sym = intSub (intAdd rand rand) (qOne hp)
   in if gate < ts5Pct hp then hsShiftR (bdiv sym inv30 sh) scaleSh else 0
 
 cnn2d : Int -> Int -> Int -> Int -> Int -> Int
@@ -317,7 +328,7 @@ cnn2d q1 sh k0 k1 pix =
   in qm4GeLUAff q1 q1 q1 q1 sh p1 p1 p1 p1 p1 p1 p1
 
 powIAff : Int -> Int -> Int
-powIAff b e = if e <= 0 then 1 else b * powIAff b (e - 1)
+powIAff b e = if e <= 0 then 1 else intMul b (powIAff b (intSub e 1))
 
 fortuneNumAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 fortuneNumAff d0 d1 s0 s1 t0 t1 d2 d3 =
@@ -325,17 +336,17 @@ fortuneNumAff d0 d1 s0 s1 t0 t1 d2 d3 =
 
 bellmanBirthdayPolicyScore : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 bellmanBirthdayPolicyScore numF sPowK mBins nSamp0 nSamp1 rew pen =
-  (numF * rew) - quot ((sPowK * pen) * (nSamp0 * (nSamp1 - 1))) (2 * mBins)
+  intSub (intMul numF rew) (quot (intMul (intMul sPowK pen) (intMul nSamp0 (intSub nSamp1 1))) (intMul 2 mBins))
 
 bertrandPayoffAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 bertrandPayoffAff sh0 sh1 p1a p1b p1c p1d p2a p2b mc0 mc1 dMax0 dMax1 =
-  if p1a < p2a then hsShiftR ((p1b - mc0) * (dMax0 - p1c)) sh0
-  else if p1d == p2b then hsShiftR ((p1b - mc1) * (dMax1 - p1c)) (sh1 + 1)
+  if p1a < p2a then hsShiftR (intMul (intSub p1b mc0) (intSub dMax0 p1c)) sh0
+  else if p1d == p2b then hsShiftR (intMul (intSub p1b mc1) (intSub dMax1 p1c)) (intAdd sh1 1)
   else 0
 
 bertrandMagStreamQStep : Int -> Int -> Int -> Int -> Int -> Int
 bertrandMagStreamQStep qOld0 qOld1 pay vDen lr =
-  qOld0 + quot ((pay - qOld1) * lr) vDen
+  intAdd qOld0 (quot (intMul (intSub pay qOld1) lr) vDen)
 
 @0 optCtx : Ctx
 @0 optCtx = (ε ∷ (○ (↓ (↑ 𝟙)) , ■)) ∷ (● (↑ 𝟙) , □)
@@ -355,7 +366,7 @@ magStreamStep hp w v grad x lr inv30 sh _ =
       vn  = if vb < au then au else vb
       upd = qmul s lr (bdiv u inv30 sh)
       wd  = qmul s w (l2Keep hp)
-      wn  = seq wd (wd + upd)
+      wn  = seq wd (intAdd wd upd)
   in seq wn (seq vn (wn , vn))
 
 -- 7. V79 #01 Strict Single-Ensemble + 1M NetHack Winner State & Step
@@ -394,8 +405,8 @@ stepModel hp
       f1    = cnn2d q1 s k0 k1 x1
       p0    = qmul s wi f0
       p1    = qmul s wi f1
-      mu    = hsShiftR (p0 + p1) 1
-      c0    = p0 - mu
+      mu    = hsShiftR (intAdd p0 p1) 1
+      c0    = intSub p0 mu
       rn    = bdiv c0 invMad shMad
       ig0   = qmul s wig f0
       fg0   = qmul s wfg f0
@@ -403,19 +414,19 @@ stepModel hp
       ig    = qm4 q1 q1 q1 q1 ig0 ig0 ig0 ig0 ig0
       fg    = qm4 q1 q1 q1 q1 fg0 fg0 fg0 fg0 fg0
       og    = qm4 q1 q1 q1 q1 og0 og0 og0 og0 og0
-      cLin  = (qmul s fg c) + (qmul s ig rn)
+      cLin  = intAdd (qmul s fg c) (qmul s ig rn)
       cNxt  = reluAff cLin cLin
       hNxt  = qmul s og cNxt
       hOut  = qm4GeLUAff q1 q1 q1 q1 s hNxt hNxt hNxt hNxt hNxt hNxt hNxt
-      qMod  = q1 + (monusAff (qmul s wq cosT) (qmul s wq cosT) 0 0)
+      qMod  = intAdd q1 (monusAff (qmul s wq cosT) (qmul s wq cosT) 0 0)
       hIqn  = qmul s hOut qMod
       ns    = hsShiftR (qmul s hOut (qmul s eIn eOut)) (clampShift (noisyShift hp) (noisyShift hp) (noisyShift hp))
-      qOn   = (qmul s vw hIqn) + ((qmul s aw hIqn - advM) + ns)
-      rM    = r3 + (hsShiftR lpi (clampShift (munchShift hp) (munchShift hp) (munchShift hp)))
-      tgtB  = vNxt + (qmul s piB (aBNxt - aMNxt))
-      tgt   = rM + (qmul s (gamma3 hp) tgtB)
-      dk    = if qOn < tgt then tau else (0 - omTau)
-      dOut  = qmul s dk (vw + (aw - hsShiftR aw 4))
+      qOn   = intAdd (qmul s vw hIqn) (intAdd (intSub (qmul s aw hIqn) advM) ns)
+      rM    = intAdd r3 (hsShiftR lpi (clampShift (munchShift hp) (munchShift hp) (munchShift hp)))
+      tgtB  = intAdd vNxt (qmul s piB (intSub aBNxt aMNxt))
+      tgt   = intAdd rM (qmul s (gamma3 hp) tgtB)
+      dk    = if qOn < tgt then tau else intSub 0 omTau
+      dOut  = qmul s dk (intAdd vw (intSub aw (hsShiftR aw 4)))
       zH    = hNxt + hsShiftR hNxt 1
       dH    = qmul s dOut (qm4GeLUdAff q1 q1 q1 q1 s zH zH zH zH zH zH zH zH zH hNxt)
       dC    = if 0 < cLin then qmul s dH og else 0
@@ -423,13 +434,13 @@ stepModel hp
       dFg   = qmul s (qmul s dC c)  (qm4dAff q1 q1 fg0 fg0 fg0 fg0)
       dOg   = qmul s (qmul s dH cNxt) (qm4dAff q1 q1 og0 og0 og0 og0)
       dRn   = qmul s dC ig
-      sgn   = if 0 < c0 then q1 else if c0 < 0 then (0 - q1) else 0
-      dPre  = bdiv (dRn - hsShiftR dRn 1 - qmul s sgn (hsShiftR (qmul s dRn rn) 1)) invMad shMad
-      fAvg  = hsShiftR (f0 + f1) 1
-      zF    = fAvg + hsShiftR fAvg 1
+      sgn   = if 0 < c0 then q1 else if c0 < 0 then intSub 0 q1 else 0
+      dPre  = bdiv (intSub (intSub dRn (hsShiftR dRn 1)) (qmul s sgn (hsShiftR (qmul s dRn rn) 1))) invMad shMad
+      fAvg  = hsShiftR (intAdd f0 f1) 1
+      zF    = intAdd fAvg (hsShiftR fAvg 1)
       dK1   = qmul s (qmul s dPre wi) (qm4GeLUdAff q1 q1 q1 q1 s zF zF zF zF zF zF zF zF zF fAvg)
       dK0   = qmul s dK1 k1
-      xAvg  = hsShiftR (x0 + x1) 1
+      xAvg  = hsShiftR (intAdd x0 x1) 1
       (nvw , nvv)   = magStreamStep hp vw vv dk hIqn lr invVel shVel optCert
       (naw , nav)   = magStreamStep hp aw av dk hIqn lr invVel shVel optCert
       (nwq , nwqv)  = magStreamStep hp wq wqv dk hOut lr invVel shVel optCert
