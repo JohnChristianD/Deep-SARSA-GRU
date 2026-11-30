@@ -491,7 +491,7 @@ bertrandMagStreamQStep qOld0 qOld1 pay vDen lr =
 @0 optIx : _∋_ optCtx (○ (↓ (↑ 𝟙)))
 @0 optIx =
   sVar
-    {g = ε}
+    {g = ε ∷ (○ (↓ (↑ 𝟙)) , ■)}
     {t = ○ (↓ (↑ 𝟙))}
     {x = ● (↑ 𝟙)}
     {u = □}
