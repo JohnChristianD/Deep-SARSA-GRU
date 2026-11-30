@@ -193,7 +193,7 @@ natDivBits n d (suc bit) =
 
 natQuot : Nat -> Nat -> Nat
 natQuot _ zero = zero
-natQuot n (suc d) = natDivBits n (suc d) 63
+natQuot n (suc d) = natDivBits n (suc d) 64
 {-# COMPILE AGDA2HS natQuot #-}
 
 intFromMagnitude : Nat -> Int
@@ -253,6 +253,18 @@ private
 
   quotNegative : quot (-7) 3 ≡ -2
   quotNegative = refl
+
+  quotNegativeDenominator : quot 7 (-3) ≡ -2
+  quotNegativeDenominator = refl
+
+  quotBothNegative : quot (-7) (-3) ≡ 2
+  quotBothNegative = refl
+
+  remainderPositive : signedRemainder 7 3 ≡ 1
+  remainderPositive = refl
+
+  quotientZeroDivisor : quot 7 0 ≡ 0
+  quotientZeroDivisor = refl
 
   remainderNegative : signedRemainder (-7) 3 ≡ -1
   remainderNegative = refl
