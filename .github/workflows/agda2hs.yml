@@ -38,7 +38,7 @@ jobs:
         with:
           primary-key: nix-${{ runner.os }}-agda2hs-${{ hashFiles('flake.nix', 'flake.lock') }}
           restore-prefixes-first-match: |
-            nix-${{ runner.os }}-agda2hs-
+            nix-${{ runner.os }}-no-hardlinks-v1-
 
       - name: Check theorem module, extract learner, typecheck generated Haskell
         env:
