@@ -24,8 +24,8 @@ postulate
   hsShiftL  : Int -> Int -> Int
   hsQuot    : Int -> Int -> Int
   hsRem     : Int -> Int -> Int
-  hsBangApp : ∀ {@0 a b : Set} -> (a -> b) -> a -> b
-  hsSeq     : ∀ {@0 a b : Set} -> a -> b -> b
+  hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
+  hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
 
 {-# COMPILE AGDA2HS hsShiftR  existing-class #-}
@@ -195,73 +195,73 @@ data _⊢_ : Ctx -> J -> Set where
   ⊢↓         : ∀ {g} {a : 𝕋 neg} -> (g ∷ᶜ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
 
 -- 4. Strictly Affine Linear Splitting & pForth Words + Total Structural MicroHS Spine Evaluator
-withPair : ∀ {@0 a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
+withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
 withPair (x , y) k = k x y
 
-split2 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> a) -> a
+split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
 split2 x k = withPair (dupInt x) k
 
-split3 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
+split3 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
 split3 x k =
   split2 x (\ x0 x12 ->
     split2 x12 (\ x1 x2 -> k x0 x1 x2))
 
-split4 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> a) -> a
+split4 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> a) -> a
 split4 x k =
   split2 x (\ x01 x23 ->
     split2 x01 (\ x0 x1 ->
       split2 x23 (\ x2 x3 -> k x0 x1 x2 x3)))
 
-split5 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> a) -> a
+split5 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> a) -> a
 split5 x k =
   split2 x (\ x01 x24 ->
     split2 x01 (\ x0 x1 ->
       split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
 
-split6 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split6 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
 split6 x k =
   split2 x (\ x02 x35 ->
     split3 x02 (\ x0 x1 x2 ->
       split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
 
-split7 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split7 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
 split7 x k =
   split2 x (\ x02 x36 ->
     split3 x02 (\ x0 x1 x2 ->
       split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
 
-split8 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split8 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
 split8 x k =
   split2 x (\ x03 x47 ->
     split4 x03 (\ x0 x1 x2 x3 ->
       split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
 
-NOOP : ∀ {@0 a : Set} -> a -> a
-NOOP x = x
+pfNOOP : ∀ {a : Set} -> a -> a
+pfNOOP x = x
 
-DROP : ∀ {@0 a b : Set} -> a -> b -> a
-DROP kept _ = kept
+pfDROP : ∀ {a b : Set} -> a -> b -> a
+pfDROP kept _ = kept
 
-NIP : ∀ {@0 a b : Set} -> a -> b -> b
-NIP _ top = top
+pfNIP : ∀ {a b : Set} -> a -> b -> b
+pfNIP _ top = top
 
-SWAP : ∀ {@0 a b c : Set} -> (a -> b -> c) -> b -> a -> c
-SWAP fn b a = fn a b
+pfSWAP : ∀ {a b c : Set} -> (a -> b -> c) -> b -> a -> c
+pfSWAP fn b a = fn a b
 
-EXECUTE : ∀ {@0 a b : Set} -> (a -> b) -> a -> b
-EXECUTE fn arg = hsBangApp fn arg
+pfEXECUTE : ∀ {a b : Set} -> (a -> b) -> a -> b
+pfEXECUTE fn arg = hsBangApp fn arg
 
 clampShiftAff : Int -> Int -> Int -> Int
 clampShiftAff s0 s1 s2 = if s0 < 0 then 0 else if 62 < s1 then 62 else s2
 
-ARSHIFT : Int -> Int -> Int -> Int -> Int
-ARSHIFT x s0 s1 s2 = hsShiftR x (clampShiftAff s0 s1 s2)
+pfARSHIFT : Int -> Int -> Int -> Int -> Int
+pfARSHIFT x s0 s1 s2 = hsShiftR x (clampShiftAff s0 s1 s2)
 
-LSHIFT : Int -> Int -> Int -> Int -> Int
-LSHIFT x s0 s1 s2 = hsShiftL x (clampShiftAff s0 s1 s2)
+pfLSHIFT : Int -> Int -> Int -> Int -> Int
+pfLSHIFT x s0 s1 s2 = hsShiftL x (clampShiftAff s0 s1 s2)
 
-MOD : Int -> Int -> Int -> Int
-MOD a b0 b1 = if b0 == 0 then 0 else hsRem a b1
+pfMOD : Int -> Int -> Int -> Int
+pfMOD a b0 b1 = if b0 == 0 then 0 else hsRem a b1
 
 clamp62 : Int -> Int
 clamp62 s = split3 s clampShiftAff
@@ -520,7 +520,7 @@ initModel _ s0 =
   split8 s0 (\ a b c d e f g h ->
     MkModel a 0 b 0 c 0 d 0 e 0 f 0 g 0 h 0 0 0)
 
-dupApply : ∀ {@0 b : Set} -> Int -> (Int -> Int -> b) -> b
+dupApply : ∀ {b : Set} -> Int -> (Int -> Int -> b) -> b
 dupApply x f = split2 x f
 
 qm4Same : Int -> Int -> Int
@@ -618,15 +618,15 @@ stepModel
 {-# COMPILE AGDA2HS split6 #-}
 {-# COMPILE AGDA2HS split7 #-}
 {-# COMPILE AGDA2HS split8 #-}
-{-# COMPILE AGDA2HS NOOP #-}
-{-# COMPILE AGDA2HS DROP #-}
-{-# COMPILE AGDA2HS NIP #-}
-{-# COMPILE AGDA2HS SWAP #-}
-{-# COMPILE AGDA2HS EXECUTE #-}
+{-# COMPILE AGDA2HS pfNOOP #-}
+{-# COMPILE AGDA2HS pfDROP #-}
+{-# COMPILE AGDA2HS pfNIP #-}
+{-# COMPILE AGDA2HS pfSWAP #-}
+{-# COMPILE AGDA2HS pfEXECUTE #-}
 {-# COMPILE AGDA2HS clampShiftAff #-}
-{-# COMPILE AGDA2HS ARSHIFT #-}
-{-# COMPILE AGDA2HS LSHIFT #-}
-{-# COMPILE AGDA2HS MOD #-}
+{-# COMPILE AGDA2HS pfARSHIFT #-}
+{-# COMPILE AGDA2HS pfLSHIFT #-}
+{-# COMPILE AGDA2HS pfMOD #-}
 {-# COMPILE AGDA2HS clamp62 #-}
 {-# COMPILE AGDA2HS absAff #-}
 {-# COMPILE AGDA2HS monusAff #-}
