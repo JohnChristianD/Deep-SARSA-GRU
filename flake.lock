@@ -73,23 +73,6 @@
         "type": "github"
       }
     },
-    "luafun": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1453100508,
-        "narHash": "sha256-aOriC7VD29XzchvLOfmySNDR1MtO1xrqHYABRMaDoJo=",
-        "owner": "luafun",
-        "repo": "luafun",
-        "rev": "02960048e4dff4f5fd5b683c4b61f9df42e8339f",
-        "type": "github"
-      },
-      "original": {
-        "owner": "luafun",
-        "ref": "02960048e4dff4f5fd5b683c4b61f9df42e8339f",
-        "repo": "luafun",
-        "type": "github"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1794495034,
@@ -109,7 +92,6 @@
     "root": {
       "inputs": {
         "agda2hs-upstream": "agda2hs-upstream",
-        "luafun": "luafun",
         "nixpkgs": "nixpkgs"
       }
     }
