@@ -60,9 +60,9 @@
             fi
 
             base_root="$(dirname "$base_lib_file")"
-            cache_root="${XDG_CACHE_HOME:-$HOME/.cache}/agda2hs-base/$(basename "$base_root")"
+            cache_root="''${XDG_CACHE_HOME:-$HOME/.cache}/agda2hs-base/$(basename "$base_root")"
             if [[ ! -f "$cache_root/.cache-source" ]] || [[ "$(cat "$cache_root/.cache-source" 2>/dev/null || true)" != "$base_root" ]]; then
-              tmp_root="${cache_root}.tmp"
+              tmp_root="''${cache_root}.tmp"
               rm -rf "$tmp_root"
               mkdir -p "$(dirname "$cache_root")" "$tmp_root"
               cp -RL "$base_root/." "$tmp_root/"
@@ -73,7 +73,7 @@
             fi
 
             version="$(${tool}/bin/agda2hs --disable-backend --numeric-version)"
-            data_root="${XDG_CACHE_HOME:-$HOME/.cache}/agda-data/$version"
+            data_root="''${XDG_CACHE_HOME:-$HOME/.cache}/agda-data/$version"
             mkdir -p "$data_root"
             export Agda_datadir="$data_root"
 
