@@ -11,7 +11,7 @@
 --syntactic-equality=1
 #-}
 
-module SpecSmac3Agda where
+module FullCoupled.CanonicalLearnerMonolith where
 
 open import Agda.Builtin.Equality public
 open import Agda.Builtin.Equality.Rewrite public
