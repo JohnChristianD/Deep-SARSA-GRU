@@ -17,6 +17,7 @@ open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
+import qualified Prelude as RawPrelude
 #-}
 
 postulate
@@ -46,9 +47,9 @@ hsQuot = Prelude.quot
 hsRem :: Int -> Int -> Int
 hsRem = Prelude.rem
 hsBangApp :: (a -> b) -> a -> b
-hsBangApp = (Prelude.$!)
+hsBangApp = (RawPrelude.$!)
 hsSeq :: a -> b -> b
-hsSeq = Prelude.seq
+hsSeq = RawPrelude.seq
 dupInt :: Int -> (Int, Int)
 dupInt x = (x, x)
 #-}
