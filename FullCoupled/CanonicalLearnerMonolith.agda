@@ -176,7 +176,7 @@ intMul left right = (_*_) left right
 scaleDivisors : Nat -> Int -> Int -> Int -> List (Int × Int) -> List (Int × Int)
 scaleDivisors zero dividend divisor weight descending = descending
 scaleDivisors (suc fuel) dividend divisor weight descending =
-  if divisor <= intSub dividend divisor
+  if divisor <= (intSub dividend divisor)
   then
     let nextDivisor = intAdd divisor divisor
         nextWeight = intAdd weight weight
