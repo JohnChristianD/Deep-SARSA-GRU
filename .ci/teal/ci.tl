@@ -153,6 +153,7 @@ local function check_agda_learner()
          .. " && grep -Fq 'EXECUTE :' " .. shell_quote(source)
          .. " && grep -Fq 'unwind fuel' " .. shell_quote(source)
          .. " && grep -Fq 'applyHead fuel' " .. shell_quote(source)
+         .. " && grep -Fq 'fuelPred fuel = (_-_) fuel 1' " .. shell_quote(source)
    )
    run_checked(
       "require fixed-point learner and arithmetic evaluators",
