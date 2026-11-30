@@ -276,13 +276,52 @@ dupNat : Nat -> (Nat × Nat)
 dupNat zero    = (zero , zero)
 dupNat (suc n) = withNatPair (dupNat n) (\ a b -> (suc a , suc b))
 
+infix 4 _<ℕ_
+
+data _<ℕ_ : Nat -> Nat -> Set where
+  z<s : ∀ {n} -> zero <ℕ suc n
+  s<s : ∀ {m n} -> m <ℕ n -> suc m <ℕ suc n
+
+data LtAcc (n : Nat) : Set where
+  ltAcc : (∀ {m} -> m <ℕ n -> LtAcc m) -> LtAcc n
+
+absurdZeroLt : ∀ {m} -> m <ℕ zero -> LtAcc m
+absurdZeroLt ()
+
+stepLtAcc : ∀ {n} -> LtAcc n -> LtAcc (suc n)
+stepLtAcc {n} (ltAcc rec) = ltAcc aux
+  where
+    aux : ∀ {m} -> m <ℕ suc n -> LtAcc m
+    aux z<s       = ltAcc absurdZeroLt
+    aux (s<s m<n) = stepLtAcc (rec m<n)
+
+mkLtAcc : (n : Nat) -> LtAcc n
+mkLtAcc zero    = ltAcc absurdZeroLt
+mkLtAcc (suc n) = stepLtAcc (mkLtAcc n)
+
+record SplitNat (k : Nat) : Set where
+  no-eta-equality
+  constructor mkSplitNat
+  field
+    spK0  : Nat
+    spK1  : Nat
+    spLt0 : spK0 <ℕ suc k
+    spLt1 : spK1 <ℕ suc k
+
+withSplitNat : ∀ {@0 a : Set} {k : Nat} -> SplitNat k -> (∀ (k0 k1 : Nat) -> k0 <ℕ suc k -> k1 <ℕ suc k -> a) -> a
+withSplitNat (mkSplitNat k0 k1 p0 p1) cont = cont k0 k1 p0 p1
+
+dupNatLt : (n : Nat) -> SplitNat n
+dupNatLt zero    = mkSplitNat zero zero z<s z<s
+dupNatLt (suc n) = withSplitNat (dupNatLt n) (\ k0 k1 p0 p1 -> mkSplitNat (suc k0) (suc k1) (s<s p0) (s<s p1))
+
 mutual
-  unwind : Nat -> Heap -> Heap
-  unwind zero    h        = h
-  unwind (suc k) (ind t)  = unwind k t
-  unwind (suc k) (ap f a) = applyHead k (unwind k f) a
-  unwind (suc _) (val n)  = val n
-  unwind (suc _) (prim p) = prim p
+  unwindAcc : (k : Nat) -> LtAcc k -> Heap -> Heap
+  unwindAcc zero    _           h        = h
+  unwindAcc (suc k) (ltAcc rec) (ind t)  = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) t)
+  unwindAcc (suc k) (ltAcc rec) (ap f a) = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyHeadAcc k0 (rec p0) (unwindAcc k1 (rec p1) f) a)
+  unwindAcc (suc _) _           (val n)  = val n
+  unwindAcc (suc _) _           (prim p) = prim p
 
   applyBinInt : (Int -> Int -> Int) -> Op -> Heap -> Heap -> Heap
   applyBinInt fn _  (val l) (val r) = val (fn l r)
@@ -294,24 +333,30 @@ mutual
   {-# CATCHALL #-}
   applyCmpOp _   op la      rb      = ap (ap (prim op) la) rb
 
-  applyHead : Nat -> Heap -> Heap -> Heap
-  applyHead zero    f a                           = ap f a
-  applyHead (suc k) (prim opNOOP) x               = unwind k x
-  applyHead (suc k) (ap (prim opDROP) x) _        = unwind k x
-  applyHead (suc k) (ap (prim opNIP) _) y         = unwind k y
-  applyHead (suc k) (ap (ap (prim opSWAP) f) x) y = unwind k (ap (ap f y) x)
-  applyHead (suc k) (ap (prim opEXECUTE) f) x     = unwind k (ap f x)
-  applyHead (suc k) (ap (prim opADD) a) b         = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> l + r) opADD (unwind k0 a) (unwind k1 b))
-  applyHead (suc k) (ap (prim opSUB) a) b         = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> l - r) opSUB (unwind k0 a) (unwind k1 b))
-  applyHead (suc k) (ap (prim opMUL) a) b         = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> l * r) opMUL (unwind k0 a) (unwind k1 b))
-  applyHead (suc k) (ap (prim opQUOT) a) b        = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> split2 r (\ r0 r1 -> if r0 == 0 then 0 else hsQuot l r1)) opQUOT (unwind k0 a) (unwind k1 b))
-  applyHead (suc k) (ap (prim opMOD) a) b         = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> split2 r (\ r0 r1 -> if r0 == 0 then 0 else hsRem l r1)) opMOD (unwind k0 a) (unwind k1 b))
-  applyHead (suc k) (ap (prim opARSHIFT) a) b     = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> hsShiftR l (clamp62 r)) opARSHIFT (unwind k0 a) (unwind k1 b))
-  applyHead (suc k) (ap (prim opLSHIFT) a) b      = withNatPair (dupNat k) (\ k0 k1 -> applyBinInt (\ l r -> hsShiftL l (clamp62 r)) opLSHIFT (unwind k0 a) (unwind k1 b))
-  applyHead (suc k) (ap (prim opLT) a) b          = withNatPair (dupNat k) (\ k0 k1 -> applyCmpOp (\ l r -> l < r) opLT (unwind k0 a) (unwind k1 b))
-  applyHead (suc k) (ap (prim opEQ) a) b          = withNatPair (dupNat k) (\ k0 k1 -> applyCmpOp (\ l r -> l == r) opEQ (unwind k0 a) (unwind k1 b))
+  applyHeadAcc : (k : Nat) -> LtAcc k -> Heap -> Heap -> Heap
+  applyHeadAcc zero    _           f a                           = ap f a
+  applyHeadAcc (suc k) (ltAcc rec) (prim opNOOP) x               = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) x)
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opDROP) x) _        = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) x)
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opNIP) _) y         = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) y)
+  applyHeadAcc (suc k) (ltAcc rec) (ap (ap (prim opSWAP) f) x) y = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) (ap (ap f y) x))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opEXECUTE) f) x     = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) (ap f x))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opADD) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> l + r) opADD (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opSUB) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> l - r) opSUB (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opMUL) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> l * r) opMUL (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opQUOT) a) b        = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> split2 r (\ r0 r1 -> if r0 == 0 then 0 else hsQuot l r1)) opQUOT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opMOD) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> split2 r (\ r0 r1 -> if r0 == 0 then 0 else hsRem l r1)) opMOD (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opARSHIFT) a) b     = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> hsShiftR l (clamp62 r)) opARSHIFT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opLSHIFT) a) b      = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> hsShiftL l (clamp62 r)) opLSHIFT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opLT) a) b          = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyCmpOp (\ l r -> l < r) opLT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opEQ) a) b          = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyCmpOp (\ l r -> l == r) opEQ (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
   {-# CATCHALL #-}
-  applyHead (suc _) f a                           = ap f a
+  applyHeadAcc (suc _) _           f a                           = ap f a
+
+unwind : Nat -> Heap -> Heap
+unwind k h = withNatPair (dupNat k) (\ k0 k1 -> unwindAcc k0 (mkLtAcc k1) h)
+
+applyHead : Nat -> Heap -> Heap -> Heap
+applyHead k f a = withNatPair (dupNat k) (\ k0 k1 -> applyHeadAcc k0 (mkLtAcc k1) f a)
 
 -- 5. V80 #01 Sole 2D-Pareto HyperParameters (03_CROSS_WHBF_StdCNN_IQN11_l2m16_t2_ns4, Maximin=0.1429, MonoGeo=0.3580)
 record Hyper : Set where
@@ -485,12 +530,12 @@ stepModel
   x0 x1 eIn eOut r3 lpi advM piB vNext aNext mNext tau omTau cosT invMad invVel =
   split7 sh (\ sA sB sC sD sE sF sMag ->
   split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
-  split7 q1 (\ q1_0 q1_1 q1_2 q1_3 q1_4 q1_5 q1_6 ->
+  split7 q1 (\ q1a q1b q1c q1d q1e q1f q1g ->
   split8 betaQ (\ b0 b1 b2 b3 b4 b5 b6 b7 ->
   split8 l2KeepQ (\ l0 l1 l2 l3 l4 l5 l6 l7 ->
   split8 invVel (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 iv7 ->
-  split3 (hsShiftR q1_0 lrSh) (\ lrA lrB lr2raw ->
-  split6 (hsShiftR lr2raw 1) (\ lr2_0 lr2_1 lr2_2 lr2_3 lr2_4 lr2_5 ->
+  split3 (hsShiftR q1a lrSh) (\ lrA lrB lr2raw ->
+  split6 (hsShiftR lr2raw 1) (\ lr2a lr2b lr2c lr2d lr2e lr2f ->
   split2 x0 (\ x0a x0b ->
   split2 x1 (\ x1a x1b ->
   withPair (whbfPairAff x0a x1a x0b x1b) (\ wx0 wx1 ->
@@ -512,38 +557,38 @@ stepModel
   split3 (bdivAff (p0b - hsShiftR (p0a + qmulAff sB1 wib f1a) 1) invMad 28) (\ rna rnb rnc ->
   split4 sC (\ sC0 sC1 sC2 sC3 ->
   split4 sD (\ sD0 sD1 sD2 sD3 ->
-  split2 (qm4Same q1_1 (qmulAff sB2 wiga f0b)) (\ iga igb ->
-  split2 (qm4Same q1_3 (qmulAff sC0 woga f0d)) (\ oga ogb ->
-  split3 (qmulAff sC1 (qm4Same q1_2 (qmulAff sB3 wfga f0c)) ca + qmulAff sC2 iga rna) (\ cLin0 cLin1 cLin2 ->
+  split2 (qm4Same q1b (qmulAff sB2 wiga f0b)) (\ iga igb ->
+  split2 (qm4Same q1d (qmulAff sC0 woga f0d)) (\ oga ogb ->
+  split3 (qmulAff sC1 (qm4Same q1c (qmulAff sB3 wfga f0c)) ca + qmulAff sC2 iga rna) (\ cLin0 cLin1 cLin2 ->
   split4 (reluAff cLin0 cLin1) (\ cNxt0 cNxt1 cNxt2 cNxt3 ->
   split3 (qmulAff sC3 oga cNxt0) (\ hNxtA hNxtB hNxtC ->
-  split2 (qm4GeLUSame q1_4 sD0 hNxtA) (\ hOut0 hOut1 ->
-  split6 (qmulAff sD3 hOut0 (q1_5 + monusAff (qmulAff sD1 1 (qmulAff sD2 1 cosT)) 0 0 0)) (\ hIqn0 hIqn1 hIqn2 hIqn3 hIqn4 hIqn5 ->
+  split2 (qm4GeLUSame q1e sD0 hNxtA) (\ hOut0 hOut1 ->
+  split6 (qmulAff sD3 hOut0 (q1f + monusAff (qmulAff sD1 1 (qmulAff sD2 1 cosT)) 0 0 0)) (\ hIqn0 hIqn1 hIqn2 hIqn3 hIqn4 hIqn5 ->
   split8 sE (\ sE0 sE1 sE2 sE3 sE4 sE5 sE6 sE7 ->
   split5
     (if (qmulAff sE2 vwa hIqn0 + (qmulAff sE3 awa hIqn1 - advM) + hsShiftR (qmulAff sE0 hOut1 (qmulAff sE1 eIn eOut)) noisySh)
         < (r3 + hsShiftR lpi munchSh + qmulAff sE4 gammaQ (vNext + qmulAff sE5 piB (aNext - mNext)))
      then tau else (0 - omTau))
     (\ dk0 dk1 dk2 dk3 dk4 ->
-  split3 (qmulAff sE7 (qmulAff sE6 dk0 (vwb + awb)) q1_6) (\ dH0 dH1 dH2 ->
+  split3 (qmulAff sE7 (qmulAff sE6 dk0 (vwb + awb)) q1g) (\ dH0 dH1 dH2 ->
   split2 sF (\ sF0 sF1 ->
   split5 (if 0 < cLin2 then qmulAff sF0 dH0 ogb else 0) (\ dC0 dC1 dC2 dC3 dC4 ->
   split6 (qmulAff sF1 dC0 igb) (\ dRn0 dRn1 dRn2 dRn3 dRn4 dRn5 ->
-  withPair (magStep4 sm0 b0 l0 vwc  vwv  dk1  hIqn2 dk2  hIqn3 lrA   iv0) (\ vwn  vwvn  ->
-  withPair (magStep4 sm1 b1 l1 awc  awv  dk3  hIqn4 dk4  hIqn5 lrB   iv1) (\ awn  awvn  ->
-  withPair (magStep4 sm2 b2 l2 wic  wiv  dRn0 f0e   dRn1 f0f   lr2_0 iv2) (\ win  wivn  ->
-  withPair (magStep4 sm3 b3 l3 k0c  kv0  dRn2 wx0b  dRn3 wx0c  lr2_1 iv3) (\ k0n  kv0n  ->
-  withPair (magStep4 sm4 b4 l4 k1c  kv1  dRn4 f1b   dRn5 f1c   lr2_2 iv4) (\ k1n  kv1n  ->
-  withPair (magStep4 sm5 b5 l5 wigb wigv dC1  rnb   dC2  rnc   lr2_3 iv5) (\ wign wigvn ->
-  withPair (magStep4 sm6 b6 l6 wfgb wfgv dC3  cb    dC4  cc    lr2_4 iv6) (\ wfgn wfgvn ->
-  withPair (magStep4 sm7 b7 l7 wogb wogv dH1  cNxt1 dH2  cNxt2 lr2_5 iv7) (\ wogn wogvn ->
+  withPair (magStep4 sm0 b0 l0 vwc  vwv  dk1  hIqn2 dk2  hIqn3 lrA  iv0) (\ vwn  vwvn  ->
+  withPair (magStep4 sm1 b1 l1 awc  awv  dk3  hIqn4 dk4  hIqn5 lrB  iv1) (\ awn  awvn  ->
+  withPair (magStep4 sm2 b2 l2 wic  wiv  dRn0 f0e   dRn1 f0f   lr2a iv2) (\ win  wivn  ->
+  withPair (magStep4 sm3 b3 l3 k0c  kv0  dRn2 wx0b  dRn3 wx0c  lr2b iv3) (\ k0n  kv0n  ->
+  withPair (magStep4 sm4 b4 l4 k1c  kv1  dRn4 f1b   dRn5 f1c   lr2c iv4) (\ k1n  kv1n  ->
+  withPair (magStep4 sm5 b5 l5 wigb wigv dC1  rnb   dC2  rnc   lr2d iv5) (\ wign wigvn ->
+  withPair (magStep4 sm6 b6 l6 wfgb wfgv dC3  cb    dC4  cc    lr2e iv6) (\ wfgn wfgvn ->
+  withPair (magStep4 sm7 b7 l7 wogb wogv dH1  cNxt1 dH2  cNxt2 lr2f iv7) (\ wogn wogvn ->
     hsSeq hNxtB
       (MkModel
         k0n  kv0n  k1n  kv1n
         win  wivn  wign wigvn
         wfgn wfgvn wogn wogvn
         vwn  vwvn  awn  awvn
-        cNxt3 hNxtC))))))))))))))))))))))))))))))))))))))))))))))))))
+        cNxt3 hNxtC)))))))))))))))))))))))))))))))))))))))))))))))))))
 
 {-# COMPILE AGDA2HS withPair #-}
 {-# COMPILE AGDA2HS split2 #-}
