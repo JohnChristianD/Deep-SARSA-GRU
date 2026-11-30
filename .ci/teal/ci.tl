@@ -135,7 +135,8 @@ local function check_agda_learner()
    )
    run_checked(
       "require bounded type decoding and erased parametricity assumptions",
-      "grep -Fq 'El (suc d) e (tArr a b)' " .. shell_quote(source)
+      "grep -Fq 'data Depth : Set where' " .. shell_quote(source)
+         .. " && grep -Fq 'El (dSuc d) e (tArr a b)' " .. shell_quote(source)
          .. " && grep -Fq '{-# REWRITE elZero elInt elArr elProd elVar elAll #-}' " .. shell_quote(source)
          .. " && grep -Fq 'qPEA' " .. shell_quote(source)
          .. " && grep -Fq 'canonCT' " .. shell_quote(source)
