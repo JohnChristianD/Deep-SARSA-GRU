@@ -186,7 +186,7 @@ LSHIFT x s0 s1 s2 = hsShiftL x (clampShift s0 s1 s2)
 signedRemainder : Int -> Int -> Int
 signedRemainder numerator denominator with denominator == 0
 ... | True  = 0
-... | False = numerator - ((quot numerator denominator) * denominator)
+... | False = numerator + (negate ((quot numerator denominator) * denominator))
 {-# COMPILE AGDA2HS signedRemainder #-}
 MOD : Int -> Int -> Int -> Int
 MOD a b0 b1 = if b0 == 0 then 0 else signedRemainder a b1
