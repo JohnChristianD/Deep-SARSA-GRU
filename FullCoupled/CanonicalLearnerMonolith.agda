@@ -84,7 +84,7 @@ postulate
   @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
 {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
 
--- 2. Forster (2022) Quantum CT + PEA + Canonical Double-Negated CT & Dependent Choice (Zero MP)
+-- 2. Consistent Forster (2022) Step-Indexed CT + SMN + Canonical Double-Negated CT & DC (Zero MP)
 data Bot : Set where
 
 Not : Set -> Set
@@ -100,14 +100,21 @@ record Exists (dom : Set) (pred : dom -> Set) : Set where
     val : dom
     prf : pred val
 
+data StepRes : Set where
+  halt : Int -> StepRes
+  loop : StepRes
+
 postulate
-  @0 qEnum : Int -> Int -> Int
-  @0 qCode : (Int -> Int -> Int) -> Int -> Int
-  @0 qPEA  : ∀ fam idx x -> qEnum (qCode fam idx) x ≡ fam idx x
-  canonDC  : ∀ {@0 a : Set} (r : a -> a -> Set) (x0 : a) ->
-             (∀ x -> Exists a (\ y -> r x y)) ->
-             DNeg (Exists (Int -> a) (\ seqFn -> seqFn 0 ≡ x0))
-{-# REWRITE qPEA #-}
+  @0 qStep    : Int -> Int -> Int -> StepRes
+  @0 qSmn     : Int -> Int -> Int
+  @0 qPair    : Int -> Int -> Int
+  @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
+  @0 canonCT  : ∀ (f : Int -> Int) ->
+                DNeg (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
+  @0 canonDC  : ∀ {@0 a : Set} (r : a -> a -> Set) (x0 : a) ->
+                (∀ x -> Exists a (\ y -> r x y)) ->
+                DNeg (Exists (Int -> a) (\ seqFn -> (seqFn 0 ≡ x0) × (∀ n -> r (seqFn n) (seqFn (n + 1)))))
+{-# REWRITE qStepSmn #-}
 
 -- 3. Faithful Trebor-Huang/agda-linear (types.agda + linear.agda) Extended to Affine Zeilberger
 data Polarity : Set where
@@ -268,12 +275,23 @@ data Heap : Set where
   prim : Op -> Heap
   ind  : Heap -> Heap
 
-withNatPair : ∀ {@0 a : Set} -> (Nat × Nat) -> (Nat -> Nat -> a) -> a
-withNatPair (a , b) k = k a b
+record DupNat : Set where
+  no-eta-equality; pattern
+  constructor mkDupNat
+  field
+    dn0  : Nat
+    dn1  : Nat
+    dnEq : dn1 ≡ dn0
 
-dupNat : Nat -> (Nat × Nat)
-dupNat zero    = (zero , zero)
-dupNat (suc n) = withNatPair (dupNat n) (\ a b -> (suc a , suc b))
+withDupNat : ∀ {@0 a : Set} -> DupNat -> (∀ (k0 k1 : Nat) -> k1 ≡ k0 -> a) -> a
+withDupNat (mkDupNat k0 k1 eq) cont = cont k0 k1 eq
+
+congSuc : ∀ {a b : Nat} -> a ≡ b -> suc a ≡ suc b
+congSuc refl = refl
+
+dupNat : Nat -> DupNat
+dupNat zero    = mkDupNat zero zero refl
+dupNat (suc n) = withDupNat (dupNat n) (\ a b eq -> mkDupNat (suc a) (suc b) (congSuc eq))
 
 infix 4 _<ℕ_
 
@@ -298,6 +316,9 @@ mkLtAcc : (n : Nat) -> LtAcc n
 mkLtAcc zero    = ltAcc absurdZeroLt
 mkLtAcc (suc n) = stepLtAcc (mkLtAcc n)
 
+substLtAcc : ∀ {a b : Nat} -> a ≡ b -> LtAcc a -> LtAcc b
+substLtAcc refl acc = acc
+
 record SplitNat (k : Nat) : Set where
   no-eta-equality; pattern
   constructor mkSplitNat
@@ -319,8 +340,8 @@ mutual
   unwindAcc zero    _           h        = h
   unwindAcc (suc k) (ltAcc rec) (ind t)  = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) t)
   unwindAcc (suc k) (ltAcc rec) (ap f a) = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyHeadAcc k0 (rec p0) (unwindAcc k1 (rec p1) f) a)
-  unwindAcc (suc _) _           (val n)  = val n
-  unwindAcc (suc _) _           (prim p) = prim p
+  unwindAcc (suc _) (ltAcc _)   (val n)  = val n
+  unwindAcc (suc _) (ltAcc _)   (prim p) = prim p
 
   applyBinInt : (Int -> Int -> Int) -> Op -> Heap -> Heap -> Heap
   applyBinInt fn _  (val l) (val r) = val (fn l r)
@@ -349,13 +370,13 @@ mutual
   applyHeadAcc (suc k) (ltAcc rec) (ap (prim opLT) a) b          = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyCmpOp (\ l r -> l < r) opLT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
   applyHeadAcc (suc k) (ltAcc rec) (ap (prim opEQ) a) b          = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyCmpOp (\ l r -> l == r) opEQ (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
   {-# CATCHALL #-}
-  applyHeadAcc (suc _) _           f a                           = ap f a
+  applyHeadAcc (suc _) (ltAcc _)   f a                           = ap f a
 
 unwind : Nat -> Heap -> Heap
-unwind k h = withNatPair (dupNat k) (\ k0 k1 -> unwindAcc k0 (mkLtAcc k1) h)
+unwind k h = withDupNat (dupNat k) (\ k0 k1 eq -> unwindAcc k0 (substLtAcc eq (mkLtAcc k1)) h)
 
 applyHead : Nat -> Heap -> Heap -> Heap
-applyHead k f a = withNatPair (dupNat k) (\ k0 k1 -> applyHeadAcc k0 (mkLtAcc k1) f a)
+applyHead k f a = withDupNat (dupNat k) (\ k0 k1 eq -> applyHeadAcc k0 (substLtAcc eq (mkLtAcc k1)) f a)
 
 -- 5. V80 #01 Sole 2D-Pareto HyperParameters (03_CROSS_WHBF_StdCNN_IQN11_l2m16_t2_ns4, Maximin=0.1429, MonoGeo=0.3580)
 record Hyper : Set where
