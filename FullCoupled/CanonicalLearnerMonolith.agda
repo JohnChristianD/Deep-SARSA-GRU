@@ -13,12 +13,9 @@
 
 module FullCoupled.CanonicalLearnerMonolith where
 
-open import Agda.Builtin.Equality public
-open import Agda.Builtin.Equality.Rewrite public
-open import Agda.Primitive public
-open import Haskell.Prim public
-open import Haskell.Prim.Int public
-open import Haskell.Prelude public
+open import Agda.Builtin.Equality.Rewrite
+open import Agda.Builtin.Int using (pos)
+open import Haskell.Prelude
 
 -- 1. Stock Agda2HS-Compatible (--with-K) Impredicative Set0 Codes via Confluent Depth Rewriting
 data Depth : Set where
@@ -149,10 +146,6 @@ data _⊢_ : Ctx -> J -> Set where
 -- 4. Native Agda2HS Data.Bits Binding + Clamped Affine pForth Words <-> MicroHS (eval.c)
 
 
-postulate
-  hsShiftR : Int -> Int -> Int
-  hsShiftL : Int -> Int -> Int
-
 NOOP : ∀ {a : Set} -> a -> a
 NOOP x = x
 
@@ -188,13 +181,92 @@ intSub left right = (_-_) left right
 intMul : Int -> Int -> Int
 intMul left right = (_*_) left right
 {-# COMPILE AGDA2HS intMul #-}
+
+-- A bounded binary long division over Nat. Each recursive call consumes
+-- one bit, so quotient construction is total and has a fixed 64-step bound.
+natMonus : Nat -> Nat -> Nat
+natMonus n zero = n
+natMonus zero (suc m) = zero
+natMonus (suc n) (suc m) = natMonus n m
+{-# COMPILE AGDA2HS natMonus #-}
+
+powerOfTwo : Nat -> Nat
+powerOfTwo zero = 1
+powerOfTwo (suc n) = powerOfTwo n + powerOfTwo n
+{-# COMPILE AGDA2HS powerOfTwo #-}
+
+natDivBits : Nat -> Nat -> Nat -> Nat
+natDivBits n d zero = if d <= n then 1 else 0
+natDivBits n d (suc bit) =
+  let place = powerOfTwo bit
+      chunk = d * place
+  in if chunk <= n
+     then place + natDivBits (natMonus n chunk) d bit
+     else natDivBits n d bit
+{-# COMPILE AGDA2HS natDivBits #-}
+
+natQuot : Nat -> Nat -> Nat
+natQuot _ zero = zero
+natQuot n (suc d) = natDivBits n (suc d) 63
+{-# COMPILE AGDA2HS natQuot #-}
+
+intFromMagnitude : Nat -> Int
+intFromMagnitude magnitude = integerToInt (pos magnitude)
+{-# COMPILE AGDA2HS intFromMagnitude #-}
+
+quot : Int -> Int -> Int
+quot numerator denominator with denominator == 0 | isNegativeInt numerator | isNegativeInt denominator
+... | True  | _     | _     = 0
+... | False | True  | False = negateInt (intFromMagnitude (natQuot (unsafeIntToNat (absInt numerator)) (unsafeIntToNat (absInt denominator))))
+... | False | False | True  = negateInt (intFromMagnitude (natQuot (unsafeIntToNat (absInt numerator)) (unsafeIntToNat (absInt denominator))))
+... | False | _     | _     = intFromMagnitude (natQuot (unsafeIntToNat (absInt numerator)) (unsafeIntToNat (absInt denominator)))
+{-# COMPILE AGDA2HS quot #-}
+
+shiftAmount : Int -> Nat
+shiftAmount amount with isNegativeInt amount
+... | True  = zero
+... | False = if 62 < unsafeIntToNat amount then 62 else unsafeIntToNat amount
+{-# COMPILE AGDA2HS shiftAmount #-}
+
+hsShiftL : Int -> Int -> Int
+hsShiftL value amount = intMul value (intFromMagnitude (powerOfTwo (shiftAmount amount)))
+{-# COMPILE AGDA2HS hsShiftL #-}
+
+hsShiftR : Int -> Int -> Int
+hsShiftR value amount with isNegativeInt value
+... | False = intFromMagnitude (natQuot (unsafeIntToNat value) (powerOfTwo (shiftAmount amount)))
+... | True =
+  let divisor = powerOfTwo (shiftAmount amount)
+      magnitude = unsafeIntToNat (absInt value)
+      roundedNumerator = natMonus (magnitude + divisor) 1
+  in negateInt (intFromMagnitude (natQuot roundedNumerator divisor))
+{-# COMPILE AGDA2HS hsShiftR #-}
+
 signedRemainder : Int -> Int -> Int
 signedRemainder numerator denominator with denominator == 0
 ... | True  = 0
-... | False = intAdd numerator (negate (intMul (quot numerator denominator) denominator))
+... | False = intSub numerator (intMul (quot numerator denominator) denominator)
 {-# COMPILE AGDA2HS signedRemainder #-}
+
 MOD : Int -> Int -> Int -> Int
 MOD a b0 b1 = if b0 == 0 then 0 else signedRemainder a b1
+
+private
+  quotPositive : quot 7 3 ≡ 2
+  quotPositive = refl
+
+  quotNegative : quot (-7) 3 ≡ -2
+  quotNegative = refl
+
+  remainderNegative : signedRemainder (-7) 3 ≡ -1
+  remainderNegative = refl
+
+  arithmeticShiftNegative : hsShiftR (-3) 1 ≡ -2
+  arithmeticShiftNegative = refl
+
+  arithmeticShiftPositive : hsShiftR 3 1 ≡ 1
+  arithmeticShiftPositive = refl
+
 
 data Op : Set where
   opNOOP opDROP opNIP opSWAP opEXECUTE opADD opSUB opMUL opQUOT opMOD opARSHIFT opLSHIFT opLT opEQ : Op
