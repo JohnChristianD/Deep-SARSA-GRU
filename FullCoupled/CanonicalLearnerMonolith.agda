@@ -21,13 +21,13 @@ open import Haskell.Prim.Int public
 open import Haskell.Prelude public
 
 -- 1. Stock Agda2HS-Compatible (--with-K) Impredicative Set0 Codes via Confluent Depth Rewriting
-data Nat : Set where
-  zero : Nat
-  suc  : Nat -> Nat
+data Depth : Set where
+  dZero : Depth
+  dSuc  : Depth -> Depth
 
 data Ty : Set where
   tInt  : Ty
-  tVar  : Nat -> Ty
+  tVar  : Depth -> Ty
   tArr  : Ty -> Ty -> Ty
   tProd : Ty -> Ty -> Ty
   tAll  : Ty -> Ty
@@ -36,19 +36,19 @@ data Env : Set where
   nil  : Env
   cons : Ty -> Env -> Env
 
-lookupTy : Nat -> Env -> Ty
+lookupTy : Depth -> Env -> Ty
 lookupTy _       nil          = tInt
-lookupTy zero    (cons h _)   = h
-lookupTy (suc n) (cons _ rst) = lookupTy n rst
+lookupTy dZero    (cons h _)   = h
+lookupTy (dSuc n) (cons _ rst) = lookupTy n rst
 
 postulate
-  @0 El     : Nat -> Env -> Ty -> Set
-  @0 elZero : ∀ e c -> El zero e c ≡ Int
-  @0 elInt  : ∀ d e -> El (suc d) e tInt ≡ Int
-  @0 elArr  : ∀ d e a b -> El (suc d) e (tArr a b) ≡ (El d e a -> El d e b)
-  @0 elProd : ∀ d e a b -> El (suc d) e (tProd a b) ≡ (El d e a × El d e b)
-  @0 elVar  : ∀ d e i -> El (suc d) e (tVar i) ≡ El d e (lookupTy i e)
-  @0 elAll  : ∀ d e body -> El (suc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
+  @0 El     : Depth -> Env -> Ty -> Set
+  @0 elZero : ∀ e c -> El dZero e c ≡ Int
+  @0 elInt  : ∀ d e -> El (dSuc d) e tInt ≡ Int
+  @0 elArr  : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
+  @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ (El d e a × El d e b)
+  @0 elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
+  @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
 {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
 
 -- 2. Forster (2022) Quantum CT + PEA + Canonical Double-Negated CT & Dependent Choice
