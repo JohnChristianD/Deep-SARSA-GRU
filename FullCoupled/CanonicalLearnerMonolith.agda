@@ -161,15 +161,6 @@ SWAP fn b a = fn a b
 EXECUTE : ∀ {a b : Set} -> (a -> b) -> a -> b
 EXECUTE fn arg = seq arg (fn arg)
 
-clampShift : Int -> Int -> Int -> Int
-clampShift s0 s1 s2 = if s0 < 0 then 0 else if 62 < s1 then 62 else s2
-
-ARSHIFT : Int -> Int -> Int -> Int -> Int
-ARSHIFT x s0 s1 s2 = hsShiftR x (clampShift s0 s1 s2)
-
-LSHIFT : Int -> Int -> Int -> Int -> Int
-LSHIFT x s0 s1 s2 = hsShiftL x (clampShift s0 s1 s2)
-
 intAdd : Int -> Int -> Int
 intAdd left right = (_+_) left right
 {-# COMPILE AGDA2HS intAdd #-}
@@ -241,6 +232,16 @@ hsShiftR value amount with isNegativeInt value
       roundedNumerator = natMonus (magnitude + divisor) 1
   in negateInt (intFromMagnitude (natQuot roundedNumerator divisor))
 {-# COMPILE AGDA2HS hsShiftR #-}
+
+clampShift : Int -> Int -> Int -> Int
+clampShift s0 s1 s2 = if s0 < 0 then 0 else if 62 < s1 then 62 else s2
+
+ARSHIFT : Int -> Int -> Int -> Int -> Int
+ARSHIFT x s0 s1 s2 = hsShiftR x (clampShift s0 s1 s2)
+
+LSHIFT : Int -> Int -> Int -> Int -> Int
+LSHIFT x s0 s1 s2 = hsShiftL x (clampShift s0 s1 s2)
+
 
 signedRemainder : Int -> Int -> Int
 signedRemainder numerator denominator with denominator == 0
