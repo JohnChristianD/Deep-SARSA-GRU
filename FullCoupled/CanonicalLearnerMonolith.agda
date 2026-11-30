@@ -402,7 +402,7 @@ initModel hp g0 u0 g1 u1 inv30 sh =
 
 stepModel :
   Hyper -> Model ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model
 stepModel hp
   (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vv aw av wq wqv c h)
