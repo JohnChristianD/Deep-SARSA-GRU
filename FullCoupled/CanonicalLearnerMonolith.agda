@@ -231,6 +231,7 @@ evalBinary opLT (val l) (val r) = prim (if l < r then opDROP else opNIP)
 evalBinary opLT a b = ap (ap (prim opLT) a) b
 evalBinary opEQ (val l) (val r) = prim (if l == r then opDROP else opNIP)
 evalBinary opEQ a b = ap (ap (prim opEQ) a) b
+evalBinary op a b = ap (ap (prim op) a) b
 {-# COMPILE AGDA2HS evalBinary #-}
 
 mutual
@@ -361,7 +362,7 @@ bertrandMagStreamQStep qOld0 qOld1 pay vDen lr =
 @0 optCtx = (ε ∷ (○ (↓ (↑ 𝟙)) , ■)) ∷ (● (↑ 𝟙) , □)
 
 @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
-optCert = affineDrop (var (sVar zVar))
+optCert = affineDrop (var zVar)
 
 magStreamStep :
   Hyper -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
