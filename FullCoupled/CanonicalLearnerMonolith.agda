@@ -488,8 +488,17 @@ bertrandMagStreamQStep qOld0 qOld1 pay vDen lr =
 @0 optCtx : Ctx
 @0 optCtx = (ε ∷ (○ (↓ (↑ 𝟙)) , ■)) ∷ (● (↑ 𝟙) , □)
 
+@0 optIx : optCtx ∋ ○ (↓ (↑ 𝟙))
+@0 optIx =
+  sVar
+    {g = ε}
+    {t = ○ (↓ (↑ 𝟙))}
+    {x = ● (↑ 𝟙)}
+    {u = □}
+    (zVar {g = ε} {t = ○ (↓ (↑ 𝟙))} {u = ■})
+
 @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
-optCert = var (sVar zVar)
+optCert = var optIx
 
 magStreamStep :
   Hyper -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
