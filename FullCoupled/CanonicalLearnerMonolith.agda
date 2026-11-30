@@ -183,8 +183,13 @@ ARSHIFT x s0 s1 s2 = hsShiftR x (clampShift s0 s1 s2)
 LSHIFT : Int -> Int -> Int -> Int -> Int
 LSHIFT x s0 s1 s2 = hsShiftL x (clampShift s0 s1 s2)
 
+signedRemainder : Int -> Int -> Int
+signedRemainder numerator denominator with denominator == 0
+... | True  = 0
+... | False = numerator - ((quot numerator denominator) * denominator)
+{-# COMPILE AGDA2HS signedRemainder #-}
 MOD : Int -> Int -> Int -> Int
-MOD a b0 b1 = if b0 == 0 then 0 else a - ((quot a b1) * b1)
+MOD a b0 b1 = if b0 == 0 then 0 else signedRemainder a b1
 
 data Op : Set where
   opNOOP opDROP opNIP opSWAP opEXECUTE opADD opSUB opMUL opQUOT opMOD opARSHIFT opLSHIFT opLT opEQ : Op
@@ -225,7 +230,7 @@ mutual
       (la    , rb)    -> ap (ap (prim opQUOT) la) rb
   applyHead fuel (ap (prim opMOD) a) b         =
     case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (if r == 0 then 0 else l - ((quot l r) * r))
+      (val l , val r) -> val (signedRemainder l r)
       (la    , rb)    -> ap (ap (prim opMOD) la) rb
   applyHead fuel (ap (prim opARSHIFT) a) b     =
     case (unwind fuel a , unwind fuel b) of \ where
