@@ -172,17 +172,23 @@ intMul : Int -> Int -> Int
 intMul left right = (_*_) left right
 {-# COMPILE AGDA2HS intMul #-}
 
+-- Keep the comparison outside the let-expression grammar.
+canDoubleDivisor : Int -> Int -> Bool
+canDoubleDivisor dividend divisor =
+  (_<=_) divisor (intSub dividend divisor)
+{-# COMPILE AGDA2HS canDoubleDivisor #-}
+
 -- Scale positive divisors by powers of two. Fuel decreases structurally.
 scaleDivisors : Nat -> Int -> Int -> Int -> List (Int × Int) -> List (Int × Int)
 scaleDivisors zero dividend divisor weight descending = descending
-scaleDivisors (suc fuel) dividend divisor weight descending =
-  if divisor <= (intSub dividend divisor)
-  then
-    let nextDivisor = intAdd divisor divisor
-        nextWeight = intAdd weight weight
-    in scaleDivisors fuel dividend nextDivisor nextWeight
-         ((nextDivisor , nextWeight) ∷ descending)
-  else descending
+scaleDivisors (suc fuel) dividend divisor weight descending
+  with canDoubleDivisor dividend divisor
+... | False = descending
+... | True =
+  let nextDivisor = intAdd divisor divisor
+      nextWeight = intAdd weight weight
+  in scaleDivisors fuel dividend nextDivisor nextWeight
+       ((nextDivisor , nextWeight) ∷ descending)
 {-# COMPILE AGDA2HS scaleDivisors #-}
 
 -- Consume descending scales, accumulating quotient and remainder.
