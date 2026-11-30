@@ -147,13 +147,7 @@ data _⊢_ : Ctx -> J -> Set where
   ⊢↓   : ∀ {g} {a : 𝕋 - } -> (g ∷ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
 
 -- 4. Native Agda2HS Data.Bits Binding + Clamped Affine pForth Words <-> MicroHS (eval.c)
-{-# FOREIGN AGDA2HS
-import qualified Data.Bits as Bits
-hsShiftR :: Int -> Int -> Int
-hsShiftR = Bits.shiftR
-hsShiftL :: Int -> Int -> Int
-hsShiftL = Bits.shiftL
-#-}
+
 
 postulate
   hsShiftR : Int -> Int -> Int
