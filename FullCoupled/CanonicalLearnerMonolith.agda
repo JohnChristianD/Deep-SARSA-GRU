@@ -11,7 +11,7 @@
 --syntactic-equality=1
 #-}
 
-module SpecSmac3Agda where
+module FullCoupled.CanonicalLearnerMonolith where
 
 open import Agda.Builtin.Equality public
 open import Agda.Builtin.Equality.Rewrite public
@@ -21,13 +21,13 @@ open import Haskell.Prim.Int public
 open import Haskell.Prelude public
 
 -- 1. Stock Agda2HS-Compatible (--with-K) Impredicative Set0 Codes via Confluent Depth Rewriting
-data Nat : Set where
-  zero : Nat
-  suc  : Nat -> Nat
+data Depth : Set where
+  dZero : Depth
+  dSuc  : Depth -> Depth
 
 data Ty : Set where
   tInt  : Ty
-  tVar  : Nat -> Ty
+  tVar  : Depth -> Ty
   tArr  : Ty -> Ty -> Ty
   tProd : Ty -> Ty -> Ty
   tAll  : Ty -> Ty
@@ -36,19 +36,19 @@ data Env : Set where
   nil  : Env
   cons : Ty -> Env -> Env
 
-lookupTy : Nat -> Env -> Ty
+lookupTy : Depth -> Env -> Ty
 lookupTy _       nil          = tInt
-lookupTy zero    (cons h _)   = h
-lookupTy (suc n) (cons _ rst) = lookupTy n rst
+lookupTy dZero    (cons h _)   = h
+lookupTy (dSuc n) (cons _ rst) = lookupTy n rst
 
 postulate
-  @0 El     : Nat -> Env -> Ty -> Set
-  @0 elZero : ∀ e c -> El zero e c ≡ Int
-  @0 elInt  : ∀ d e -> El (suc d) e tInt ≡ Int
-  @0 elArr  : ∀ d e a b -> El (suc d) e (tArr a b) ≡ (El d e a -> El d e b)
-  @0 elProd : ∀ d e a b -> El (suc d) e (tProd a b) ≡ (El d e a × El d e b)
-  @0 elVar  : ∀ d e i -> El (suc d) e (tVar i) ≡ El d e (lookupTy i e)
-  @0 elAll  : ∀ d e body -> El (suc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
+  @0 El     : Depth -> Env -> Ty -> Set
+  @0 elZero : ∀ e c -> El dZero e c ≡ Int
+  @0 elInt  : ∀ d e -> El (dSuc d) e tInt ≡ Int
+  @0 elArr  : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
+  @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ (El d e a × El d e b)
+  @0 elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
+  @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
 {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
 
 -- 2. Forster (2022) Quantum CT + PEA + Canonical Double-Negated CT & Dependent Choice
@@ -88,8 +88,8 @@ data 𝕋 : ± -> Set where
   _⅋_ : 𝕋 - -> 𝕋 - -> 𝕋 -
   𝟙   : 𝕋 +
   𝟘   : 𝕋 +
-  ⊤   : 𝕋 -
-  ⊥   : 𝕋 -
+  linTop    : 𝕋 -
+  linBottom : 𝕋 -
   ↑_  : 𝕋 + -> 𝕋 -
   ↓_  : 𝕋 - -> 𝕋 +
   ¬⁺_ : 𝕋 + -> 𝕋 +
@@ -129,19 +129,22 @@ data _⊎_≅_ : Ctx -> Ctx -> Ctx -> Set where
   spCons : ∀ {g1 g2 g3 t u1 u2 u3} -> g1 ⊎ g2 ≅ g3 -> SplitOcc u1 u2 u3 ->
            (g1 ∷ (t , u1)) ⊎ (g2 ∷ (t , u2)) ≅ (g3 ∷ (t , u3))
 
+infix 4 _⊢_
+infix 5 :-_
+
 data _⊢_ : Ctx -> J -> Set where
   var  : ∀ {g t} (ix : g ∋ t) -> markVar ix ⊢ :- t
   _·_  : ∀ {g1 g2 g3 p} {a : 𝕋 p} -> g1 ⊢ :- (● a) -> g2 ⊢ :- (○ a) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ #
-  drop : ∀ {g j t} -> g ⊢ j -> (g ∷ (t , □)) ⊢ j
+  affineDrop : ∀ {g j t} -> g ⊢ j -> (g ∷ (t , □)) ⊢ j
   ⊢𝟙   : ε ⊢ :- (○ 𝟙)
-  ⊢⊤   : ∀ {g} -> g ⊢ :- (● ⊤)
+  ⊢linTop : ∀ {g} -> g ⊢ :- (● linTop)
   ⊢⊗   : ∀ {g1 g2 g3} {a b : 𝕋 +} -> g1 ⊢ :- (○ a) -> g2 ⊢ :- (○ b) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ :- (○ (a ⊗ b))
   ⊢⊕₁  : ∀ {g} {a b : 𝕋 +} -> g ⊢ :- (○ a) -> g ⊢ :- (○ (a ⊕ b))
   ⊢⊕₂  : ∀ {g} {a b : 𝕋 +} -> g ⊢ :- (○ b) -> g ⊢ :- (○ (a ⊕ b))
-  ⊢&   : ∀ {g} {a b : 𝕋 -} -> g ⊢ :- (● a) -> g ⊢ :- (● b) -> g ⊢ :- (● (a & b))
-  ⊢⅋   : ∀ {g} {a b : 𝕋 -} -> ((g ∷ (○ (↓ a) , ■)) ∷ (○ (↓ b) , ■)) ⊢ # -> g ⊢ :- (● (a ⅋ b))
+  ⊢&   : ∀ {g} {a b : 𝕋 - } -> g ⊢ :- (● a) -> g ⊢ :- (● b) -> g ⊢ :- (● (a & b))
+  ⊢⅋   : ∀ {g} {a b : 𝕋 - } -> ((g ∷ (○ (↓ a) , ■)) ∷ (○ (↓ b) , ■)) ⊢ # -> g ⊢ :- (● (a ⅋ b))
   ⊢↑   : ∀ {g} {a : 𝕋 +} -> (g ∷ (○ a , ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
-  ⊢↓   : ∀ {g} {a : 𝕋 -} -> (g ∷ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
+  ⊢↓   : ∀ {g} {a : 𝕋 - } -> (g ∷ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
 
 -- 4. Native Agda2HS Data.Bits Binding + Clamped Affine pForth Words <-> MicroHS (eval.c)
 {-# FOREIGN AGDA2HS
@@ -180,8 +183,24 @@ ARSHIFT x s0 s1 s2 = hsShiftR x (clampShift s0 s1 s2)
 LSHIFT : Int -> Int -> Int -> Int -> Int
 LSHIFT x s0 s1 s2 = hsShiftL x (clampShift s0 s1 s2)
 
+intAdd : Int -> Int -> Int
+intAdd left right = (_+_) left right
+{-# COMPILE AGDA2HS intAdd #-}
+
+intSub : Int -> Int -> Int
+intSub left right = (_-_) left right
+{-# COMPILE AGDA2HS intSub #-}
+
+intMul : Int -> Int -> Int
+intMul left right = (_*_) left right
+{-# COMPILE AGDA2HS intMul #-}
+signedRemainder : Int -> Int -> Int
+signedRemainder numerator denominator with denominator == 0
+... | True  = 0
+... | False = intAdd numerator (negate (intMul (quot numerator denominator) denominator))
+{-# COMPILE AGDA2HS signedRemainder #-}
 MOD : Int -> Int -> Int -> Int
-MOD a b0 b1 = if b0 == 0 then 0 else rem a b1
+MOD a b0 b1 = if b0 == 0 then 0 else signedRemainder a b1
 
 data Op : Set where
   opNOOP opDROP opNIP opSWAP opEXECUTE opADD opSUB opMUL opQUOT opMOD opARSHIFT opLSHIFT opLT opEQ : Op
@@ -192,55 +211,68 @@ data Heap : Set where
   prim : Op -> Heap
   ind  : Heap -> Heap
 
-mutual
-  unwind : Int -> Heap -> Heap
-  unwind fuel (ind t)  = if fuel <= 0 then ind t else unwind (fuel - 1) t
-  unwind fuel (ap f a) = if fuel <= 0 then ap f a else applyHead (fuel - 1) (unwind (fuel - 1) f) a
-  unwind _ leaf        = leaf
+evalBinary : Op -> Heap -> Heap -> Heap
+evalBinary opADD (val l) (val r) = val (intAdd l r)
+evalBinary opADD a b = ap (ap (prim opADD) a) b
+evalBinary opSUB (val l) (val r) = val (intSub l r)
+evalBinary opSUB a b = ap (ap (prim opSUB) a) b
+evalBinary opMUL (val l) (val r) = val (intMul l r)
+evalBinary opMUL a b = ap (ap (prim opMUL) a) b
+evalBinary opQUOT (val l) (val r) = val (if r == 0 then 0 else quot l r)
+evalBinary opQUOT a b = ap (ap (prim opQUOT) a) b
+evalBinary opMOD (val l) (val r) = val (signedRemainder l r)
+evalBinary opMOD a b = ap (ap (prim opMOD) a) b
+evalBinary opARSHIFT (val l) (val r) = val (hsShiftR l (clampShift r r r))
+evalBinary opARSHIFT a b = ap (ap (prim opARSHIFT) a) b
+evalBinary opLSHIFT (val l) (val r) = val (hsShiftL l (clampShift r r r))
+evalBinary opLSHIFT a b = ap (ap (prim opLSHIFT) a) b
+evalBinary opLT (val l) (val r) = prim (if l < r then opDROP else opNIP)
+evalBinary opLT a b = ap (ap (prim opLT) a) b
+evalBinary opEQ (val l) (val r) = prim (if l == r then opDROP else opNIP)
+evalBinary opEQ a b = ap (ap (prim opEQ) a) b
+evalBinary op a b = ap (ap (prim op) a) b
+{-# COMPILE AGDA2HS evalBinary #-}
 
-  applyHead : Int -> Heap -> Heap -> Heap
-  applyHead fuel (prim opNOOP) x               = if fuel <= 0 then x else unwind (fuel - 1) x
-  applyHead fuel (ap (prim opDROP) x) _        = if fuel <= 0 then x else unwind (fuel - 1) x
-  applyHead fuel (ap (prim opNIP) _) y         = if fuel <= 0 then y else unwind (fuel - 1) y
-  applyHead fuel (ap (ap (prim opSWAP) f) x) y = if fuel <= 0 then ap (ap f y) x else unwind (fuel - 1) (ap (ap f y) x)
-  applyHead fuel (ap (prim opEXECUTE) f) x     = if fuel <= 0 then ap f x else unwind (fuel - 1) (ap f x)
-  applyHead fuel (ap (prim opADD) a) b         =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (l + r)
-      (la    , rb)    -> ap (ap (prim opADD) la) rb
-  applyHead fuel (ap (prim opSUB) a) b         =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (l - r)
-      (la    , rb)    -> ap (ap (prim opSUB) la) rb
-  applyHead fuel (ap (prim opMUL) a) b         =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (l * r)
-      (la    , rb)    -> ap (ap (prim opMUL) la) rb
-  applyHead fuel (ap (prim opQUOT) a) b        =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (if r == 0 then 0 else quot l r)
-      (la    , rb)    -> ap (ap (prim opQUOT) la) rb
-  applyHead fuel (ap (prim opMOD) a) b         =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (if r == 0 then 0 else rem l r)
-      (la    , rb)    -> ap (ap (prim opMOD) la) rb
-  applyHead fuel (ap (prim opARSHIFT) a) b     =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (hsShiftR l (clampShift r r r))
-      (la    , rb)    -> ap (ap (prim opARSHIFT) la) rb
-  applyHead fuel (ap (prim opLSHIFT) a) b      =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> val (hsShiftL l (clampShift r r r))
-      (la    , rb)    -> ap (ap (prim opLSHIFT) la) rb
-  applyHead fuel (ap (prim opLT) a) b          =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> prim (if l < r then opDROP else opNIP)
-      (la    , rb)    -> ap (ap (prim opLT) la) rb
-  applyHead fuel (ap (prim opEQ) a) b          =
-    case (unwind fuel a , unwind fuel b) of \ where
-      (val l , val r) -> prim (if l == r then opDROP else opNIP)
-      (la    , rb)    -> ap (ap (prim opEQ) la) rb
-  applyHead _ f a                              = ap f a
+mutual
+  unwind : Nat -> Heap -> Heap
+  unwind zero (ind t) = ind t
+  unwind (suc fuel) (ind t) = unwind fuel t
+  unwind zero (ap f a) = ap f a
+  unwind (suc fuel) (ap f a) = applyHead fuel (unwind fuel f) a
+  unwind _ leaf = leaf
+
+  applyHead : Nat -> Heap -> Heap -> Heap
+  applyHead zero (prim opNOOP) x = x
+  applyHead zero (ap (prim opDROP) x) _ = x
+  applyHead zero (ap (prim opNIP) _) y = y
+  applyHead zero (ap (ap (prim opSWAP) f) x) y = ap (ap f y) x
+  applyHead zero (ap (prim opEXECUTE) f) x = ap f x
+  applyHead zero (ap (prim opADD) a) b = evalBinary opADD a b
+  applyHead zero (ap (prim opSUB) a) b = evalBinary opSUB a b
+  applyHead zero (ap (prim opMUL) a) b = evalBinary opMUL a b
+  applyHead zero (ap (prim opQUOT) a) b = evalBinary opQUOT a b
+  applyHead zero (ap (prim opMOD) a) b = evalBinary opMOD a b
+  applyHead zero (ap (prim opARSHIFT) a) b = evalBinary opARSHIFT a b
+  applyHead zero (ap (prim opLSHIFT) a) b = evalBinary opLSHIFT a b
+  applyHead zero (ap (prim opLT) a) b = evalBinary opLT a b
+  applyHead zero (ap (prim opEQ) a) b = evalBinary opEQ a b
+  applyHead zero f a = ap f a
+
+  applyHead (suc fuel) (prim opNOOP) x = unwind fuel x
+  applyHead (suc fuel) (ap (prim opDROP) x) _ = unwind fuel x
+  applyHead (suc fuel) (ap (prim opNIP) _) y = unwind fuel y
+  applyHead (suc fuel) (ap (ap (prim opSWAP) f) x) y = unwind fuel (ap (ap f y) x)
+  applyHead (suc fuel) (ap (prim opEXECUTE) f) x = unwind fuel (ap f x)
+  applyHead (suc fuel) (ap (prim opADD) a) b = evalBinary opADD (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opSUB) a) b = evalBinary opSUB (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opMUL) a) b = evalBinary opMUL (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opQUOT) a) b = evalBinary opQUOT (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opMOD) a) b = evalBinary opMOD (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opARSHIFT) a) b = evalBinary opARSHIFT (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opLSHIFT) a) b = evalBinary opLSHIFT (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opLT) a) b = evalBinary opLT (unwind fuel a) (unwind fuel b)
+  applyHead (suc fuel) (ap (prim opEQ) a) b = evalBinary opEQ (unwind fuel a) (unwind fuel b)
+  applyHead (suc _) f a = ap f a
 
 -- 5. V79 #01 Winner Hyperparameters (gamma=0.995, StdCNN2D, IQN31, Single, ns=4, ms=2, mt=3)
 record Hyper : Set where
@@ -258,42 +290,42 @@ champHyper = MkHyper 67108864 26 24 31 3 5 66437775 67108608 262144 1048576 3355
 
 -- 6. Strictly Zero-Contraction MicroHS-Verified Arithmetic, QuantMoid4, Fortune/Birthday, & Bertrand
 absAff : Int -> Int -> Int
-absAff x0 x1 = (if x0 < 0 then 0 - 1 else 1) * x1
+absAff x0 x1 = intMul (if x0 < 0 then intSub 0 1 else 1) x1
 
 monusAff : Int -> Int -> Int -> Int -> Int
-monusAff a0 a1 b0 b1 = if b0 < a0 then a1 - b1 else 0
+monusAff a0 a1 b0 b1 = if b0 < a0 then intSub a1 b1 else 0
 
 reluAff : Int -> Int -> Int
 reluAff x0 x1 = monusAff x0 x1 0 0
 
 qmul : Int -> Int -> Int -> Int
-qmul sh a b = hsShiftR (a * b) sh
+qmul sh a b = hsShiftR (intMul a b) sh
 
 bdiv : Int -> Int -> Int -> Int
-bdiv num inv30 sh = hsShiftR (num * inv30) sh
+bdiv num inv30 sh = hsShiftR (intMul num inv30) sh
 
 qm4 : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4 q1a q1b q1c q1d x0 x1 x2 x3 x4 =
   let cl = if absAff x0 x1 < q1a then absAff x2 x3 else q1b
-      d  = cl - q1c
-      sq = hsShiftR (d * d) 27
-  in if 0 < x4 then q1d - sq else sq
+      d  = intSub cl q1c
+      sq = hsShiftR (intMul d d) 27
+  in if 0 < x4 then intSub q1d sq else sq
 
 qm4dAff : Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4dAff q1a q1b x0 x1 x2 x3 = monusAff q1a q1b (absAff x0 x1) (absAff x2 x3)
 
 qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4GeLUAff q1a q1b q1c q1d sh x0 x1 x2 x3 x4 x5 x6 =
-  qmul sh x0 (qm4 q1a q1b q1c q1d (x1 + hsShiftR x2 1) (x3 + hsShiftR x4 1) (x5 + hsShiftR x6 1) (x5 + hsShiftR x6 1) (x1 + hsShiftR x2 1))
+  qmul sh x0 (qm4 q1a q1b q1c q1d (intAdd x1 (hsShiftR x2 1)) (intAdd x3 (hsShiftR x4 1)) (intAdd x5 (hsShiftR x6 1)) (intAdd x5 (hsShiftR x6 1)) (intAdd x1 (hsShiftR x2 1)))
 
 qm4GeLUdAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4GeLUdAff q1a q1b q1c q1d sh z0 z1 z2 z3 z4 z5 z6 z7 z8 x0 =
   let dz = qm4dAff q1a q1b z0 z1 z2 z3
-  in qm4 q1a q1b q1c q1d z4 z5 z6 z7 z8 + qmul sh x0 (dz + hsShiftR dz 1)
+  in intAdd (qm4 q1a q1b q1c q1d z4 z5 z6 z7 z8) (qmul sh x0 (intAdd dz (hsShiftR dz 1)))
 
 tsallis2 : Hyper -> Int -> Int -> Int -> Int -> Int -> Int
 tsallis2 hp gate rand inv30 sh scaleSh =
-  let sym = (rand + rand) - qOne hp
+  let sym = intSub (intAdd rand rand) (qOne hp)
   in if gate < ts5Pct hp then hsShiftR (bdiv sym inv30 sh) scaleSh else 0
 
 cnn2d : Int -> Int -> Int -> Int -> Int -> Int
@@ -303,32 +335,33 @@ cnn2d q1 sh k0 k1 pix =
       p1 = qmul sh k1 s0
   in qm4GeLUAff q1 q1 q1 q1 sh p1 p1 p1 p1 p1 p1 p1
 
-powIAff : Int -> Int -> Int
-powIAff b e = if e <= 0 then 1 else b * powIAff b (e - 1)
+powIAff : Int -> Nat -> Int
+powIAff b zero = 1
+powIAff b (suc e) = intMul b (powIAff b e)
 
-fortuneNumAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
+fortuneNumAff : Nat -> Nat -> Int -> Int -> Int -> Int -> Nat -> Nat -> Int
 fortuneNumAff d0 d1 s0 s1 t0 t1 d2 d3 =
   monusAff (powIAff s0 d0) (powIAff s1 d1) (powIAff (monusAff t0 t1 1 1) d2) (powIAff (monusAff t0 t1 1 1) d3)
 
 bellmanBirthdayPolicyScore : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 bellmanBirthdayPolicyScore numF sPowK mBins nSamp0 nSamp1 rew pen =
-  (numF * rew) - quot ((sPowK * pen) * (nSamp0 * (nSamp1 - 1))) (2 * mBins)
+  intSub (intMul numF rew) (quot (intMul (intMul sPowK pen) (intMul nSamp0 (intSub nSamp1 1))) (intMul 2 mBins))
 
-bertrandPayoffAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
+bertrandPayoffAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 bertrandPayoffAff sh0 sh1 p1a p1b p1c p1d p2a p2b mc0 mc1 dMax0 dMax1 =
-  if p1a < p2a then hsShiftR ((p1b - mc0) * (dMax0 - p1c)) sh0
-  else if p1d == p2b then hsShiftR ((p1b - mc1) * (dMax1 - p1c)) (sh1 + 1)
+  if p1a < p2a then hsShiftR (intMul (intSub p1b mc0) (intSub dMax0 p1c)) sh0
+  else if p1d == p2b then hsShiftR (intMul (intSub p1b mc1) (intSub dMax1 p1c)) (intAdd sh1 1)
   else 0
 
 bertrandMagStreamQStep : Int -> Int -> Int -> Int -> Int -> Int
 bertrandMagStreamQStep qOld0 qOld1 pay vDen lr =
-  qOld0 + quot ((pay - qOld1) * lr) vDen
+  intAdd qOld0 (quot (intMul (intSub pay qOld1) lr) vDen)
 
 @0 optCtx : Ctx
 @0 optCtx = (ε ∷ (○ (↓ (↑ 𝟙)) , ■)) ∷ (● (↑ 𝟙) , □)
 
 @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
-optCert = drop (var (sVar zVar))
+optCert = affineDrop (var zVar)
 
 magStreamStep :
   Hyper -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
@@ -342,7 +375,7 @@ magStreamStep hp w v grad x lr inv30 sh _ =
       vn  = if vb < au then au else vb
       upd = qmul s lr (bdiv u inv30 sh)
       wd  = qmul s w (l2Keep hp)
-      wn  = seq wd (wd + upd)
+      wn  = seq wd (intAdd wd upd)
   in seq wn (seq vn (wn , vn))
 
 -- 7. V79 #01 Strict Single-Ensemble + 1M NetHack Winner State & Step
@@ -368,7 +401,7 @@ initModel hp g0 u0 g1 u1 inv30 sh =
 
 stepModel :
   Hyper -> Model ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model
 stepModel hp
   (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vv aw av wq wqv c h)
@@ -381,8 +414,8 @@ stepModel hp
       f1    = cnn2d q1 s k0 k1 x1
       p0    = qmul s wi f0
       p1    = qmul s wi f1
-      mu    = hsShiftR (p0 + p1) 1
-      c0    = p0 - mu
+      mu    = hsShiftR (intAdd p0 p1) 1
+      c0    = intSub p0 mu
       rn    = bdiv c0 invMad shMad
       ig0   = qmul s wig f0
       fg0   = qmul s wfg f0
@@ -390,33 +423,33 @@ stepModel hp
       ig    = qm4 q1 q1 q1 q1 ig0 ig0 ig0 ig0 ig0
       fg    = qm4 q1 q1 q1 q1 fg0 fg0 fg0 fg0 fg0
       og    = qm4 q1 q1 q1 q1 og0 og0 og0 og0 og0
-      cLin  = (qmul s fg c) + (qmul s ig rn)
+      cLin  = intAdd (qmul s fg c) (qmul s ig rn)
       cNxt  = reluAff cLin cLin
       hNxt  = qmul s og cNxt
       hOut  = qm4GeLUAff q1 q1 q1 q1 s hNxt hNxt hNxt hNxt hNxt hNxt hNxt
-      qMod  = q1 + (monusAff (qmul s wq cosT) (qmul s wq cosT) 0 0)
+      qMod  = intAdd q1 (monusAff (qmul s wq cosT) (qmul s wq cosT) 0 0)
       hIqn  = qmul s hOut qMod
       ns    = hsShiftR (qmul s hOut (qmul s eIn eOut)) (clampShift (noisyShift hp) (noisyShift hp) (noisyShift hp))
-      qOn   = (qmul s vw hIqn) + ((qmul s aw hIqn - advM) + ns)
-      rM    = r3 + (hsShiftR lpi (clampShift (munchShift hp) (munchShift hp) (munchShift hp)))
-      tgtB  = vNxt + (qmul s piB (aBNxt - aMNxt))
-      tgt   = rM + (qmul s (gamma3 hp) tgtB)
-      dk    = if qOn < tgt then tau else (0 - omTau)
-      dOut  = qmul s dk (vw + (aw - hsShiftR aw 4))
-      zH    = hNxt + hsShiftR hNxt 1
+      qOn   = intAdd (qmul s vw hIqn) (intAdd (intSub (qmul s aw hIqn) advM) ns)
+      rM    = intAdd r3 (hsShiftR lpi (clampShift (munchShift hp) (munchShift hp) (munchShift hp)))
+      tgtB  = intAdd vNxt (qmul s piB (intSub aBNxt aMNxt))
+      tgt   = intAdd rM (qmul s (gamma3 hp) tgtB)
+      dk    = if qOn < tgt then tau else intSub 0 omTau
+      dOut  = qmul s dk (intAdd vw (intSub aw (hsShiftR aw 4)))
+      zH    = intAdd hNxt (hsShiftR hNxt 1)
       dH    = qmul s dOut (qm4GeLUdAff q1 q1 q1 q1 s zH zH zH zH zH zH zH zH zH hNxt)
       dC    = if 0 < cLin then qmul s dH og else 0
       dIg   = qmul s (qmul s dC rn) (qm4dAff q1 q1 ig0 ig0 ig0 ig0)
       dFg   = qmul s (qmul s dC c)  (qm4dAff q1 q1 fg0 fg0 fg0 fg0)
       dOg   = qmul s (qmul s dH cNxt) (qm4dAff q1 q1 og0 og0 og0 og0)
       dRn   = qmul s dC ig
-      sgn   = if 0 < c0 then q1 else if c0 < 0 then (0 - q1) else 0
-      dPre  = bdiv (dRn - hsShiftR dRn 1 - qmul s sgn (hsShiftR (qmul s dRn rn) 1)) invMad shMad
-      fAvg  = hsShiftR (f0 + f1) 1
-      zF    = fAvg + hsShiftR fAvg 1
+      sgn   = if 0 < c0 then q1 else if c0 < 0 then intSub 0 q1 else 0
+      dPre  = bdiv (intSub (intSub dRn (hsShiftR dRn 1)) (qmul s sgn (hsShiftR (qmul s dRn rn) 1))) invMad shMad
+      fAvg  = hsShiftR (intAdd f0 f1) 1
+      zF    = intAdd fAvg (hsShiftR fAvg 1)
       dK1   = qmul s (qmul s dPre wi) (qm4GeLUdAff q1 q1 q1 q1 s zF zF zF zF zF zF zF zF zF fAvg)
       dK0   = qmul s dK1 k1
-      xAvg  = hsShiftR (x0 + x1) 1
+      xAvg  = hsShiftR (intAdd x0 x1) 1
       (nvw , nvv)   = magStreamStep hp vw vv dk hIqn lr invVel shVel optCert
       (naw , nav)   = magStreamStep hp aw av dk hIqn lr invVel shVel optCert
       (nwq , nwqv)  = magStreamStep hp wq wqv dk hOut lr invVel shVel optCert
