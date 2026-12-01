@@ -1,7 +1,5 @@
 {-# OPTIONS
 --erasure
---erased-quotients
---erased-funext
 --rewriting
 --confluence-check
 --no-eta-equality
@@ -29,8 +27,6 @@ open import Agda.Builtin.Maybe public
 open import Agda.Builtin.Sigma public
 open import Agda.Builtin.Equality public
 open import Agda.Builtin.Equality.Rewrite public
-open import Agda.Builtin.Erased.Quotient public
-open import Agda.Builtin.Erased.Funext public
 open import Agda.Builtin.Coinduction public
 
 -- Local product type, declared before the primitive bindings that use it.
