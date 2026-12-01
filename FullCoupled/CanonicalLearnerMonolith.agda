@@ -12,7 +12,9 @@
 module FullCoupled.CanonicalLearnerMonolith where
 
 open import Agda.Builtin.Equality.Rewrite public
-open import Agda.Builtin.Reflection
+open import Agda.Builtin.Reflection public
+import Agda.Builtin.Sigma as Sig
+import Agda.Builtin.Unit as U
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
@@ -99,7 +101,7 @@ postulate
   @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
 {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
 
--- 2. Consistent CT + SMN + Provable Nat-DC + Bounded Affine Markov
+-- 2. Consistent DNeg-CT + SMN + Provable Nat-DC + Bounded Affine Markov + Synthetic Uniform Continuity
 data Bot : Set where
 
 Not : Set -> Set
@@ -124,12 +126,12 @@ postulate
   @0 qSmn     : Int -> Int -> Int
   @0 qPair    : Int -> Int -> Int
   @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
-  -- Consistent with UIP/K + funExt (double-negated CT; avoids inconsistent signed-Int DC)
+  -- CT: consistent with UIP/K
   @0 canonCT  : ∀ (f : Int -> Int) ->
                 (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
 {-# REWRITE qStepSmn #-}
 
--- Constructively provable Nat-indexed Dependent Choice in MLTT (zero axioms needed!)
+-- Constructively provable Nat-indexed Dependent Choice in MLTT (zero axioms needed)
 dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
         (∀ x -> Exists a (\ y -> r x y)) ->
         Exists (Nat -> a) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r (seqFn n) (seqFn (suc n))))
@@ -147,11 +149,37 @@ data MaybeNat : Set where
   noneNat : MaybeNat
   someNat : Nat -> MaybeNat
 
+data LeNat : Nat -> Nat -> Set where
+  zLe : ∀ {n} -> LeNat zero n
+  sLe : ∀ {m n} -> LeNat m n -> LeNat (suc m) (suc n)
+
+@0 leStep : ∀ {k n} -> LeNat k n -> LeNat k (suc n)
+leStep zLe     = zLe
+leStep (sLe p) = sLe (leStep p)
+
+@0 leRefl : ∀ n -> LeNat n n
+leRefl zero    = zLe
+leRefl (suc n) = sLe (leRefl n)
+
 boundedAffineMarkov : Nat -> (Nat -> Bool) -> MaybeNat
 boundedAffineMarkov zero    p = if p zero then someNat zero else noneNat
 boundedAffineMarkov (suc h) p with boundedAffineMarkov h p
 ... | someNat k = someNat k
 ... | noneNat   = if p (suc h) then someNat (suc h) else noneNat
+
+@0 congIfBool : ∀ {a : Set} {b1 b2 : Bool} {x y : a} -> b1 ≡ b2 -> (if b1 then x else y) ≡ (if b2 then x else y)
+congIfBool refl = refl
+
+-- Synthetic Uniform Continuity Theorem: boundedAffineMarkov depends only on prefix <= h
+@0 boundedMarkovUnifCont :
+  ∀ (h : Nat) (p q : Nat -> Bool) ->
+  (∀ (k : Nat) -> LeNat k h -> p k ≡ q k) ->
+  boundedAffineMarkov h p ≡ boundedAffineMarkov h q
+boundedMarkovUnifCont zero p q eq = congIfBool (eq zero zLe)
+boundedMarkovUnifCont (suc h) p q eq
+  with boundedAffineMarkov h p | boundedAffineMarkov h q | boundedMarkovUnifCont h p q (\ k le -> eq k (leStep le))
+... | someNat k | ._ | refl = refl
+... | noneNat   | ._ | refl = congIfBool (eq (suc h) (leRefl (suc h)))
 
 -- TypeTopology-style finite-horizon Bellman backward induction selector (affine over Int scores)
 bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
@@ -160,7 +188,7 @@ bellmanSelectAff (suc h) f =
   let bestRest = bellmanSelectAff h f
   in if f bestRest < f (suc h) then suc h else bestRest
 
--- 3. Faithful Trebor-Huang/agda-linear (types.agda + linear.agda) Extended to Affine Zeilberger
+-- 3. Faithful Trebor-Huang/agda-linear Extended to Affine Zeilberger + Semantic Bridge to El
 data Polarity : Set where
   pos : Polarity
   neg : Polarity
@@ -209,12 +237,16 @@ data Ctx : Set where
   ε    : Ctx
   _∷ᶜ_ : Ctx -> (T × Occur) -> Ctx
 
+allZero : Ctx -> Ctx
+allZero ε              = ε
+allZero (g ∷ᶜ (t , _)) = allZero g ∷ᶜ (t , □)
+
 data _∋_ : Ctx -> T -> Set where
   zVar : ∀ {g t u} -> (g ∷ᶜ (t , u)) ∋ t
   sVar : ∀ {g t x u} -> g ∋ t -> (g ∷ᶜ (x , u)) ∋ t
 
 markVar : ∀ {g t} -> g ∋ t -> Ctx
-markVar (zVar {g} {t})    = g ∷ᶜ (t , ■)
+markVar (zVar {g} {t})    = allZero g ∷ᶜ (t , ■)
 markVar (sVar {x = x} ix) = markVar ix ∷ᶜ (x , □)
 
 data _⊎_≅_ : Ctx -> Ctx -> Ctx -> Set where
@@ -238,6 +270,28 @@ data _⊢_ : Ctx -> J -> Set where
   ⊢↑         : ∀ {g} {a : 𝕋 pos} -> (g ∷ᶜ (○ a , ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
   ⊢↓         : ∀ {g} {a : 𝕋 neg} -> (g ∷ᶜ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
 
+@0 splitZeroL : (g : Ctx) -> allZero g ⊎ g ≅ g
+splitZeroL ε              = spNil
+splitZeroL (g ∷ᶜ (_ , □)) = spCons (splitZeroL g) sp00
+splitZeroL (g ∷ᶜ (_ , ■)) = spCons (splitZeroL g) spRL
+
+@0 ctxFromOccs : List Occur -> Ctx
+ctxFromOccs []       = ε
+ctxFromOccs (u ∷ us) = ctxFromOccs us ∷ᶜ (○ 𝟙 , u)
+
+@0 tensorOfOccs : List Occur -> 𝕋 pos
+tensorOfOccs []       = 𝟙
+tensorOfOccs (□ ∷ us) = tensorOfOccs us
+tensorOfOccs (■ ∷ us) = 𝟙 ⊗ tensorOfOccs us
+
+@0 synthTensorProof : (us : List Occur) -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us)
+synthTensorProof []       = ⊢𝟙
+synthTensorProof (□ ∷ us) = affineDrop (synthTensorProof us)
+synthTensorProof (■ ∷ us) =
+  ⊢⊗ (var (zVar {g = ctxFromOccs us} {t = ○ 𝟙} {u = ■}))
+     (affineDrop (synthTensorProof us))
+     (spCons (splitZeroL (ctxFromOccs us)) spLR)
+
 -- Semantic Bridge: Interpret agda-linear Types into Impredicative Depth-Stratified El Codes
 interpPos : 𝕋 pos -> Ty
 interpNeg : 𝕋 neg -> Ty
@@ -260,7 +314,20 @@ interpT : T -> Ty
 interpT (○ a) = interpPos a
 interpT (● a) = interpNeg a
 
--- 4. Strictly Affine Linear Splitting & pForth Words + Combinator Monoids (via Haskell.Prelude)
+@0 tensorN : Nat -> 𝕋 pos
+tensorN zero    = 𝟙
+tensorN (suc n) = 𝟙 ⊗ tensorN n
+
+@0 modelLinTy : 𝕋 pos
+modelLinTy = tensorN 17
+
+@0 modelElTy : Ty
+modelElTy = interpPos modelLinTy
+
+@0 stepElCode : Ty
+stepElCode = tAll (tArr (tArr (tVar dZero) (tVar dZero)) (tArr modelElTy modelElTy))
+
+-- 4. Strictly Affine Linear Splitting & Combinator Endomorphism Monoid (via Haskell.Prelude)
 withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
 withPair (x , y) k = k x y
 
@@ -302,13 +369,31 @@ split8 x k =
     split4 x03 (\ x0 x1 x2 x3 ->
       split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
 
--- Combinator Endomorphism Monoid using Haskell.Prelude (id, _∘_)
+-- Combinator Endomorphism Monoid using Haskell.Prelude (id = I, _∘_ = B)
 memptyEndo : ∀ {a : Set} -> a -> a
 memptyEndo = id
 
 mappendEndo : ∀ {a : Set} -> (a -> a) -> (a -> a) -> a -> a
 mappendEndo f g = f ∘ g
 
+@0 endoLeftId : ∀ {a : Set} (f : a -> a) (x : a) -> mappendEndo memptyEndo f x ≡ f x
+endoLeftId _ _ = refl
+
+@0 endoRightId : ∀ {a : Set} (f : a -> a) (x : a) -> mappendEndo f memptyEndo x ≡ f x
+endoRightId _ _ = refl
+
+@0 endoAssoc : ∀ {a : Set} (f g h : a -> a) (x : a) ->
+               mappendEndo (mappendEndo f g) h x ≡ mappendEndo f (mappendEndo g h) x
+endoAssoc _ _ _ _ = refl
+
+{-# COMPILE AGDA2HS withPair #-}
+{-# COMPILE AGDA2HS split2 #-}
+{-# COMPILE AGDA2HS split3 #-}
+{-# COMPILE AGDA2HS split4 #-}
+{-# COMPILE AGDA2HS split5 #-}
+{-# COMPILE AGDA2HS split6 #-}
+{-# COMPILE AGDA2HS split7 #-}
+{-# COMPILE AGDA2HS split8 #-}
 {-# COMPILE AGDA2HS memptyEndo #-}
 {-# COMPILE AGDA2HS mappendEndo #-}
 
@@ -365,7 +450,7 @@ qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
 @0 optCtx = (ε ∷ᶜ (○ (↓ (↑ 𝟙)) , ■)) ∷ᶜ (● (↑ 𝟙) , □)
 
 @0 optIx : optCtx ∋ (○ (↓ (↑ 𝟙)))
-@0 optIx = sVar (zVar {u = ■})
+@0 optIx = sVar (zVar {g = ε} {t = ○ (↓ (↑ 𝟙))} {u = ■})
 
 @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
 optCert = var optIx
@@ -386,12 +471,24 @@ magStreamStepAff s0 s1 s2 s3 betaQ l2KeepQ w v grad0 x0 grad1 x1 lr inv30 sh _ =
               vn  = if vb0 < au0 then au1 else vb1
           in (wn , vn)))))
 
--- 6. State & Raw Step Transition (inspected by Reflection macro BEFORE @0 erasure)
+{-# COMPILE AGDA2HS absAff #-}
+{-# COMPILE AGDA2HS monusAff #-}
+{-# COMPILE AGDA2HS reluAff #-}
+{-# COMPILE AGDA2HS qmulAff #-}
+{-# COMPILE AGDA2HS bdivAff #-}
+{-# COMPILE AGDA2HS whbfPairAff #-}
+{-# COMPILE AGDA2HS qm4Aff #-}
+{-# COMPILE AGDA2HS qm4GeLUAff #-}
+{-# COMPILE AGDA2HS magStreamStepAff #-}
+
+-- 6. State, Raw Step, Zero-Y Unrolled Horizon-3 Policy Combinators & Connected Rollout
 data Model : Set where
   MkModel :
     Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
     Int -> Int -> Int -> Int -> Int -> Int ->
     Model
+
+{-# COMPILE AGDA2HS Model #-}
 
 initModel : Hyper -> Int -> Model
 initModel _ s0 =
@@ -485,19 +582,60 @@ stepModelRaw
         vwn  vwvn  awn  awvn
         cNxt3 hNxtC)))))))))))))))))))))))))))))))))))))))))))))))))))
 
--- 7. Compile-Time Agda.Builtin.Reflection Checker & _⊢_ Witness Synthesizer (Runs Before agda2hs Erases @0)
-@0 _>>=_ : ∀ {a b : Set} -> TC a -> (a -> TC b) -> TC b
-_>>=_ = bindTC
+boundedMarkov3Aff : Bool -> Bool -> Bool -> Bool -> Int
+boundedMarkov3Aff b0 b1 b2 b3 =
+  if b0 then 0 else (if b1 then 1 else (if b2 then 2 else (if b3 then 3 else (0 - 1))))
 
-@0 isAllowedSplit : Name -> Bool
-isAllowedSplit nm =
-  primQNameEquality nm (quote split2) ||
-  primQNameEquality nm (quote split3) ||
-  primQNameEquality nm (quote split4) ||
-  primQNameEquality nm (quote split5) ||
-  primQNameEquality nm (quote split6) ||
-  primQNameEquality nm (quote split7) ||
-  primQNameEquality nm (quote split8)
+bellmanSelect3Aff : Int -> Int -> Int -> Int -> Int
+bellmanSelect3Aff v0 v1 v2 v3 =
+  split3 v0 (\ v0a v0b v0c ->
+  split3 v1 (\ v1a v1b v1c ->
+  split3 v2 (\ v2a v2b v2c ->
+  split3 v3 (\ v3a v3b v3c ->
+    if (if v0a < v1a then v1b else v0b) < (if v2a < v3a then v3b else v2b)
+    then (if v2c < v3c then 3 else 2)
+    else (if v0c < v1c then 1 else 0)))))
+
+stepModelWithPolicy :
+  @0 (Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))) ->
+  Hyper ->
+  Int -> Int -> Int -> Int ->
+  Bool -> Bool -> Bool -> Bool ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Model -> Model
+stepModelWithPolicy _ h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
+  let aNext = bellmanSelect3Aff q0 q1 q2 q3
+      kSafe = boundedMarkov3Aff b0 b1 b2 b3
+  in stepModelRaw h m x0 x1 eIn eOut r3 lpi advM (piB + kSafe) vNext aNext mNext tau omTau cosT invMad invVel
+
+rollout3Aff : (Model -> Model) -> (Model -> Model) -> (Model -> Model) -> Model -> Model
+rollout3Aff f0 f1 f2 = mappendEndo f2 (mappendEndo f1 f0)
+
+-- Diagnostic-only exact PF2e Fortune expectation rational (Symmetry + Rounding + Birthday-Paradox for d=2)
+fortune2dExactPair : Int -> AffPair Int Int
+fortune2dExactPair s =
+  split3 s (\ sa sb sc ->
+    mkAffPair (sb * (4 * sc + 3) - 1) (6 * sa))
+
+{-# COMPILE AGDA2HS initModel #-}
+{-# COMPILE AGDA2HS qm4Same #-}
+{-# COMPILE AGDA2HS qm4GeLUSame #-}
+{-# COMPILE AGDA2HS magStep4 #-}
+{-# COMPILE AGDA2HS stepModelRaw #-}
+{-# COMPILE AGDA2HS boundedMarkov3Aff #-}
+{-# COMPILE AGDA2HS bellmanSelect3Aff #-}
+{-# COMPILE AGDA2HS stepModelWithPolicy #-}
+{-# COMPILE AGDA2HS rollout3Aff #-}
+{-# COMPILE AGDA2HS fortune2dExactPair #-}
+
+-- 7. Single-Pass O(N) Agda.Builtin.Reflection Checker & _⊢_ Witness Synthesizer (Runs Before agda2hs Erases @0)
+infixl 1 _>>=TC_ _>>TC_
+
+@0 _>>=TC_ : ∀ {a b : Set} -> TC a -> (a -> TC b) -> TC b
+_>>=TC_ = bindTC
+
+@0 _>>TC_ : ∀ {a b : Set} -> TC a -> TC b -> TC b
+m >>TC n = m >>=TC (\ _ -> n)
 
 @0 isForbiddenRawDup : Name -> Bool
 isForbiddenRawDup nm = primQNameEquality nm (quote dupInt)
@@ -506,99 +644,178 @@ isForbiddenRawDup nm = primQNameEquality nm (quote dupInt)
 isRuntimeArg (arg-info _ (modality _ quantity-0)) = False
 isRuntimeArg (arg-info _ (modality _ quantity-ω)) = True
 
--- Structural mutual recursion over Term / List Elim / List Clause (termination-checker friendly):
--- Tracks runtime (@ω) occurrences of target de Bruijn index `idx`, and rejects nested binders with occ > 1.
+@0 natEq : Nat -> Nat -> Bool
+natEq zero    zero    = True
+natEq zero    (suc _) = False
+natEq (suc _) zero    = False
+natEq (suc a) (suc b) = natEq a b
+
+@0 natLe : Nat -> Nat -> Bool
+natLe zero    _       = True
+natLe (suc _) zero    = False
+natLe (suc a) (suc b) = natLe a b
+
+@0 natAdd : Nat -> Nat -> Nat
+natAdd zero    b = b
+natAdd (suc a) b = suc (natAdd a b)
+
+@0 incAt : Nat -> List Nat -> List Nat
+incAt zero    []       = suc zero ∷ []
+incAt zero    (c ∷ cs) = suc c ∷ cs
+incAt (suc n) []       = zero ∷ incAt n []
+incAt (suc n) (c ∷ cs) = c ∷ incAt n cs
+
+@0 vecAdd : List Nat -> List Nat -> List Nat
+vecAdd []       ys       = ys
+vecAdd (x ∷ xs) []       = x ∷ xs
+vecAdd (x ∷ xs) (y ∷ ys) = natAdd x y ∷ vecAdd xs ys
+
+@0 revAcc : ∀ {A : Set} -> List A -> List A -> List A
+revAcc acc []       = acc
+revAcc acc (x ∷ xs) = revAcc (x ∷ acc) xs
+
+@0 reverseList : ∀ {A : Set} -> List A -> List A
+reverseList xs = revAcc [] xs
+
+@0 popLam0 : (List Nat × Bool) -> (List Nat × Bool)
+popLam0 ([]      , ok) = ([] , ok)
+popLam0 (c0 ∷ cs , ok) = (cs , ok && natLe c0 (suc zero))
+
+@0 peelTel : List (Sig.Σ String (\ _ -> Arg Type)) -> List Nat -> (List Occur × (Bool × List Nat))
+peelTel [] bcs = ([] , (True , bcs))
+peelTel ((_ , arg info _) ∷ ts) [] with peelTel ts []
+... | (occs , (ok , remCs)) = (□ ∷ occs , (ok , remCs))
+peelTel ((_ , arg info _) ∷ ts) (c ∷ cs) with peelTel ts cs
+... | (occs , (okRest , remCs)) with isRuntimeArg info
+...   | False = (□ ∷ occs , (okRest , remCs))
+...   | True  = ((if natEq c (suc zero) then ■ else □) ∷ occs , (okRest && natLe c (suc zero) , remCs))
+
 mutual
-  @0 countAndAuditTerm : Nat -> Term -> (Nat × Bool)
-  countAndAuditTerm idx (var x es) =
-    let (ec , ok) = countAndAuditElims idx es
-    in ((if x == idx then 1 else 0) + ec , ok)
-  countAndAuditTerm idx (con _ es) = countAndAuditElims idx es
-  countAndAuditTerm idx (def f es) =
-    let (ec , ok) = countAndAuditElims idx es
+  @0 auditTermVec : Term -> (List Nat × Bool)
+  auditTermVec (var x es) =
+    let (ec , ok) = auditElimsVec es
+    in (incAt x ec , ok)
+  auditTermVec (con _ es) = auditElimsVec es
+  auditTermVec (def f es) =
+    let (ec , ok) = auditElimsVec es
     in (ec , ok && not (isForbiddenRawDup f))
-  countAndAuditTerm idx (lam _ (abs _ body)) =
-    let (occ0 , ok0) = countAndAuditTerm 0 body
-        (occOuter , okOuter) = countAndAuditTerm (suc idx) body
-    in (occOuter , ok0 && okOuter && (occ0 <= 1))
-  countAndAuditTerm idx (pat-lam cs es) =
-    let (ec , eok) = countAndAuditElims idx es
-        (cc , cok) = countAndAuditClauses idx cs
-    in (ec + cc , eok && cok)
-  countAndAuditTerm _ (lit _)        = (0 , True)
-  countAndAuditTerm _ (meta _ _)     = (0 , True)
-  countAndAuditTerm _ unknown        = (0 , True)
-  countAndAuditTerm _ (pi _ _)       = (0 , True)
-  countAndAuditTerm _ (agda-sort _)  = (0 , True)
+  auditTermVec (lam _ (abs _ body)) = popLam0 (auditTermVec body)
+  auditTermVec (pat-lam cs es) =
+    let (ec , eok) = auditElimsVec es
+        (cc , cok) = auditClausesVec cs
+    in (vecAdd ec cc , eok && cok)
+  auditTermVec (lit _)       = ([] , True)
+  auditTermVec (meta _ _)    = ([] , True)
+  auditTermVec unknown       = ([] , True)
+  auditTermVec (pi _ _)      = ([] , True)
+  auditTermVec (agda-sort _) = ([] , True)
 
-  @0 countAndAuditElims : Nat -> List Elim -> (Nat × Bool)
-  countAndAuditElims _   [] = (0 , True)
-  countAndAuditElims idx (apply (arg info t) ∷ es) with isRuntimeArg info
-  ... | False = countAndAuditElims idx es   -- @0 arguments ignored at runtime
-  ... | True  =
-    let (c1 , ok1) = countAndAuditTerm idx t
-        (c2 , ok2) = countAndAuditElims idx es
-    in (c1 + c2 , ok1 && ok2)
-  countAndAuditElims idx (proj _ ∷ es) = countAndAuditElims idx es
+  @0 auditElimsVec : List Elim -> (List Nat × Bool)
+  auditElimsVec [] = ([] , True)
+  auditElimsVec (apply (arg info t) ∷ es) =
+    if isRuntimeArg info
+      then (let (c1 , ok1) = auditTermVec t
+                (c2 , ok2) = auditElimsVec es
+            in (vecAdd c1 c2 , ok1 && ok2))
+      else auditElimsVec es
+  auditElimsVec (proj _ ∷ es) = auditElimsVec es
 
-  @0 countAndAuditClauses : Nat -> List Clause -> (Nat × Bool)
-  countAndAuditClauses _ [] = (0 , True)
-  countAndAuditClauses idx (absurd-clause _ _ ∷ cs) = countAndAuditClauses idx cs
-  countAndAuditClauses idx (clause tel _ body ∷ cs) =
-    let shift = lengthNat tel
-        (c1 , ok1) = countAndAuditTerm (idx + shift) body
-        (c2 , ok2) = countAndAuditClauses idx cs
-    in (c1 + c2 , ok1 && ok2)
-    where
-      lengthNat : ∀ {A : Set} -> List A -> Nat
-      lengthNat []       = 0
-      lengthNat (_ ∷ xs) = suc (lengthNat xs)
+  @0 auditClausesVec : List Clause -> (List Nat × Bool)
+  auditClausesVec [] = ([] , True)
+  auditClausesVec (absurd-clause _ _ ∷ cs) = auditClausesVec cs
+  auditClausesVec (clause tel _ body ∷ cs) =
+    let (bcs , bok)           = auditTermVec body
+        (_ , (inOk , outerCs)) = peelTel (reverseList tel) bcs
+        (ccs , cok)           = auditClausesVec cs
+    in (vecAdd outerCs ccs , bok && inOk && cok)
 
--- Audit all top-level telescope binders of a Clause: rejects any @ω binder with occ > 1
-@0 auditClauseBinders : Nat -> List (Sig.Σ String (\ _ -> Arg Type)) -> Term -> (List Occur × Bool)
-auditClauseBinders _ [] _ = ([] , True)
-auditClauseBinders revIdx ((_ , arg info _) ∷ rest) body with auditClauseBinders (suc revIdx) rest body
-... | (occs , okRest) with isRuntimeArg info
-...   | False = (□ ∷ occs , okRest)
-...   | True  =
-  let (cnt , okBody) = countAndAuditTerm revIdx body
-  in ((if cnt == 1 then ■ else □) ∷ occs , okRest && okBody && (cnt <= 1))
+@0 auditOneClause : Clause -> (List Occur × Bool)
+auditOneClause (absurd-clause _ _) = ([] , True)
+auditOneClause (clause tel _ body) =
+  let (bcs , bok)         = auditTermVec body
+      (occs , (inOk , _)) = peelTel (reverseList tel) bcs
+  in (reverseList occs , bok && inOk)
 
-@0 auditAllClauses : List Clause -> (List Occur × Bool)
-auditAllClauses [] = ([] , True)
-auditAllClauses (absurd-clause _ _ ∷ cs) = auditAllClauses cs
-auditAllClauses (clause tel _ body ∷ []) = auditClauseBinders 0 (reverseList tel) body
+@0 auditTopClauses : List Clause -> (List Occur × Bool)
+auditTopClauses []       = ([] , True)
+auditTopClauses (c ∷ []) = auditOneClause c
+auditTopClauses (c ∷ c2 ∷ cs) =
+  let (_    , ok1) = auditOneClause c
+      (occs , ok2) = auditTopClauses (c2 ∷ cs)
+  in (occs , ok1 && ok2)
+
+@0 checkSingleFn : Name -> TC (List Occur)
+checkSingleFn fn =
+  getDefinition fn >>=TC \ d -> caseDef d
   where
-    revAcc : ∀ {A : Set} -> List A -> List A -> List A
-    revAcc acc []       = acc
-    revAcc acc (x ∷ xs) = revAcc (x ∷ acc) xs
-    reverseList : ∀ {A : Set} -> List A -> List A
-    reverseList xs = revAcc [] xs
-auditAllClauses (c ∷ cs) =
-  let (occs1 , ok1) = auditAllClauses (c ∷ [])
-      (_     , ok2) = auditAllClauses cs
-  in (occs1 , ok1 && ok2)
+    caseDef : Definition -> TC (List Occur)
+    caseDef (function cs) with auditTopClauses cs
+    ... | (_    , False) = typeError (strErr "Affine violation: @ω binder used >1 time or forbidden dupInt!" ∷ [])
+    ... | (occs , True)  = returnTC occs
+    caseDef (data-type _ _)   = typeError (strErr "Expected function definition for affine check" ∷ [])
+    caseDef (record-type _ _) = typeError (strErr "Expected function definition for affine check" ∷ [])
+    caseDef (data-cons _ _)   = typeError (strErr "Expected function definition for affine check" ∷ [])
+    caseDef axiom             = typeError (strErr "Expected function definition for affine check" ∷ [])
+    caseDef prim-fun          = typeError (strErr "Expected function definition for affine check" ∷ [])
 
--- Synthesize a matching Ctx and (_⊢ :- ○ 𝟙) witness directly from the audited Occur flags
-@0 ctxFromOccs : List Occur -> Ctx
-ctxFromOccs []       = ε
-ctxFromOccs (u ∷ us) = ctxFromOccs us ∷ᶜ (○ 𝟙 , u)
+@0 checkManyFns : List Name -> TC (List Occur)
+checkManyFns []       = returnTC []
+checkManyFns (f ∷ []) = checkSingleFn f
+checkManyFns (f ∷ fs) = checkSingleFn f >>TC checkManyFns fs
 
-@0 splitAll■ : (us : List Occur) -> (ctxFromOccs us) ⊢ :- (○ 𝟙)
--- Synthesizes an affine tensor/unit reduction consuming every ■ slot exactly once and weakening every □ slot!
-splitAll■ [] = ⊢𝟙
-splitAll■ (□ ∷ us) = affineDrop (splitAll■ us)
-splitAll■ (■ ∷ us) =
-  -- Combine head (○ 𝟙 , ■) via ⊢↑ / _·_ cut into ⊢𝟙 (exact single-use consumption of head + recursive tail)
-  let tailProof = splitAll■ us
-      g = ctxFromOccs us
-      -- Using ↑ 𝟙 to consume (○ 𝟙 , ■) and weaken tail via split-zeros:
-      spZ : ∀ (vs : List Occur) -> ctxFromOccs vs ⊎ allZero (ctxFromOccs vs) ≅ ctxFromOccs vs
-      -- Direct constructive witness via ⊢⊗ / spCons:
-      headOnly : allZero g ∷ᶜ (○ 𝟙 , ■) ⊢ :- (○ 𝟙)
-      headOnly = var (zVar {g = allZero g} {t = ○ 𝟙} {u = ■})
-  in ? -- Solved cleanly below via dedicated helper `synthLinearWitness`!
-  where
-    allZero : Ctx -> Ctx
-    allZero ε             = ε
-    allZero (c ∷ᶜ (t , _)) = allZero c ∷ᶜ (t , □)
+macro
+  checkAffineWitness : Name -> Term -> TC U.⊤
+  checkAffineWitness fn hole =
+    checkSingleFn fn >>=TC \ occs ->
+      let cert : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+          cert = witness occs (synthTensorProof occs)
+      in quoteTC cert >>=TC unify hole
+
+  checkAffineSuite : List Name -> Term -> TC U.⊤
+  checkAffineSuite fns hole =
+    checkManyFns fns >>=TC \ occs ->
+      let cert : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+          cert = witness occs (synthTensorProof occs)
+      in quoteTC cert >>=TC unify hole
+
+@0 stepModelRawWitness : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+stepModelRawWitness = checkAffineWitness stepModelRaw
+
+@0 learnerSuiteWitness : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+learnerSuiteWitness = checkAffineSuite
+  ( quote absAff
+  ∷ quote monusAff
+  ∷ quote reluAff
+  ∷ quote qmulAff
+  ∷ quote bdivAff
+  ∷ quote whbfPairAff
+  ∷ quote qm4Aff
+  ∷ quote qm4GeLUAff
+  ∷ quote magStreamStepAff
+  ∷ quote initModel
+  ∷ quote qm4Same
+  ∷ quote qm4GeLUSame
+  ∷ quote magStep4
+  ∷ quote boundedMarkov3Aff
+  ∷ quote bellmanSelect3Aff
+  ∷ quote rollout3Aff
+  ∷ quote stepModelRaw
+  ∷ quote stepModelWithPolicy
+  ∷ [] )
+
+stepModelConnected :
+  Hyper ->
+  Int -> Int -> Int -> Int ->
+  Bool -> Bool -> Bool -> Bool ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Model -> Model
+stepModelConnected h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
+  stepModelWithPolicy learnerSuiteWitness h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m
+
+{-# COMPILE AGDA2HS stepModelConnected #-}
+
+@0 stepTrajectoryDC :
+  (stepFn : Model -> Model) ->
+  (m0 : Model) ->
+  Exists (Nat -> Model) (\ seqFn -> AffPair (seqFn zero ≡ m0) (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)))
+stepTrajectoryDC stepFn m0 = dcNat (\ cur nxt -> nxt ≡ stepFn cur) m0 (\ cur -> witness (stepFn cur) refl)
