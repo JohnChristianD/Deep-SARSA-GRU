@@ -9,7 +9,6 @@
 --exact-split
 --no-fast-reduce
 --auto-inline
---two-level
 --guardedness
 --without-K
 #-}
@@ -142,10 +141,10 @@ postulate
   @0 qPair    : Int -> Int -> Int
   @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
   @0 canonCT  : ∀ (f : Int -> Int) ->
-                DNeg (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
+                (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
   @0 canonDC  : ∀ {@0 a : Set} (r : a -> a -> Set) (x0 : a) ->
                 (∀ x -> Exists a (\ y -> r x y)) ->
-                DNeg (Exists (Nat -> a) (\ seqFn -> (seqFn zero ≡ x0) × (∀ n -> r (seqFn n) (seqFn (suc n)))))
+                (Exists (Nat -> a) (\ seqFn -> (seqFn zero ≡ x0) × (∀ n -> r (seqFn n) (seqFn (suc n)))))
 {-# REWRITE qStepSmn #-}
 
 -- 3. Faithful Trebor-Huang/agda-linear (types.agda + linear.agda) Extended to Affine Zeilberger
