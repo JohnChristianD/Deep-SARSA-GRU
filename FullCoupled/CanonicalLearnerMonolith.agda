@@ -13,8 +13,6 @@ module FullCoupled.CanonicalLearnerMonolith where
 
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Reflection public
-open import Agda.Builtin.Sigma as Sig using (Σ)
-open import Agda.Builtin.Nat using (Nat; zero; suc; _+_; _*_; _<_; _==_)
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
