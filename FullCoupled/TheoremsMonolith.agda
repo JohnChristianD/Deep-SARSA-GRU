@@ -10,6 +10,7 @@
 --no-fast-reduce
 --auto-inline
 --two-level
+--guardedness
 #-}
 
 module TheoremsMonolith where
