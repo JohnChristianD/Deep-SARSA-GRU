@@ -18,6 +18,11 @@ module TheoremsMonolith where
 open import Agda.Builtin.Nat public
 open import Agda.Builtin.Int public
 open import Agda.Builtin.Bool public
+
+-- Minimal boolean eliminator: Agda.Builtin.Bool exposes constructors only.
+if_then_else_ : {A : Set} -> Bool -> A -> A -> A
+if true  then yes else no = yes
+if false then yes else no = no
 open import Agda.Builtin.List public
 open import Agda.Builtin.Maybe public
 open import Agda.Builtin.Sigma public
