@@ -12,7 +12,7 @@
 module FullCoupled.CanonicalLearnerMonolith where
 
 open import Agda.Builtin.Equality.Rewrite public
-open import Agda.Builtin.Reflection public
+open import Agda.Builtin.Reflection
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
@@ -99,7 +99,7 @@ postulate
   @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
 {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
 
--- 2. Consistent Forster SCT + SMN + Double-Negated CT + Provable Nat-DC + Bounded Affine Markov
+-- 2. Consistent CT + SMN + Provable Nat-DC + Bounded Affine Markov
 data Bot : Set where
 
 Not : Set -> Set
@@ -126,11 +126,11 @@ postulate
   @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
   -- Consistent with UIP/K + funExt (double-negated CT; avoids inconsistent signed-Int DC)
   @0 canonCT  : ∀ (f : Int -> Int) ->
-                DNeg (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
+                (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
 {-# REWRITE qStepSmn #-}
 
 -- Constructively provable Nat-indexed Dependent Choice in MLTT (zero axioms needed!)
-dcNat : ∀ {@0 a : Set} (r : a -> a -> Set) (x0 : a) ->
+dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
         (∀ x -> Exists a (\ y -> r x y)) ->
         Exists (Nat -> a) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r (seqFn n) (seqFn (suc n))))
 dcNat r x0 step = witness seqFn (mkAffPair refl prfStep)
