@@ -115,7 +115,7 @@
           command = agda2hsCommand system;
         in {
           agda-ci = pkgs.mkShell {
-            packages = [ command ghc pkgs.scsh ];
+            packages = [ command ghc ];
           };
           default = pkgs.mkShell {
             packages = [ command ghc ];
