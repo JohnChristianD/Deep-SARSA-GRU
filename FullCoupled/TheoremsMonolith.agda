@@ -26,6 +26,18 @@ open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Erased.Quotient public
 open import Agda.Builtin.Erased.Funext public
 
+-- Local product type, declared before the primitive bindings that use it.
+infixr 3 _×_
+
+record _×_ (A B : Set) : Set where
+  no-eta-equality
+  pattern
+  constructor pair
+  field
+    fst : A
+    snd : B
+open _×_ public
+
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
 import qualified Prelude as RawPrelude
@@ -400,20 +412,10 @@ data ⊥ : Set where
 -- Small utilities
 ------------------------------------------------------------------------
 
-infixr 3 _×_
 infixr 9 _∘ᶠ_
 
 ¬_ : Set → Set
 ¬ P = P → ⊥
-
-record _×_ (A B : Set) : Set where
-  no-eta-equality
-  pattern
-  constructor pair
-  field
-    fst : A
-    snd : B
-open _×_ public
 
 cong : {A B : Set} {x y : A} (f : A → B) → x ≡ y → f x ≡ f y
 cong f refl = refl
