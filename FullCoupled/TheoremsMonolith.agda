@@ -144,7 +144,7 @@ postulate
                 DNeg (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
   @0 canonDC  : ∀ {@0 a : Set} (r : a -> a -> Set) (x0 : a) ->
                 (∀ x -> Exists a (\ y -> r x y)) ->
-                DNeg (Exists (Int -> a) (\ seqFn -> (seqFn 0 ≡ x0) × (∀ n -> r (seqFn n) (seqFn (n + 1)))))
+                DNeg (Exists (Nat -> a) (\ seqFn -> (seqFn zero ≡ x0) × (∀ n -> r (seqFn n) (seqFn (suc n)))))
 {-# REWRITE qStepSmn #-}
 
 -- 3. Faithful Trebor-Huang/agda-linear (types.agda + linear.agda) Extended to Affine Zeilberger
