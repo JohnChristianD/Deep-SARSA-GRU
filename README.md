@@ -2,60 +2,82 @@
 
 ---
 
-### Exact Intuitionistic Analytical Solution to the Arbitrary PF2e Fortune Problem (Diagnostic-Only)
+### Exact Algebraic Identities for Arbitrary Fortune, Disadvantage, Rounding & Threshold Policy
 
-### Exact Algebraic Identities for Arbitrary Fortune / Disadvantage / Rounding / PF2e 4-Outcome Policy
+Let $`n \ge 1`$ agents each roll $`d \ge 1`$ independent fair $`s`$-sided dice ($`s \ge 2`$), giving $`K = n \cdot d`$ total rolls $`X_1, \dots, X_K \sim \mathrm{Unif}\{1,\dots,s\}`$, with:
+- Fortune (highest): $`M_{K,s} = \max(X_1, \dots, X_K)`$
+- Misfortune (lowest): $`L_{K,s} = \min(X_1, \dots, X_K)`$
 
-Let $n \ge 1$ agents each roll $d \ge 1$ independent fair $s$-sided dice ($s \ge 2$), giving $K = n \cdot d$ total rolls $X_1, \dots, X_K \sim \mathrm{Unif}\{1,\dots,s\}$, with:
-  M_{K,s} = max(X_1, ..., X_K)    (Fortune / Advantage),
-  L_{K,s} = min(X_1, ..., X_K)    (Misfortune / Disadvantage).
+#### 1. Exact Finite-$`s`$ Expectation (Telescoping & Birthday-Paradox + Gap-Symmetry)
 
-1. Exact Finite-s Expectation (Telescoping & Birthday-Paradox + Gap-Symmetry Identity):
+$$
+\begin{aligned}
+\mathbb{E}[M_{K,s}]
+  &= s - \frac{1}{s^K} \sum_{j=1}^{s-1} j^K \\
+  &= \frac{s+1}{s^K} \sum_{r=1}^{\min(K,s)} \frac{r}{r+1} \, s^{\underline{r}} \, \left\{{K \atop r}\right\}
+\end{aligned}
+$$
 
-  E[M_{K,s}] = s - (1 / s^K) * sum_{j=1}^{s-1} j^K
-             = ((s + 1) / s^K) * sum_{r=1}^{min(K,s)} (r / (r + 1)) * s^{underline r} * Stirling2(K, r)
+where $`s^{\underline{r}} = s(s-1)\cdots(s-r+1)`$ and $`\left\{{K \atop r}\right\}`$ is the Stirling number of the second kind. By reflection symmetry $`X_i \mapsto s + 1 - X_i`$:
 
-  where s^{underline r} = s * (s - 1) * ... * (s - r + 1), and Stirling2(K, r) is the Stirling number of the second kind.
-  Dual Misfortune (Reflection Symmetry X_i -> s + 1 - X_i):
+$$
+\mathbb{E}[L_{K,s}] = (s + 1) - \mathbb{E}[M_{K,s}] = 1 + \frac{1}{s^K} \sum_{j=1}^{s-1} j^K
+$$
 
-  E[L_{K,s}] = (s + 1) - E[M_{K,s}]
-             = 1 + (1 / s^K) * sum_{j=1}^{s-1} j^K
+Closed form for $`d = 2`$ ($`K = 2`$, arbitrary $`s \ge 1`$):
 
-  Closed Form for d = 2 (K = 2, arbitrary s >= 1):
+$$
+\mathbb{E}[M_{2,s}] = \frac{s(4s + 3) - 1}{6s}, \qquad \mathbb{E}[L_{2,s}] = \frac{s(2s + 3) + 1}{6s}
+$$
 
-  E[M_{2,s}] = (s * (4 * s + 3) - 1) / (6 * s)
-  E[L_{2,s}] = (s * (2 * s + 3) + 1) / (6 * s)
+Standupmaths / Parker asymptotic limit (fixed $`K`$, $`s \to \infty`$, Birthday ties vanish as $`O(K^2/s)`$):
 
-  Parker / StandupMaths Asymptotic Limit (fixed K, s -> infinity, Birthday ties vanish as O(K^2 / s)):
+$$
+\lim_{s \to \infty} \frac{\mathbb{E}[M_{K,s}]}{s} = \frac{K}{K + 1}, \qquad \lim_{s \to \infty} \frac{\mathbb{E}[L_{K,s}]}{s} = \frac{1}{K + 1}
+$$
 
-  lim_{s -> infinity} (E[M_{K,s}] / s) = K / (K + 1)
-  lim_{s -> infinity} (E[L_{K,s}] / s) = 1 / (K + 1)
+#### 2. Exact Integer $`m`$-ary Floor Rounding Identity
 
-2. Exact Integer m-ary Floor Rounding Identity (Arbitrary m >= 1, K >= 1, s >= 1):
+$$
+\mathbb{E}\!\left[\left\lfloor \frac{M_{K,s}}{m} \right\rfloor\right] = \sum_{t=1}^{\lfloor s / m \rfloor} \left(1 - \left(\frac{m t - 1}{s}\right)^K\right)
+$$
 
-  E[ floor(M_{K,s} / m) ] = sum_{t=1}^{floor(s / m)} (1 - ((m * t - 1) / s)^K)
+Exact closed form for half-rounding ($`m = 2, K = 2`$, arbitrary $`s \ge 1`$):
 
-  Exact Closed Form for Half-Rounding (m = 2, K = 2, arbitrary s >= 1):
+$$
+\mathbb{E}\!\left[\left\lfloor \frac{M_{2,s}}{2} \right\rfloor\right] = \begin{cases} \dfrac{2s^2 + 1}{6s} & \text{if } s \equiv 0 \pmod 2, \\[8pt] \dfrac{s^2 - 1}{3s} & \text{if } s \equiv 1 \pmod 2. \end{cases}
+$$
 
-  E[ floor(M_{2,s} / 2) ] = (2 * s^2 + 1) / (6 * s)   if s mod 2 == 0
-                          = (s^2 - 1) / (3 * s)       if s mod 2 == 1
+#### 3. Exact Constructive Threshold & 4-Outcome Payoff Replacement (PF1e / D&D 3.5e & PF2e)
 
-3. Exact PF2e 4-Outcome Check Expectation & Fortune-vs-Bonus Policy (Arbitrary s >= 2, T = DC - mod, payoffs w0 <= w1 <= w2 <= w3):
+For a PF1e / D&D 3.5e attack vs. target $`T`$ (Nat-1 auto-miss, Nat-$`s`$ auto-hit, threat range $`[t_{\mathrm{crit}}, s]`$, confirmation prob $`p_{\mathrm{conf}}`$, multiplier $`m_{\mathrm{crit}} \in \{2,3,4\}`$, base damage $`d_0`$):
 
-  Let raw_deg(x, T) = 1_{x > T - 10} + 1_{x >= T} + 1_{x >= T + 10}   in {0, 1, 2, 3}.
-  Adjusted degree deg(x, T) applies Nat-s (+1, capped at 3) and Nat-1 (-1, floored at 0).
-  The exact cumulative counts c_{g+1}(s, T) = |{ x in {1..s} : deg(x, T) <= g }| for g in {0, 1, 2} are O(1):
+$$
+\mathbb{E}[D(M_{K,s})] = d_0 \sum_{x=\min(s,\max(2,T))}^{s} \frac{x^K - (x-1)^K}{s^K} \left(1 + (m_{\mathrm{crit}} - 1)\, p_{\mathrm{conf}} \, \mathbf{1}_{[x \ge t_{\mathrm{crit}}]}\right)
+$$
 
-  c_1(s, T) = clamp(T - 10, 0, s) + 1_{raw_deg(1, T) == 1} - 1_{raw_deg(s, T) == 0}
-  c_2(s, T) = clamp(T -  1, 0, s) + 1_{raw_deg(1, T) == 2} - 1_{raw_deg(s, T) == 1}
-  c_3(s, T) = clamp(T +  9, 0, s) + 1_{raw_deg(1, T) == 3} - 1_{raw_deg(s, T) == 2}
+For finite-horizon duel deadline $`h \in \mathbb{N}`$ against enemy HP $`H_{\mathrm{enemy}}`$ and ruin buffer $`K_{\mathrm{you}}`$:
 
-  Exact Expectation for K Fortune Dice:
+$$
+V_h(\pi) = \mathbb{P}\!\left(\mathrm{TTK}_{\mathrm{enemy}}(\pi) \le h \;\land\; \mathrm{TTK}_{\mathrm{enemy}}(\pi) < \mathrm{TTK}_{\mathrm{you}}(\pi) \;\land\; \max_{0 \le t \le h} \mathrm{Backlog}_t < K_{\mathrm{you}}\right)
+$$
 
-  E[ w(deg(M_{K,s}, T)) ] = w3 - ( (w3 - w2)*c_3^K + (w2 - w1)*c_2^K + (w1 - w0)*c_1^K ) / s^K
+For PF2e 4-outcome checks ($`T = \mathrm{DC} - \mathrm{mod}`$, payoffs $`w_0 \le w_1 \le w_2 \le w_3`$, $`\deg_{\mathrm{raw}}(x,T) = \mathbf{1}_{[x > T-10]} + \mathbf{1}_{[x \ge T]} + \mathbf{1}_{[x \ge T+10]}`$):
 
-  Exact Division-Free Decision Policy (d = 2 Fortune vs. Flat Bonus +b, where +b shifts T -> T - b):
+$$
+\begin{aligned}
+c_1(s, T) &= \mathrm{clamp}_{[0,s]}(T - 10) + \mathbf{1}_{[\deg_{\mathrm{raw}}(1,T) = 1]} - \mathbf{1}_{[\deg_{\mathrm{raw}}(s,T) = 0]} \\
+c_2(s, T) &= \mathrm{clamp}_{[0,s]}(T - 1)  + \mathbf{1}_{[\deg_{\mathrm{raw}}(1,T) = 2]} - \mathbf{1}_{[\deg_{\mathrm{raw}}(s,T) = 1]} \\
+c_3(s, T) &= \mathrm{clamp}_{[0,s]}(T + 9)  + \mathbf{1}_{[\deg_{\mathrm{raw}}(1,T) = 3]} - \mathbf{1}_{[\deg_{\mathrm{raw}}(s,T) = 2]}
+\end{aligned}
+$$
 
-  Fortune(s, T) > Bonus(s, T, b)  <==>
-    s * (s*w3 - (w3 - w2)*c_3(s, T - b) - (w2 - w1)*c_2(s, T - b) - (w1 - w0)*c_1(s, T - b))
-      < s^2 * w3 - (w3 - w2)*c_3(s, T)^2 - (w2 - w1)*c_2(s, T)^2 - (w1 - w0)*c_1(s, T)^2
+$$
+\mathbb{E}\big[w(\deg(M_{K,s}, T))\big] = w_3 - \frac{(w_3 - w_2)c_3^K + (w_2 - w_1)c_2^K + (w_1 - w_0)c_1^K}{s^K}
+$$
+
+Exact division-free Fortune ($`d=2`$) vs. flat bonus $`+b`$ ($`T \mapsto T - b`$) decision rule:
+
+$$
+s\Big(s w_3 - (w_3-w_2)c_3(s, T-b) - (w_2-w_1)c_2(s, T-b) - (w_1-w_0)c_1(s, T-b)\Big) < s^2 w_3 - (w_3-w_2)c_3(s,T)^2 - (w_2-w_1)c_2(s,T)^2 - (w_1-w_0)c_1(s,T)^2
+$$
