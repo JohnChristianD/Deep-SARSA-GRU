@@ -5,7 +5,7 @@
 ;; intentional: the agda2hs wrapper initializes its base library and Agda
 ;; data directory on first use, so sharing a cold cache would introduce a race.
 
-(define workspace (working-directory))
+(define workspace (cwd))
 (define cache-home
   (or (getenv "XDG_CACHE_HOME")
       (string-append workspace "/.cache")))
