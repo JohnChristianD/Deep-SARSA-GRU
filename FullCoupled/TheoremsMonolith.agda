@@ -11,7 +11,7 @@
 --auto-inline
 --two-level
 --guardedness
---cubical=erased
+--without-K
 #-}
 
 module TheoremsMonolith where
