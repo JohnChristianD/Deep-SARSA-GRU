@@ -10,7 +10,21 @@
 module FullCoupled.CanonicalLearnerMonolith where
 
 open import Agda.Builtin.Equality.Rewrite public
-open import Agda.Builtin.Reflection public renaming (Type to ReflType)
+open import Agda.Builtin.Reflection public
+  using
+    ( Name; primQNameEquality
+    ; ArgInfo; arg-info; Arg; arg
+    ; Modality; modality; Quantity; quantity-0; quantity-ω
+    ; Abs; abs
+    ; Term; var; con; def; lam; pat-lam; lit; meta; unknown; pi; agda-sort
+    ; Elim; apply; proj
+    ; Clause; clause; absurd-clause
+    ; Definition; function; data-type; record-type; data-cons; axiom; prim-fun
+    ; ErrorPart; strErr
+    ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition
+    ; Type
+    )
+  renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_; fst to sigFst; snd to sigSnd)
 open import Agda.Builtin.Unit public renaming (⊤ to ReflUnit; tt to reflTT)
 open import Haskell.Prelude public
