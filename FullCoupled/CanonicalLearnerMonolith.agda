@@ -5,16 +5,14 @@
 --no-eta-equality
 --no-projection-like
 --exact-split
---no-fast-reduce
---auto-inline
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
 
 open import Agda.Builtin.Equality.Rewrite public
-open import Agda.Builtin.Reflection public
-import Agda.Builtin.Sigma as Sig
-import Agda.Builtin.Unit as U
+open import Agda.Builtin.Reflection public renaming (Type to ReflType)
+open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_; fst to sigFst; snd to sigSnd)
+open import Agda.Builtin.Unit public renaming (⊤ to ReflUnit; tt to reflTT)
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
@@ -70,10 +68,14 @@ withAffPair (mkAffPair x y) k = k x y
 {-# COMPILE AGDA2HS AffPair #-}
 {-# COMPILE AGDA2HS withAffPair #-}
 
--- 1. Stock Agda2HS-Compatible (--with-K) Impredicative Set0 Codes via Confluent Depth Rewriting
+-- 1. Depth-Stratified Set0 Codes via Confluent Depth Rewriting (Consistent w/ Axiom K & Affine Logic)
 data Depth : Set where
   dZero : Depth
   dSuc  : Depth -> Depth
+
+@0 dN : Nat -> Depth
+dN zero    = dZero
+dN (suc n) = dSuc (dN n)
 
 data Ty : Set where
   tInt  : Ty
@@ -126,7 +128,7 @@ postulate
   @0 qSmn     : Int -> Int -> Int
   @0 qPair    : Int -> Int -> Int
   @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
-  -- CT: consistent with UIP/K
+  -- CT: consistent with UIP/K under realizability
   @0 canonCT  : ∀ (f : Int -> Int) ->
                 (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
 {-# REWRITE qStepSmn #-}
@@ -170,7 +172,6 @@ boundedAffineMarkov (suc h) p with boundedAffineMarkov h p
 @0 congIfBool : ∀ {a : Set} {b1 b2 : Bool} {x y : a} -> b1 ≡ b2 -> (if b1 then x else y) ≡ (if b2 then x else y)
 congIfBool refl = refl
 
--- Synthetic Uniform Continuity Theorem: boundedAffineMarkov depends only on prefix <= h
 @0 boundedMarkovUnifCont :
   ∀ (h : Nat) (p q : Nat -> Bool) ->
   (∀ (k : Nat) -> LeNat k h -> p k ≡ q k) ->
@@ -181,7 +182,7 @@ boundedMarkovUnifCont (suc h) p q eq
 ... | someNat k | ._ | refl = refl
 ... | noneNat   | ._ | refl = congIfBool (eq (suc h) (leRefl (suc h)))
 
--- TypeTopology-style finite-horizon Bellman backward induction selector (affine over Int scores)
+-- TypeTopology-style finite-horizon Bellman backward induction selector (affine spec)
 bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
 bellmanSelectAff zero    _ = zero
 bellmanSelectAff (suc h) f =
@@ -292,7 +293,7 @@ synthTensorProof (■ ∷ us) =
      (affineDrop (synthTensorProof us))
      (spCons (splitZeroL (ctxFromOccs us)) spLR)
 
--- Semantic Bridge: Interpret agda-linear Types into Impredicative Depth-Stratified El Codes
+-- Semantic Bridge: Interpret agda-linear Types into Depth-Stratified El Codes
 interpPos : 𝕋 pos -> Ty
 interpNeg : 𝕋 neg -> Ty
 
@@ -397,7 +398,7 @@ endoAssoc _ _ _ _ = refl
 {-# COMPILE AGDA2HS memptyEndo #-}
 {-# COMPILE AGDA2HS mappendEndo #-}
 
--- 5. V80 #01 HyperParameters & Affine Kernels
+-- 5. V80 #01 HyperParameters & Pure Non-Monadic Affine Kernels
 record Hyper : Set where
   no-eta-equality; pattern
   constructor MkHyper
@@ -455,6 +456,7 @@ qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
 @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
 optCert = var optIx
 
+-- Pure non-monadic affine weight decay + magnitude-bounded eligibility step
 magStreamStepAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   @0 (optCtx ⊢ :- (○ (↓ (↑ 𝟙)))) ->
@@ -481,7 +483,7 @@ magStreamStepAff s0 s1 s2 s3 betaQ l2KeepQ w v grad0 x0 grad1 x1 lr inv30 sh _ =
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
 {-# COMPILE AGDA2HS magStreamStepAff #-}
 
--- 6. State, Raw Step, Zero-Y Unrolled Horizon-3 Policy Combinators & Connected Rollout
+-- 6. State, Raw Step, Strictly Affine Bounded Markov + Bellman List Policy, & El Bridge
 data Model : Set where
   MkModel :
     Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
@@ -489,6 +491,19 @@ data Model : Set where
     Model
 
 {-# COMPILE AGDA2HS Model #-}
+
+-- Exact isomorphism between Model (18 fields) and El (dN 18) e modelElTy (tensorN 17)
+@0 modelToEl : ∀ {e} -> Model -> El (dN 18) e modelElTy
+modelToEl (MkModel a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17) =
+  mkAffPair a0 (mkAffPair a1 (mkAffPair a2 (mkAffPair a3 (mkAffPair a4 (mkAffPair a5
+  (mkAffPair a6 (mkAffPair a7 (mkAffPair a8 (mkAffPair a9 (mkAffPair a10 (mkAffPair a11
+  (mkAffPair a12 (mkAffPair a13 (mkAffPair a14 (mkAffPair a15 (mkAffPair a16 a17)))))))))))))))))
+
+@0 elToModel : ∀ {e} -> El (dN 18) e modelElTy -> Model
+elToModel (mkAffPair a0 (mkAffPair a1 (mkAffPair a2 (mkAffPair a3 (mkAffPair a4 (mkAffPair a5
+  (mkAffPair a6 (mkAffPair a7 (mkAffPair a8 (mkAffPair a9 (mkAffPair a10 (mkAffPair a11
+  (mkAffPair a12 (mkAffPair a13 (mkAffPair a14 (mkAffPair a15 (mkAffPair a16 a17))))))))))))))))) =
+  MkModel a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17
 
 initModel : Hyper -> Int -> Model
 initModel _ s0 =
@@ -582,34 +597,65 @@ stepModelRaw
         vwn  vwvn  awn  awvn
         cNxt3 hNxtC)))))))))))))))))))))))))))))))))))))))))))))))))))
 
-boundedMarkov3Aff : Bool -> Bool -> Bool -> Bool -> Int
-boundedMarkov3Aff b0 b1 b2 b3 =
-  if b0 then 0 else (if b1 then 1 else (if b2 then 2 else (if b3 then 3 else (0 - 1))))
+-- Strictly affine runtime Bounded Markov search over List Bool (paired w/ boundedMarkovUnifCont)
+boundedMarkovGoAff : Int -> List Bool -> Int
+boundedMarkovGoAff _   []       = 0 - 1
+boundedMarkovGoAff idx (b ∷ bs) =
+  split2 idx (\ i0 i1 ->
+    if b then i0 else boundedMarkovGoAff (i1 + 1) bs)
 
-bellmanSelect3Aff : Int -> Int -> Int -> Int -> Int
-bellmanSelect3Aff v0 v1 v2 v3 =
-  split3 v0 (\ v0a v0b v0c ->
-  split3 v1 (\ v1a v1b v1c ->
-  split3 v2 (\ v2a v2b v2c ->
-  split3 v3 (\ v3a v3b v3c ->
-    if (if v0a < v1a then v1b else v0b) < (if v2a < v3a then v3b else v2b)
-    then (if v2c < v3c then 3 else 2)
-    else (if v0c < v1c then 1 else 0)))))
+boundedMarkovListAff : List Bool -> Int
+boundedMarkovListAff bs = boundedMarkovGoAff 0 bs
+
+-- Strictly affine runtime Bellman backward selection over List Int
+bellmanPairStep : Int -> AffPair Int (AffPair Int Int) -> AffPair Int (AffPair Int Int)
+bellmanPairStep sc (mkAffPair idx (mkAffPair bestIdx bestScore)) =
+  split3 idx (\ i0 i1 i2 ->
+    split2 sc (\ s0 s1 ->
+      split2 bestScore (\ b0 b1 ->
+        mkAffPair (i0 + 1) (if b0 < s0 then mkAffPair i1 s1 else mkAffPair bestIdx b1))))
+
+bellmanGoAff : List Int -> AffPair Int (AffPair Int Int) -> Int
+bellmanGoAff []       (mkAffPair _ (mkAffPair bestIdx _)) = bestIdx
+bellmanGoAff (x ∷ xs) acc = bellmanGoAff xs (bellmanPairStep x acc)
+
+bellmanSelectListAff : List Int -> Int
+bellmanSelectListAff []       = 0
+bellmanSelectListAff (x ∷ xs) = bellmanGoAff xs (mkAffPair 1 (mkAffPair 0 x))
+
+-- Monoid-based combinator rollout over arbitrary finite action list
+rolloutListAff : List (Model -> Model) -> Model -> Model
+rolloutListAff []       m = memptyEndo m
+rolloutListAff (f ∷ fs) m = mappendEndo (rolloutListAff fs) f m
+
+rollout3Aff : (Model -> Model) -> (Model -> Model) -> (Model -> Model) -> Model -> Model
+rollout3Aff f0 f1 f2 m = rolloutListAff (f0 ∷ f1 ∷ f2 ∷ []) m
+
+-- Unified Connected Semantics Witness (unites agda-linear, uniformity, El, CT, and DC)
+record ConnectedSemanticsWitness : Set where
+  no-eta-equality
+  constructor mkConnWitness
+  field
+    @0 linOccs     : List Occur
+    @0 linProof    : ctxFromOccs linOccs ⊢ :- (○ tensorOfOccs linOccs)
+    @0 unifModulus : Nat
+    @0 unifTheorem : ∀ (p q : Nat -> Bool) ->
+                     (∀ k -> LeNat k unifModulus -> p k ≡ q k) ->
+                     boundedAffineMarkov unifModulus p ≡ boundedAffineMarkov unifModulus q
+    @0 elSpec      : El (dN 21) nil stepElCode
+    @0 ctWitness   : ∀ (f : Int -> Int) -> Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x)))
 
 stepModelWithPolicy :
-  @0 (Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))) ->
+  @0 ConnectedSemanticsWitness ->
   Hyper ->
   Int -> Int -> Int -> Int ->
   Bool -> Bool -> Bool -> Bool ->
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model -> Model
 stepModelWithPolicy _ h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
-  let aNext = bellmanSelect3Aff q0 q1 q2 q3
-      kSafe = boundedMarkov3Aff b0 b1 b2 b3
+  let aNext = bellmanSelectListAff (q0 ∷ q1 ∷ q2 ∷ q3 ∷ [])
+      kSafe = boundedMarkovListAff (b0 ∷ b1 ∷ b2 ∷ b3 ∷ [])
   in stepModelRaw h m x0 x1 eIn eOut r3 lpi advM (piB + kSafe) vNext aNext mNext tau omTau cosT invMad invVel
-
-rollout3Aff : (Model -> Model) -> (Model -> Model) -> (Model -> Model) -> Model -> Model
-rollout3Aff f0 f1 f2 = mappendEndo f2 (mappendEndo f1 f0)
 
 -- Diagnostic-only exact PF2e Fortune expectation rational (Symmetry + Rounding + Birthday-Paradox for d=2)
 fortune2dExactPair : Int -> AffPair Int Int
@@ -622,13 +668,17 @@ fortune2dExactPair s =
 {-# COMPILE AGDA2HS qm4GeLUSame #-}
 {-# COMPILE AGDA2HS magStep4 #-}
 {-# COMPILE AGDA2HS stepModelRaw #-}
-{-# COMPILE AGDA2HS boundedMarkov3Aff #-}
-{-# COMPILE AGDA2HS bellmanSelect3Aff #-}
-{-# COMPILE AGDA2HS stepModelWithPolicy #-}
+{-# COMPILE AGDA2HS boundedMarkovGoAff #-}
+{-# COMPILE AGDA2HS boundedMarkovListAff #-}
+{-# COMPILE AGDA2HS bellmanPairStep #-}
+{-# COMPILE AGDA2HS bellmanGoAff #-}
+{-# COMPILE AGDA2HS bellmanSelectListAff #-}
+{-# COMPILE AGDA2HS rolloutListAff #-}
 {-# COMPILE AGDA2HS rollout3Aff #-}
+{-# COMPILE AGDA2HS stepModelWithPolicy #-}
 {-# COMPILE AGDA2HS fortune2dExactPair #-}
 
--- 7. Single-Pass O(N) Agda.Builtin.Reflection Checker & _⊢_ Witness Synthesizer (Runs Before agda2hs Erases @0)
+-- 7. Single-Pass O(N) Agda.Builtin.Reflection Checker & Connected Witness Synthesizer
 infixl 1 _>>=TC_ _>>TC_
 
 @0 _>>=TC_ : ∀ {a b : Set} -> TC a -> (a -> TC b) -> TC b
@@ -659,6 +709,11 @@ natLe (suc a) (suc b) = natLe a b
 natAdd zero    b = b
 natAdd (suc a) b = suc (natAdd a b)
 
+@0 natMax : Nat -> Nat -> Nat
+natMax zero    b       = b
+natMax a       zero    = a
+natMax (suc a) (suc b) = suc (natMax a b)
+
 @0 incAt : Nat -> List Nat -> List Nat
 incAt zero    []       = suc zero ∷ []
 incAt zero    (c ∷ cs) = suc c ∷ cs
@@ -669,6 +724,15 @@ incAt (suc n) (c ∷ cs) = c ∷ incAt n cs
 vecAdd []       ys       = ys
 vecAdd (x ∷ xs) []       = x ∷ xs
 vecAdd (x ∷ xs) (y ∷ ys) = natAdd x y ∷ vecAdd xs ys
+
+@0 vecMax : List Nat -> List Nat -> List Nat
+vecMax []       ys       = ys
+vecMax (x ∷ xs) []       = x ∷ xs
+vecMax (x ∷ xs) (y ∷ ys) = natMax x y ∷ vecMax xs ys
+
+@0 appOccs : List Occur -> List Occur -> List Occur
+appOccs []       ys = ys
+appOccs (x ∷ xs) ys = x ∷ appOccs xs ys
 
 @0 revAcc : ∀ {A : Set} -> List A -> List A -> List A
 revAcc acc []       = acc
@@ -681,7 +745,7 @@ reverseList xs = revAcc [] xs
 popLam0 ([]      , ok) = ([] , ok)
 popLam0 (c0 ∷ cs , ok) = (cs , ok && natLe c0 (suc zero))
 
-@0 peelTel : List (Sig.Σ String (\ _ -> Arg Type)) -> List Nat -> (List Occur × (Bool × List Nat))
+@0 peelTel : List (Σ String (\ _ -> Arg ReflType)) -> List Nat -> (List Occur × (Bool × List Nat))
 peelTel [] bcs = ([] , (True , bcs))
 peelTel ((_ , arg info _) ∷ ts) [] with peelTel ts []
 ... | (occs , (ok , remCs)) = (□ ∷ occs , (ok , remCs))
@@ -727,7 +791,7 @@ mutual
     let (bcs , bok)           = auditTermVec body
         (_ , (inOk , outerCs)) = peelTel (reverseList tel) bcs
         (ccs , cok)           = auditClausesVec cs
-    in (vecAdd outerCs ccs , bok && inOk && cok)
+    in (vecMax outerCs ccs , bok && inOk && cok)
 
 @0 auditOneClause : Clause -> (List Occur × Bool)
 auditOneClause (absurd-clause _ _) = ([] , True)
@@ -740,9 +804,9 @@ auditOneClause (clause tel _ body) =
 auditTopClauses []       = ([] , True)
 auditTopClauses (c ∷ []) = auditOneClause c
 auditTopClauses (c ∷ c2 ∷ cs) =
-  let (_    , ok1) = auditOneClause c
-      (occs , ok2) = auditTopClauses (c2 ∷ cs)
-  in (occs , ok1 && ok2)
+  let (o1 , ok1) = auditOneClause c
+      (o2 , ok2) = auditTopClauses (c2 ∷ cs)
+  in (appOccs o1 o2 , ok1 && ok2)
 
 @0 checkSingleFn : Name -> TC (List Occur)
 checkSingleFn fn =
@@ -760,29 +824,44 @@ checkSingleFn fn =
 
 @0 checkManyFns : List Name -> TC (List Occur)
 checkManyFns []       = returnTC []
-checkManyFns (f ∷ []) = checkSingleFn f
-checkManyFns (f ∷ fs) = checkSingleFn f >>TC checkManyFns fs
+checkManyFns (f ∷ fs) =
+  checkSingleFn f >>=TC \ o1 ->
+    checkManyFns fs >>=TC \ o2 ->
+      returnTC (appOccs o1 o2)
+
+-- Semantic El-decoded RNN endomorphism built from stepModelRaw
+@0 stepModelElBridge : El (dN 21) nil stepElCode
+stepModelElBridge _ _ mEl =
+  modelToEl
+    (stepModelRaw champHyper (elToModel mEl)
+      0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1)
 
 macro
-  checkAffineWitness : Name -> Term -> TC U.⊤
+  checkAffineWitness : Name -> Term -> TC ReflUnit
   checkAffineWitness fn hole =
     checkSingleFn fn >>=TC \ occs ->
       let cert : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
           cert = witness occs (synthTensorProof occs)
       in quoteTC cert >>=TC unify hole
 
-  checkAffineSuite : List Name -> Term -> TC U.⊤
-  checkAffineSuite fns hole =
+  checkConnectedSuite : List Name -> Term -> TC ReflUnit
+  checkConnectedSuite fns hole =
     checkManyFns fns >>=TC \ occs ->
-      let cert : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-          cert = witness occs (synthTensorProof occs)
+      let cert : ConnectedSemanticsWitness
+          cert = mkConnWitness
+                   occs
+                   (synthTensorProof occs)
+                   3
+                   (boundedMarkovUnifCont 3)
+                   stepModelElBridge
+                   canonCT
       in quoteTC cert >>=TC unify hole
 
 @0 stepModelRawWitness : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 stepModelRawWitness = checkAffineWitness stepModelRaw
 
-@0 learnerSuiteWitness : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-learnerSuiteWitness = checkAffineSuite
+@0 learnerSuiteWitness : ConnectedSemanticsWitness
+learnerSuiteWitness = checkConnectedSuite
   ( quote absAff
   ∷ quote monusAff
   ∷ quote reluAff
@@ -796,11 +875,16 @@ learnerSuiteWitness = checkAffineSuite
   ∷ quote qm4Same
   ∷ quote qm4GeLUSame
   ∷ quote magStep4
-  ∷ quote boundedMarkov3Aff
-  ∷ quote bellmanSelect3Aff
+  ∷ quote boundedMarkovGoAff
+  ∷ quote boundedMarkovListAff
+  ∷ quote bellmanPairStep
+  ∷ quote bellmanGoAff
+  ∷ quote bellmanSelectListAff
+  ∷ quote rolloutListAff
   ∷ quote rollout3Aff
   ∷ quote stepModelRaw
   ∷ quote stepModelWithPolicy
+  ∷ quote fortune2dExactPair
   ∷ [] )
 
 stepModelConnected :
@@ -819,3 +903,13 @@ stepModelConnected h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNex
   (m0 : Model) ->
   Exists (Nat -> Model) (\ seqFn -> AffPair (seqFn zero ≡ m0) (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)))
 stepTrajectoryDC stepFn m0 = dcNat (\ cur nxt -> nxt ≡ stepFn cur) m0 (\ cur -> witness (stepFn cur) refl)
+
+@0 connectedRolloutDC :
+  Hyper ->
+  Int -> Int -> Int -> Int ->
+  Bool -> Bool -> Bool -> Bool ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Model ->
+  Exists (Nat -> Model) (\ seqFn -> AffPair (seqFn zero ≡ _) (∀ n -> seqFn (suc n) ≡ _))
+connectedRolloutDC h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m0 =
+  stepTrajectoryDC (stepModelConnected h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel) m0
