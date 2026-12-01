@@ -30,6 +30,7 @@ open import Agda.Builtin.Equality public
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Erased.Quotient public
 open import Agda.Builtin.Erased.Funext public
+open import Agda.Builtin.Coinduction public
 
 -- Local product type, declared before the primitive bindings that use it.
 infixr 3 _×_
