@@ -74,10 +74,12 @@ Codyadic codes are not required for finite rational SED computation. A concrete 
 Useful background:
 - [Wildberger, “A Rational Approach to Trigonometry”](https://web.maths.unsw.edu.au/~norman/papers/RationalTrig.pdf) — exact quadratic geometry over fields.
 - [Boyer, “Stochastic Electrodynamics: The Closest Classical Approximation to Quantum Theory”](https://doi.org/10.3390/atoms7010029) — a review of SED assumptions and scope.
-- [Cole, “Entropy Considerations in Stochastic Electrodynamics”](https://doi.org/10.3390/physics6040075) — a 2024 review that also describes unresolved problems.
+- [Cole, “Entropy Considerations in Stochastic Electrodynamics”](https://doi.org/10.3390/physics6040075) — a 2024 review of entropy calculations and outstanding SED questions.
 - [Santos, “On the analogy between stochastic electrodynamics and nonrelativistic quantum electrodynamics”](https://doi.org/10.1140/epjp/s13360-022-03500-1) — discusses agreement for quadratic Hamiltonians and limitations beyond them.
+- [Cole, “Stochastic Electric Dipole Oscillator in a Nonuniform, Static Electric Field…”](https://doi.org/10.1007/s10701-026-00942-w) — a 2026 paper deriving the zero-point spectrum by a thermodynamic displacement argument for a dipole oscillator.
+- [Cole, “Advanced computational methods for simulating the classical hydrogen atom in stochastic electrodynamics”](https://arxiv.org/abs/2610.22393) — an October 2026 preprint reporting improved 3D hydrogen simulations. It reports a strong reduction of numerical decay as frequency-grid resolution rises, but explicitly says its simulations do not prove that zero-point radiation eliminates all classical decay.
 
-Rational trigonometry supplies an exact algebraic geometry style; it does not, by itself, provide the physical assumptions or completeness of SED.
+These recent works are useful updates, not a proof that SED is complete. The 2026 simulation is numerical evidence for a particular hydrogen model, not a derivation of the full theory or a verified continuum theorem. Rational trigonometry supplies an exact algebraic geometry style; it does not, by itself, provide the physical assumptions or completeness of SED.
 
 ## Target architecture for uniform synthetic affine semantics
 
