@@ -497,7 +497,7 @@ data Model : Set where
 modelToEl (MkModel a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17) =
   mkAffPair a0 (mkAffPair a1 (mkAffPair a2 (mkAffPair a3 (mkAffPair a4 (mkAffPair a5
   (mkAffPair a6 (mkAffPair a7 (mkAffPair a8 (mkAffPair a9 (mkAffPair a10 (mkAffPair a11
-  (mkAffPair a12 (mkAffPair a13 (mkAffPair a14 (mkAffPair a15 (mkAffPair a16 a17)))))))))))))))))
+  (mkAffPair a12 (mkAffPair a13 (mkAffPair a14 (mkAffPair a15 (mkAffPair a16 a17))))))))))))))))
 
 @0 elToModel : ∀ {e} -> El (dN 18) e modelElTy -> Model
 elToModel (mkAffPair a0 (mkAffPair a1 (mkAffPair a2 (mkAffPair a3 (mkAffPair a4 (mkAffPair a5
