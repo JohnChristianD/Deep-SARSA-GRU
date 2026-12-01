@@ -1,7 +1,6 @@
 {-# OPTIONS
 --erasure
 --erased-quotients
---erased-funext
 --rewriting
 --confluence-check
 --no-eta-equality
@@ -9,14 +8,13 @@
 --exact-split
 --no-fast-reduce
 --auto-inline
---two-level
+--without-K
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
 
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Erased.Quotient public
-open import Agda.Builtin.Erased.Funext public
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
@@ -115,10 +113,10 @@ postulate
   @0 qPair    : Int -> Int -> Int
   @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
   @0 canonCT  : ∀ (f : Int -> Int) ->
-                DNeg (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
+                (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
   @0 canonDC  : ∀ {@0 a : Set} (r : a -> a -> Set) (x0 : a) ->
                 (∀ x -> Exists a (\ y -> r x y)) ->
-                DNeg (Exists (Int -> a) (\ seqFn -> (seqFn 0 ≡ x0) × (∀ n -> r (seqFn n) (seqFn (n + 1)))))
+                (Exists (Int -> a) (\ seqFn -> (seqFn 0 ≡ x0) × (∀ n -> r (seqFn n) (seqFn (n + 1)))))
 {-# REWRITE qStepSmn #-}
 
 -- 3. Faithful Trebor-Huang/agda-linear (types.agda + linear.agda) Extended to Affine Zeilberger
