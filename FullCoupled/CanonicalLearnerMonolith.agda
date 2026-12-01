@@ -5,6 +5,7 @@
 --no-eta-equality
 --no-projection-like
 --exact-split
+--no-auto-inline
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -15,14 +16,13 @@ open import Agda.Builtin.Reflection public
     ( Name; primQNameEquality
     ; ArgInfo; arg-info; Arg; arg
     ; Modality; modality; Quantity; quantity-0; quantity-ω
-    ; Abs; abs
-    ; Term; var; con; def; lam; pat-lam; lit; meta; unknown; pi; agda-sort
+    ; Abs
+    ; Term; var; con; def; lam; pat-lam; lit; meta; unknown; agda-sort
     ; Elim; apply; proj
     ; Clause; clause; absurd-clause
     ; Definition; function; data-type; record-type; data-cons; axiom; prim-fun
     ; ErrorPart; strErr
     ; TC; bindTC; returnTC; unify; typeError; quoteTC; getDefinition
-    ; Type
     )
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_; fst to sigFst; snd to sigSnd)
@@ -142,7 +142,6 @@ postulate
   @0 qSmn     : Int -> Int -> Int
   @0 qPair    : Int -> Int -> Int
   @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
-  -- CT: consistent with UIP/K under realizability
   @0 canonCT  : ∀ (f : Int -> Int) ->
                 (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
 {-# REWRITE qStepSmn #-}
@@ -470,7 +469,6 @@ qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
 @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
 optCert = var optIx
 
--- Pure non-monadic affine weight decay + magnitude-bounded eligibility step
 magStreamStepAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   @0 (optCtx ⊢ :- (○ (↓ (↑ 𝟙)))) ->
@@ -497,7 +495,7 @@ magStreamStepAff s0 s1 s2 s3 betaQ l2KeepQ w v grad0 x0 grad1 x1 lr inv30 sh _ =
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
 {-# COMPILE AGDA2HS magStreamStepAff #-}
 
--- 6. State, Raw Step, Strictly Affine Bounded Markov + Bellman List Policy, & El Bridge
+-- 6. State, Raw Step, Strictly Affine Bounded Markov + Bellman List Policy, El Bridge & Diagnostic PF2e
 data Model : Set where
   MkModel :
     Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
@@ -506,7 +504,6 @@ data Model : Set where
 
 {-# COMPILE AGDA2HS Model #-}
 
--- Exact isomorphism between Model (18 fields) and El (dN 18) e modelElTy (tensorN 17)
 @0 modelToEl : ∀ {e} -> Model -> El (dN 18) e modelElTy
 modelToEl (MkModel a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17) =
   mkAffPair a0 (mkAffPair a1 (mkAffPair a2 (mkAffPair a3 (mkAffPair a4 (mkAffPair a5
@@ -611,7 +608,6 @@ stepModelRaw
         vwn  vwvn  awn  awvn
         cNxt3 hNxtC)))))))))))))))))))))))))))))))))))))))))))))))))))
 
--- Strictly affine runtime Bounded Markov search over List Bool (paired w/ boundedMarkovUnifCont)
 boundedMarkovGoAff : Int -> List Bool -> Int
 boundedMarkovGoAff _   []       = 0 - 1
 boundedMarkovGoAff idx (b ∷ bs) =
@@ -621,7 +617,6 @@ boundedMarkovGoAff idx (b ∷ bs) =
 boundedMarkovListAff : List Bool -> Int
 boundedMarkovListAff bs = boundedMarkovGoAff 0 bs
 
--- Strictly affine runtime Bellman backward selection over List Int
 bellmanPairStep : Int -> AffPair Int (AffPair Int Int) -> AffPair Int (AffPair Int Int)
 bellmanPairStep sc (mkAffPair idx (mkAffPair bestIdx bestScore)) =
   split3 idx (\ i0 i1 i2 ->
@@ -637,7 +632,6 @@ bellmanSelectListAff : List Int -> Int
 bellmanSelectListAff []       = 0
 bellmanSelectListAff (x ∷ xs) = bellmanGoAff xs (mkAffPair 1 (mkAffPair 0 x))
 
--- Monoid-based combinator rollout over arbitrary finite action list
 rolloutListAff : List (Model -> Model) -> Model -> Model
 rolloutListAff []       m = memptyEndo m
 rolloutListAff (f ∷ fs) m = mappendEndo (rolloutListAff fs) f m
@@ -645,7 +639,6 @@ rolloutListAff (f ∷ fs) m = mappendEndo (rolloutListAff fs) f m
 rollout3Aff : (Model -> Model) -> (Model -> Model) -> (Model -> Model) -> Model -> Model
 rollout3Aff f0 f1 f2 m = rolloutListAff (f0 ∷ f1 ∷ f2 ∷ []) m
 
--- Unified Connected Semantics Witness (unites agda-linear, uniformity, El, CT, and DC)
 record ConnectedSemanticsWitness : Set where
   no-eta-equality
   constructor mkConnWitness
@@ -671,11 +664,84 @@ stepModelWithPolicy _ h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB v
       kSafe = boundedMarkovListAff (b0 ∷ b1 ∷ b2 ∷ b3 ∷ [])
   in stepModelRaw h m x0 x1 eIn eOut r3 lpi advM (piB + kSafe) vNext aNext mNext tau omTau cosT invMad invVel
 
--- Diagnostic-only exact PF2e Fortune expectation rational (Symmetry + Rounding + Birthday-Paradox for d=2)
+intEqAff : Int -> Int -> Int -> Int -> Bool
+intEqAff a0 a1 b0 b1 = if a0 < b0 then False else not (b1 < a1)
+
 fortune2dExactPair : Int -> AffPair Int Int
 fortune2dExactPair s =
   split3 s (\ sa sb sc ->
     mkAffPair (sb * (4 * sc + 3) - 1) (6 * sa))
+
+fortune2dHalfRoundedPair : Int -> AffPair Int Int
+fortune2dHalfRoundedPair s =
+  split7 s (\ sa sb0 sc0 sd0 sb1 sc1 sd1 ->
+    if hsRem sa 2 < 1
+      then mkAffPair (2 * sb0 * sc0 + 1) (6 * sd0)
+      else mkAffPair (sb1 * sc1 - 1) (3 * sd1))
+
+clampAff : Int -> Int -> Int -> Int
+clampAff lo hi x =
+  split2 lo (\ lo0 lo1 ->
+    split2 hi (\ hi0 hi1 ->
+      split3 x (\ x0 x1 x2 ->
+        if x0 < lo0 then lo1 else (if hi0 < x1 then hi1 else x2))))
+
+pf2eRawDeg : Int -> Int -> Int
+pf2eRawDeg x t =
+  split3 x (\ x0 x1 x2 ->
+    split3 t (\ t0 t1 t2 ->
+      if (t0 + 9) < x0 then 3 else (if (t1 - 1) < x1 then 2 else (if (t2 - 10) < x2 then 1 else 0))))
+
+pf2eCountLe : Int -> Int -> Int -> Int -> Int
+pf2eCountLe s t bound g =
+  split2 s (\ s0 s1 ->
+    split2 t (\ t0 t1 ->
+      split2 g (\ g0 g1 ->
+        split2 (pf2eRawDeg 1 t0) (\ r1a r1b ->
+          split2 (g0 + 1) (\ h0 h1 ->
+            split2 (pf2eRawDeg s1 t1) (\ rsa rsb ->
+              split2 g1 (\ g1a g1b ->
+                (clampAff 0 s0 bound)
+                  + (if intEqAff r1a r1b h0 h1 then 1 else 0)
+                  - (if intEqAff rsa rsb g1a g1b then 1 else 0))))))))
+
+pf2eFortune2Num : Int -> Int -> Int -> Int -> Int -> Int -> Int
+pf2eFortune2Num s t w0 w1 w2 w3 =
+  split5 s (\ s0 s1 s2 s3 s4 ->
+    split6 t (\ t0 t1 t2 t3 t4 t5 ->
+      split2 w1 (\ w1a w1b ->
+        split2 w2 (\ w2a w2b ->
+          split2 w3 (\ w3a w3b ->
+            split2 (pf2eCountLe s0 t0 (t1 - 10) 0) (\ c1a c1b ->
+              split2 (pf2eCountLe s1 t2 (t3 - 1) 1) (\ c2a c2b ->
+                split2 (pf2eCountLe s2 t4 (t5 + 9) 2) (\ c3a c3b ->
+                  (s3 * s4 * w3a)
+                    - (((w3b - w2a) * c3a * c3b)
+                    + ((w2b - w1a) * c2a * c2b)
+                    + ((w1b - w0) * c1a * c1b))))))))))
+
+pf2eSingleNumScaled : Int -> Int -> Int -> Int -> Int -> Int -> Int
+pf2eSingleNumScaled s t w0 w1 w2 w3 =
+  split5 s (\ s0 s1 s2 s3 s4 ->
+    split6 t (\ t0 t1 t2 t3 t4 t5 ->
+      split2 w1 (\ w1a w1b ->
+        split2 w2 (\ w2a w2b ->
+          split2 w3 (\ w3a w3b ->
+            let d1 = pf2eCountLe s0 t0 (t1 - 10) 0
+                d2 = pf2eCountLe s1 t2 (t3 - 1) 1
+                d3 = pf2eCountLe s2 t4 (t5 + 9) 2
+            in s3 * ((s4 * w3a) - (((w3b - w2a) * d3) + ((w2b - w1a) * d2) + ((w1b - w0) * d1))))))))
+
+pf2eFortuneBeatsBonus : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Bool
+pf2eFortuneBeatsBonus s t b w0 w1 w2 w3 =
+  split2 s (\ s0 s1 ->
+    split2 t (\ t0 t1 ->
+      split2 w0 (\ w0a w0b ->
+        split2 w1 (\ w1a w1b ->
+          split2 w2 (\ w2a w2b ->
+            split2 w3 (\ w3a w3b ->
+              pf2eSingleNumScaled s1 (t1 - b) w0b w1b w2b w3b
+                < pf2eFortune2Num s0 t0 w0a w1a w2a w3a))))))
 
 {-# COMPILE AGDA2HS initModel #-}
 {-# COMPILE AGDA2HS qm4Same #-}
@@ -690,7 +756,15 @@ fortune2dExactPair s =
 {-# COMPILE AGDA2HS rolloutListAff #-}
 {-# COMPILE AGDA2HS rollout3Aff #-}
 {-# COMPILE AGDA2HS stepModelWithPolicy #-}
+{-# COMPILE AGDA2HS intEqAff #-}
 {-# COMPILE AGDA2HS fortune2dExactPair #-}
+{-# COMPILE AGDA2HS fortune2dHalfRoundedPair #-}
+{-# COMPILE AGDA2HS clampAff #-}
+{-# COMPILE AGDA2HS pf2eRawDeg #-}
+{-# COMPILE AGDA2HS pf2eCountLe #-}
+{-# COMPILE AGDA2HS pf2eFortune2Num #-}
+{-# COMPILE AGDA2HS pf2eSingleNumScaled #-}
+{-# COMPILE AGDA2HS pf2eFortuneBeatsBonus #-}
 
 -- 7. Single-Pass O(N) Agda.Builtin.Reflection Checker & Connected Witness Synthesizer
 infixl 1 _>>=TC_ _>>TC_
@@ -777,7 +851,7 @@ mutual
   auditTermVec (def f es) =
     let (ec , ok) = auditElimsVec es
     in (ec , ok && not (isForbiddenRawDup f))
-  auditTermVec (lam _ (abs _ body)) = popLam0 (auditTermVec body)
+  auditTermVec (lam _ (reflAbs _ body)) = popLam0 (auditTermVec body)
   auditTermVec (pat-lam cs es) =
     let (ec , eok) = auditElimsVec es
         (cc , cok) = auditClausesVec cs
@@ -785,7 +859,7 @@ mutual
   auditTermVec (lit _)       = ([] , True)
   auditTermVec (meta _ _)    = ([] , True)
   auditTermVec unknown       = ([] , True)
-  auditTermVec (pi _ _)      = ([] , True)
+  auditTermVec (reflPi _ _)  = ([] , True)
   auditTermVec (agda-sort _) = ([] , True)
 
   @0 auditElimsVec : List Elim -> (List Nat × Bool)
@@ -843,7 +917,6 @@ checkManyFns (f ∷ fs) =
     checkManyFns fs >>=TC \ o2 ->
       returnTC (appOccs o1 o2)
 
--- Semantic El-decoded RNN endomorphism built from stepModelRaw
 @0 stepModelElBridge : El (dN 21) nil stepElCode
 stepModelElBridge _ _ mEl =
   modelToEl
@@ -898,7 +971,15 @@ learnerSuiteWitness = checkConnectedSuite
   ∷ quote rollout3Aff
   ∷ quote stepModelRaw
   ∷ quote stepModelWithPolicy
+  ∷ quote intEqAff
   ∷ quote fortune2dExactPair
+  ∷ quote fortune2dHalfRoundedPair
+  ∷ quote clampAff
+  ∷ quote pf2eRawDeg
+  ∷ quote pf2eCountLe
+  ∷ quote pf2eFortune2Num
+  ∷ quote pf2eSingleNumScaled
+  ∷ quote pf2eFortuneBeatsBonus
   ∷ [] )
 
 stepModelConnected :
@@ -923,7 +1004,9 @@ stepTrajectoryDC stepFn m0 = dcNat (\ cur nxt -> nxt ≡ stepFn cur) m0 (\ cur -
   Int -> Int -> Int -> Int ->
   Bool -> Bool -> Bool -> Bool ->
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Model ->
-  Exists (Nat -> Model) (\ seqFn -> AffPair (seqFn zero ≡ _) (∀ n -> seqFn (suc n) ≡ _))
+  (m0 : Model) ->
+  Exists (Nat -> Model)
+    (\ seqFn -> AffPair (seqFn zero ≡ m0)
+      (∀ n -> seqFn (suc n) ≡ stepModelConnected h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel (seqFn n)))
 connectedRolloutDC h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m0 =
   stepTrajectoryDC (stepModelConnected h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel) m0
