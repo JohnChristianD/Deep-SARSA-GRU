@@ -14,7 +14,7 @@ Its main layers are:
 2. **Synthetic computability interface.** `qStep`, `qSmn`, and `qPair` are abstract machine/specialization operations. `canonCT` and `canonDC` are postulates returning double-negated existence.
 3. **Polarized affine proof calculus.** `𝕋`, `Ctx`, `SplitOcc`, context splitting, and `_⊢_` form an object-level sequent calculus.
 4. **Bounded evaluator and arithmetic.** `Heap`, `unwindAcc`, and `applyHeadAcc` implement a fuel-bounded application-spine evaluator. Fixed-point kernels provide the numerical operations.
-5. **Learner state transition.** `Model`, `initModel`, and `stepModel` encode the WHBF / standard Nature-CNN / state-independent LSTM / IQN learner update, including the parameter and recurrent-state updates.
+5. **Learner state transition.** `Model`, `initModel`, and `stepModel` encode the WHBF / standard Nature-CNN / state-independent LSTM / IQN learner update, including `reluAff` and the parameter/recurrent-state updates. The source comment names the LSTM/IQN architecture, but it does not define named `dueling` or `expected SARSA` specifications; those labels need a separate mathematical contract before they can be claimed as proved properties.
 
 The model transition is executable source code. The CI checks type correctness, Agda2HS extraction, and generated Haskell typechecking. These checks do not prove convergence, training quality, correspondence with a separate mathematical RL specification, or the truth of the synthetic-computability postulates.
 
