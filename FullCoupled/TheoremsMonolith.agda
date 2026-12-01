@@ -197,37 +197,37 @@ data Ctx : Set where
   _∷ᶜ_ : Ctx -> (T × Occur) -> Ctx
 
 data _∋_ : Ctx -> T -> Set where
-  zVar : ∀ {g t u} -> (g ∷ᶜ (t , u)) ∋ t
-  sVar : ∀ {g t x u} -> g ∋ t -> (g ∷ᶜ (x , u)) ∋ t
+  zVar : ∀ {g t u} -> (g ∷ᶜ (pair t u)) ∋ t
+  sVar : ∀ {g t x u} -> g ∋ t -> (g ∷ᶜ (pair x u)) ∋ t
 
 markVar : ∀ {g t} -> g ∋ t -> Ctx
-markVar (zVar {g} {t})    = g ∷ᶜ (t , ■)
-markVar (sVar {x = x} ix) = markVar ix ∷ᶜ (x , □)
+markVar (zVar {g} {t})    = g ∷ᶜ (pair t ■)
+markVar (sVar {x = x} ix) = markVar ix ∷ᶜ (pair x □)
 
 data _⊎_≅_ : Ctx -> Ctx -> Ctx -> Set where
   spNil  : ε ⊎ ε ≅ ε
   spCons : ∀ {g1 g2 g3 t u1 u2 u3} -> g1 ⊎ g2 ≅ g3 -> SplitOcc u1 u2 u3 ->
-           (g1 ∷ᶜ (t , u1)) ⊎ (g2 ∷ᶜ (t , u2)) ≅ (g3 ∷ᶜ (t , u3))
+           (g1 ∷ᶜ (pair t u1)) ⊎ (g2 ∷ᶜ (pair t u2)) ≅ (g3 ∷ᶜ (pair t u3))
 
 infix 4 _⊢_
 
 data _⊢_ : Ctx -> J -> Set where
   var        : ∀ {g t} (ix : g ∋ t) -> markVar ix ⊢ :- t
   _·_        : ∀ {g1 g2 g3 p} {a : 𝕋 p} -> g1 ⊢ :- (● a) -> g2 ⊢ :- (○ a) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ #
-  affineDrop : ∀ {g j t} -> g ⊢ j -> (g ∷ᶜ (t , □)) ⊢ j
+  affineDrop : ∀ {g j t} -> g ⊢ j -> (g ∷ᶜ (pair t □)) ⊢ j
   ⊢𝟙         : ε ⊢ :- (○ 𝟙)
   ⊢linTop    : ∀ {g} -> g ⊢ :- (● linTop)
   ⊢⊗         : ∀ {g1 g2 g3} {a b : 𝕋 pos} -> g1 ⊢ :- (○ a) -> g2 ⊢ :- (○ b) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ :- (○ (a ⊗ b))
   ⊢⊕₁        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ a) -> g ⊢ :- (○ (a ⊕ b))
   ⊢⊕₂        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ b) -> g ⊢ :- (○ (a ⊕ b))
   ⊢&         : ∀ {g} {a b : 𝕋 neg} -> g ⊢ :- (● a) -> g ⊢ :- (● b) -> g ⊢ :- (● (a & b))
-  ⊢⅋         : ∀ {g} {a b : 𝕋 neg} -> ((g ∷ᶜ (○ (↓ a) , ■)) ∷ᶜ (○ (↓ b) , ■)) ⊢ # -> g ⊢ :- (● (a ⅋ b))
-  ⊢↑         : ∀ {g} {a : 𝕋 pos} -> (g ∷ᶜ (○ a , ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
-  ⊢↓         : ∀ {g} {a : 𝕋 neg} -> (g ∷ᶜ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
+  ⊢⅋         : ∀ {g} {a b : 𝕋 neg} -> ((g ∷ᶜ (pair (○ (↓ a)) ■)) ∷ᶜ (pair (○ (↓ b)) ■)) ⊢ # -> g ⊢ :- (● (a ⅋ b))
+  ⊢↑         : ∀ {g} {a : 𝕋 pos} -> (g ∷ᶜ (pair (○ a) ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
+  ⊢↓         : ∀ {g} {a : 𝕋 neg} -> (g ∷ᶜ (pair (● a) ■)) ⊢ # -> g ⊢ :- (● (↓ a))
 
 -- 4. Strictly Affine Linear Splitting & pForth Words + Total Structural MicroHS Spine Evaluator
 withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
-withPair (x , y) k = k x y
+withPair (pair x y) k = k x y
 
 split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
 split2 x k = withPair (dupInt x) k
