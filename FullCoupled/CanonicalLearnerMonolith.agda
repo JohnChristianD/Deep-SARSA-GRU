@@ -1,6 +1,7 @@
 {-# OPTIONS
 --erasure
 --erased-quotients
+--erased-funext
 --rewriting
 --confluence-check
 --no-eta-equality
@@ -13,6 +14,8 @@
 module FullCoupled.CanonicalLearnerMonolith where
 
 open import Agda.Builtin.Equality.Rewrite public
+open import Agda.Builtin.Erased.Quotient public
+open import Agda.Builtin.Erased.Funext public
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
