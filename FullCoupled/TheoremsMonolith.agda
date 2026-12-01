@@ -260,211 +260,6 @@ split8 x k =
     split4 x03 (\ x0 x1 x2 x3 ->
       split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
 
-pfNOOP : ∀ {a : Set} -> a -> a
-pfNOOP x = x
-
-pfDROP : ∀ {a b : Set} -> a -> b -> a
-pfDROP kept _ = kept
-
-pfNIP : ∀ {a b : Set} -> a -> b -> b
-pfNIP _ top = top
-
-pfSWAP : ∀ {a b c : Set} -> (a -> b -> c) -> b -> a -> c
-pfSWAP fn b a = fn a b
-
-pfEXECUTE : ∀ {a b : Set} -> (a -> b) -> a -> b
-pfEXECUTE fn arg = hsBangApp fn arg
-
-clampShiftAff : Int -> Int -> Int -> Int
-clampShiftAff s0 s1 s2 = if s0 < 0 then 0 else if 62 < s1 then 62 else s2
-
-pfARSHIFT : Int -> Int -> Int -> Int -> Int
-pfARSHIFT x s0 s1 s2 = hsShiftR x (clampShiftAff s0 s1 s2)
-
-pfLSHIFT : Int -> Int -> Int -> Int -> Int
-pfLSHIFT x s0 s1 s2 = hsShiftL x (clampShiftAff s0 s1 s2)
-
-pfMOD : Int -> Int -> Int -> Int
-pfMOD a b0 b1 = if b0 == 0 then 0 else hsRem a b1
-
-clamp62 : Int -> Int
-clamp62 s = split3 s clampShiftAff
-
-data Op : Set where
-  opNOOP opDROP opNIP opSWAP opEXECUTE opADD opSUB opMUL opQUOT opMOD opARSHIFT opLSHIFT opLT opEQ : Op
-
-data Heap : Set where
-  ap   : Heap -> Heap -> Heap
-  val  : Int -> Heap
-  prim : Op -> Heap
-  ind  : Heap -> Heap
-
-record DupNat : Set where
-  no-eta-equality; pattern
-  constructor mkDupNat
-  field
-    dn0  : Nat
-    dn1  : Nat
-    dnEq : dn1 ≡ dn0
-
-withDupNat : ∀ {@0 a : Set} -> DupNat -> (∀ (k0 k1 : Nat) -> k1 ≡ k0 -> a) -> a
-withDupNat (mkDupNat k0 k1 eq) cont = cont k0 k1 eq
-
-congSuc : ∀ {a b : Nat} -> a ≡ b -> suc a ≡ suc b
-congSuc refl = refl
-
-dupNat : Nat -> DupNat
-dupNat zero    = mkDupNat zero zero refl
-dupNat (suc n) = withDupNat (dupNat n) (\ a b eq -> mkDupNat (suc a) (suc b) (congSuc eq))
-
-infix 4 _<ℕ_
-
-data _<ℕ_ : Nat -> Nat -> Set where
-  z<s : ∀ {n} -> zero <ℕ suc n
-  s<s : ∀ {m n} -> m <ℕ n -> suc m <ℕ suc n
-
-data LtAcc (n : Nat) : Set where
-  ltAcc : (∀ {m} -> m <ℕ n -> LtAcc m) -> LtAcc n
-
-absurdZeroLt : ∀ {m} -> m <ℕ zero -> LtAcc m
-absurdZeroLt ()
-
-stepLtAcc : ∀ {n} -> LtAcc n -> LtAcc (suc n)
-stepLtAcc {n} (ltAcc rec) = ltAcc aux
-  where
-    aux : ∀ {m} -> m <ℕ suc n -> LtAcc m
-    aux z<s       = ltAcc absurdZeroLt
-    aux (s<s m<n) = stepLtAcc (rec m<n)
-
-mkLtAcc : (n : Nat) -> LtAcc n
-mkLtAcc zero    = ltAcc absurdZeroLt
-mkLtAcc (suc n) = stepLtAcc (mkLtAcc n)
-
-substLtAcc : ∀ {a b : Nat} -> a ≡ b -> LtAcc a -> LtAcc b
-substLtAcc refl acc = acc
-
-record SplitNat (k : Nat) : Set where
-  no-eta-equality; pattern
-  constructor mkSplitNat
-  field
-    spK0  : Nat
-    spK1  : Nat
-    spLt0 : spK0 <ℕ suc k
-    spLt1 : spK1 <ℕ suc k
-
-withSplitNat : ∀ {@0 a : Set} {k : Nat} -> SplitNat k -> (∀ (k0 k1 : Nat) -> k0 <ℕ suc k -> k1 <ℕ suc k -> a) -> a
-withSplitNat (mkSplitNat k0 k1 p0 p1) cont = cont k0 k1 p0 p1
-
-dupNatLt : (n : Nat) -> SplitNat n
-dupNatLt zero    = mkSplitNat zero zero z<s z<s
-dupNatLt (suc n) = withSplitNat (dupNatLt n) (\ k0 k1 p0 p1 -> mkSplitNat (suc k0) (suc k1) (s<s p0) (s<s p1))
-
-mutual
-  unwindAcc : (k : Nat) -> LtAcc k -> Heap -> Heap
-  unwindAcc zero    _           h        = h
-  unwindAcc (suc k) (ltAcc rec) (ind t)  = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) t)
-  unwindAcc (suc k) (ltAcc rec) (ap f a) = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyHeadAcc k0 (rec p0) (unwindAcc k1 (rec p1) f) a)
-  unwindAcc (suc _) (ltAcc _)   (val n)  = val n
-  unwindAcc (suc _) (ltAcc _)   (prim p) = prim p
-
-  applyBinInt : (Int -> Int -> Int) -> Op -> Heap -> Heap -> Heap
-  applyBinInt fn _  (val l) (val r) = val (fn l r)
-  {-# CATCHALL #-}
-  applyBinInt _  op la      rb      = ap (ap (prim op) la) rb
-
-  applyCmpOp : (Int -> Int -> Bool) -> Op -> Heap -> Heap -> Heap
-  applyCmpOp cmp _  (val l) (val r) = prim (if cmp l r then opDROP else opNIP)
-  {-# CATCHALL #-}
-  applyCmpOp _   op la      rb      = ap (ap (prim op) la) rb
-
-  applyHeadAcc : (k : Nat) -> LtAcc k -> Heap -> Heap -> Heap
-  applyHeadAcc zero    _           f a                           = ap f a
-  applyHeadAcc (suc k) (ltAcc rec) (prim opNOOP) x               = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) x)
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opDROP) x) _        = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) x)
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opNIP) _) y         = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) y)
-  applyHeadAcc (suc k) (ltAcc rec) (ap (ap (prim opSWAP) f) x) y = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) (ap (ap f y) x))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opEXECUTE) f) x     = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) (ap f x))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opADD) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> l + r) opADD (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opSUB) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> l - r) opSUB (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opMUL) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> l * r) opMUL (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opQUOT) a) b        = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> split2 r (\ r0 r1 -> if r0 == 0 then 0 else hsQuot l r1)) opQUOT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opMOD) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> split2 r (\ r0 r1 -> if r0 == 0 then 0 else hsRem l r1)) opMOD (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opARSHIFT) a) b     = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> hsShiftR l (clamp62 r)) opARSHIFT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opLSHIFT) a) b      = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> hsShiftL l (clamp62 r)) opLSHIFT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opLT) a) b          = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyCmpOp (\ l r -> l < r) opLT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opEQ) a) b          = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyCmpOp (\ l r -> l == r) opEQ (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  {-# CATCHALL #-}
-  applyHeadAcc (suc _) (ltAcc _)   f a                           = ap f a
-
-unwind : Nat -> Heap -> Heap
-unwind k h = withDupNat (dupNat k) (\ k0 k1 eq -> unwindAcc k0 (substLtAcc eq (mkLtAcc k1)) h)
-
-applyHead : Nat -> Heap -> Heap -> Heap
-applyHead k f a = withDupNat (dupNat k) (\ k0 k1 eq -> applyHeadAcc k0 (substLtAcc eq (mkLtAcc k1)) f a)
-
-
-
-
--- No standard library dependency: define the empty type locally.
-data ⊥ : Set where
-
-------------------------------------------------------------------------
--- Small utilities
-------------------------------------------------------------------------
-
-infixr 9 _∘ᶠ_
-
-¬_ : Set → Set
-¬ P = P → ⊥
-
-cong : {A B : Set} {x y : A} (f : A → B) → x ≡ y → f x ≡ f y
-cong f refl = refl
-
-cong₂ : {A B C : Set} (f : A → B → C) {a a′ : A} {b b′ : B} →
-        a ≡ a′ → b ≡ b′ → f a b ≡ f a′ b′
-cong₂ f refl refl = refl
-
-sym : {A : Set} {x y : A} → x ≡ y → y ≡ x
-sym refl = refl
-
-trans : {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
-trans refl q = q
-
-idᶠ : {A : Set} → A → A
-idᶠ x = x
-
-_∘ᶠ_ : {A B C : Set} → (B → C) → (A → B) → A → C
-(g ∘ᶠ f) x = g (f x)
-
-record Iso (A B : Set) : Set where
-  constructor iso
-  field
-    to       : A → B
-    from     : B → A
-    from-to  : (x : A) → from (to x) ≡ x
-    to-from  : (y : B) → to (from y) ≡ y
-open Iso public
-
-infixr 5 _∷ᵥ_
-
-data Vec (A : Set) : Nat → Set where
-  []ᵥ : Vec A zero
-  _∷ᵥ_ : {n : Nat} → A → Vec A n → Vec A (suc n)
-
-replicateVec : {A : Set} → (n : Nat) → A → Vec A n
-replicateVec zero x = []ᵥ
-replicateVec (suc n) x = x ∷ᵥ replicateVec n x
-
-tabulateVec : {A : Set} → (n : Nat) → (Nat → A) → Vec A n
-tabulateVec zero f = []ᵥ
-tabulateVec (suc n) f = f zero ∷ᵥ tabulateVec n (λ i → f (suc i))
-
-lookupVecOr : {A : Set} {n : Nat} → A → Nat → Vec A n → A
-lookupVecOr fallback zero []ᵥ = fallback
-lookupVecOr fallback zero (x ∷ᵥ xs) = x
-lookupVecOr fallback (suc i) []ᵥ = fallback
-lookupVecOr fallback (suc i) (x ∷ᵥ xs) = lookupVecOr fallback i xs
-
 ------------------------------------------------------------------------
 -- SIGNED INTEGER CORE
 --
@@ -571,6 +366,215 @@ module IntegerArithmetic where
   intMultiply-example-positive = refl
 
 open IntegerArithmetic public
+
+
+pfNOOP : ∀ {a : Set} -> a -> a
+pfNOOP x = x
+
+pfDROP : ∀ {a b : Set} -> a -> b -> a
+pfDROP kept _ = kept
+
+pfNIP : ∀ {a b : Set} -> a -> b -> b
+pfNIP _ top = top
+
+pfSWAP : ∀ {a b c : Set} -> (a -> b -> c) -> b -> a -> c
+pfSWAP fn b a = fn a b
+
+pfEXECUTE : ∀ {a b : Set} -> (a -> b) -> a -> b
+pfEXECUTE fn arg = hsBangApp fn arg
+
+clampShiftAff : Int -> Int -> Int -> Int
+clampShiftAff s0 s1 s2 =
+  if intLessThan s0 (pos zero) then pos zero
+  else if intLessThan (pos 62) s1 then pos 62
+  else s2
+
+pfARSHIFT : Int -> Int -> Int -> Int -> Int
+pfARSHIFT x s0 s1 s2 = hsShiftR x (clampShiftAff s0 s1 s2)
+
+pfLSHIFT : Int -> Int -> Int -> Int -> Int
+pfLSHIFT x s0 s1 s2 = hsShiftL x (clampShiftAff s0 s1 s2)
+
+pfMOD : Int -> Int -> Int -> Int
+pfMOD a b0 b1 = if intEqual b0 (pos zero) then pos zero else hsRem a b1
+
+clamp62 : Int -> Int
+clamp62 s = split3 s clampShiftAff
+
+data Op : Set where
+  opNOOP opDROP opNIP opSWAP opEXECUTE opADD opSUB opMUL opQUOT opMOD opARSHIFT opLSHIFT opLT opEQ : Op
+
+data Heap : Set where
+  ap   : Heap -> Heap -> Heap
+  val  : Int -> Heap
+  prim : Op -> Heap
+  ind  : Heap -> Heap
+
+record DupNat : Set where
+  no-eta-equality; pattern
+  constructor mkDupNat
+  field
+    dn0  : Nat
+    dn1  : Nat
+    dnEq : dn1 ≡ dn0
+
+withDupNat : ∀ {@0 a : Set} -> DupNat -> (∀ (k0 k1 : Nat) -> k1 ≡ k0 -> a) -> a
+withDupNat (mkDupNat k0 k1 eq) cont = cont k0 k1 eq
+
+congSuc : ∀ {a b : Nat} -> a ≡ b -> suc a ≡ suc b
+congSuc refl = refl
+
+dupNat : Nat -> DupNat
+dupNat zero    = mkDupNat zero zero refl
+dupNat (suc n) = withDupNat (dupNat n) (\ a b eq -> mkDupNat (suc a) (suc b) (congSuc eq))
+
+infix 4 _<ℕ_
+
+data _<ℕ_ : Nat -> Nat -> Set where
+  z<s : ∀ {n} -> zero <ℕ suc n
+  s<s : ∀ {m n} -> m <ℕ n -> suc m <ℕ suc n
+
+data LtAcc (n : Nat) : Set where
+  ltAcc : (∀ {m} -> m <ℕ n -> LtAcc m) -> LtAcc n
+
+absurdZeroLt : ∀ {m} -> m <ℕ zero -> LtAcc m
+absurdZeroLt ()
+
+stepLtAcc : ∀ {n} -> LtAcc n -> LtAcc (suc n)
+stepLtAcc {n} (ltAcc rec) = ltAcc aux
+  where
+    aux : ∀ {m} -> m <ℕ suc n -> LtAcc m
+    aux z<s       = ltAcc absurdZeroLt
+    aux (s<s m<n) = stepLtAcc (rec m<n)
+
+mkLtAcc : (n : Nat) -> LtAcc n
+mkLtAcc zero    = ltAcc absurdZeroLt
+mkLtAcc (suc n) = stepLtAcc (mkLtAcc n)
+
+substLtAcc : ∀ {a b : Nat} -> a ≡ b -> LtAcc a -> LtAcc b
+substLtAcc refl acc = acc
+
+record SplitNat (k : Nat) : Set where
+  no-eta-equality; pattern
+  constructor mkSplitNat
+  field
+    spK0  : Nat
+    spK1  : Nat
+    spLt0 : spK0 <ℕ suc k
+    spLt1 : spK1 <ℕ suc k
+
+withSplitNat : ∀ {@0 a : Set} {k : Nat} -> SplitNat k -> (∀ (k0 k1 : Nat) -> k0 <ℕ suc k -> k1 <ℕ suc k -> a) -> a
+withSplitNat (mkSplitNat k0 k1 p0 p1) cont = cont k0 k1 p0 p1
+
+dupNatLt : (n : Nat) -> SplitNat n
+dupNatLt zero    = mkSplitNat zero zero z<s z<s
+dupNatLt (suc n) = withSplitNat (dupNatLt n) (\ k0 k1 p0 p1 -> mkSplitNat (suc k0) (suc k1) (s<s p0) (s<s p1))
+
+mutual
+  unwindAcc : (k : Nat) -> LtAcc k -> Heap -> Heap
+  unwindAcc zero    _           h        = h
+  unwindAcc (suc k) (ltAcc rec) (ind t)  = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) t)
+  unwindAcc (suc k) (ltAcc rec) (ap f a) = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyHeadAcc k0 (rec p0) (unwindAcc k1 (rec p1) f) a)
+  unwindAcc (suc _) (ltAcc _)   (val n)  = val n
+  unwindAcc (suc _) (ltAcc _)   (prim p) = prim p
+
+  applyBinInt : (Int -> Int -> Int) -> Op -> Heap -> Heap -> Heap
+  applyBinInt fn _  (val l) (val r) = val (fn l r)
+  {-# CATCHALL #-}
+  applyBinInt _  op la      rb      = ap (ap (prim op) la) rb
+
+  applyCmpOp : (Int -> Int -> Bool) -> Op -> Heap -> Heap -> Heap
+  applyCmpOp cmp _  (val l) (val r) = prim (if cmp l r then opDROP else opNIP)
+  {-# CATCHALL #-}
+  applyCmpOp _   op la      rb      = ap (ap (prim op) la) rb
+
+  applyHeadAcc : (k : Nat) -> LtAcc k -> Heap -> Heap -> Heap
+  applyHeadAcc zero    _           f a                           = ap f a
+  applyHeadAcc (suc k) (ltAcc rec) (prim opNOOP) x               = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) x)
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opDROP) x) _        = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) x)
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opNIP) _) y         = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) y)
+  applyHeadAcc (suc k) (ltAcc rec) (ap (ap (prim opSWAP) f) x) y = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) (ap (ap f y) x))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opEXECUTE) f) x     = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) (ap f x))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opADD) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt intAdd opADD (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opSUB) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt intSubtract opSUB (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opMUL) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt intMultiply opMUL (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opQUOT) a) b        = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> split2 r (\ r0 r1 -> if intEqual r0 (pos zero) then pos zero else hsQuot l r1)) opQUOT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opMOD) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> split2 r (\ r0 r1 -> if intEqual r0 (pos zero) then pos zero else hsRem l r1)) opMOD (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opARSHIFT) a) b     = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> hsShiftR l (clamp62 r)) opARSHIFT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opLSHIFT) a) b      = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> hsShiftL l (clamp62 r)) opLSHIFT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opLT) a) b          = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyCmpOp intLessThan opLT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opEQ) a) b          = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyCmpOp intEqual opEQ (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
+  {-# CATCHALL #-}
+  applyHeadAcc (suc _) (ltAcc _)   f a                           = ap f a
+
+unwind : Nat -> Heap -> Heap
+unwind k h = withDupNat (dupNat k) (\ k0 k1 eq -> unwindAcc k0 (substLtAcc eq (mkLtAcc k1)) h)
+
+applyHead : Nat -> Heap -> Heap -> Heap
+applyHead k f a = withDupNat (dupNat k) (\ k0 k1 eq -> applyHeadAcc k0 (substLtAcc eq (mkLtAcc k1)) f a)
+
+
+
+
+-- No standard library dependency: define the empty type locally.
+data ⊥ : Set where
+
+------------------------------------------------------------------------
+-- Small utilities
+------------------------------------------------------------------------
+
+infixr 9 _∘ᶠ_
+
+¬_ : Set → Set
+¬ P = P → ⊥
+
+cong : {A B : Set} {x y : A} (f : A → B) → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+cong₂ : {A B C : Set} (f : A → B → C) {a a′ : A} {b b′ : B} →
+        a ≡ a′ → b ≡ b′ → f a b ≡ f a′ b′
+cong₂ f refl refl = refl
+
+sym : {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+trans : {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
+
+idᶠ : {A : Set} → A → A
+idᶠ x = x
+
+_∘ᶠ_ : {A B C : Set} → (B → C) → (A → B) → A → C
+(g ∘ᶠ f) x = g (f x)
+
+record Iso (A B : Set) : Set where
+  constructor iso
+  field
+    to       : A → B
+    from     : B → A
+    from-to  : (x : A) → from (to x) ≡ x
+    to-from  : (y : B) → to (from y) ≡ y
+open Iso public
+
+infixr 5 _∷ᵥ_
+
+data Vec (A : Set) : Nat → Set where
+  []ᵥ : Vec A zero
+  _∷ᵥ_ : {n : Nat} → A → Vec A n → Vec A (suc n)
+
+replicateVec : {A : Set} → (n : Nat) → A → Vec A n
+replicateVec zero x = []ᵥ
+replicateVec (suc n) x = x ∷ᵥ replicateVec n x
+
+tabulateVec : {A : Set} → (n : Nat) → (Nat → A) → Vec A n
+tabulateVec zero f = []ᵥ
+tabulateVec (suc n) f = f zero ∷ᵥ tabulateVec n (λ i → f (suc i))
+
+lookupVecOr : {A : Set} {n : Nat} → A → Nat → Vec A n → A
+lookupVecOr fallback zero []ᵥ = fallback
+lookupVecOr fallback zero (x ∷ᵥ xs) = x
+lookupVecOr fallback (suc i) []ᵥ = fallback
+lookupVecOr fallback (suc i) (x ∷ᵥ xs) = lookupVecOr fallback i xs
 
 ------------------------------------------------------------------------
 -- FINITE LIST COMPUTATION
