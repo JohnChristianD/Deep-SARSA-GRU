@@ -2961,7 +2961,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   reLULSTMCellFactor :
     Rational → Rational → Rational → Rational → Rational
   reLULSTMCellFactor forgetBound inputBound recurrentBound outputBound =
-    forgetBound +
+    forgetBound +ℚ
       ((inputBound *ℚ recurrentBound) *ℚ outputBound)
 
   reLULSTMQuadranceRate :
