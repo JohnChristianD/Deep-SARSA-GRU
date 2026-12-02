@@ -934,7 +934,8 @@ module ReflectionAudit where
 
   checkSingleFn : Name -> TC (List Occur)
   checkSingleFn fn =
-    getDefinition fn >>=TC \ d -> caseDef d
+    Agda.Builtin.Reflection.withReconstructed True (getDefinition fn)
+      >>=TC \ d -> caseDef d
     where
       caseDef : Definition -> TC (List Occur)
       caseDef (function cs) with auditTopClauses cs
