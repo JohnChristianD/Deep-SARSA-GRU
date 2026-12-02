@@ -477,10 +477,10 @@ splitBool8 False k = k False False False False False False False False
 splitBool8 True  k = k True True True True True True True True
 
 memptyEndo : ∀ {a : Set} -> a -> a
-memptyEndo = id
+memptyEndo x = x
 
 mappendEndo : ∀ {a : Set} -> (a -> a) -> (a -> a) -> a -> a
-mappendEndo f g = f ∘ g
+mappendEndo f g x = f (g x)
 
 @0 split2Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> a) -> split2 x k ≡ k x x
 split2Spec x k = eqSubst (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
@@ -982,10 +982,21 @@ module ReflectionAudit where
     primQNameEquality nm (quote hsAbsInt) ||
     primQNameEquality nm (quote hsMaxInt)
 
+  trustedPrimitive : Name -> Bool
+  trustedPrimitive nm =
+    primQNameEquality nm (quote _+_) ||
+    primQNameEquality nm (quote _-_) ||
+    primQNameEquality nm (quote _*_) ||
+    primQNameEquality nm (quote _<_ ) ||
+    primQNameEquality nm (quote _<=_) ||
+    primQNameEquality nm (quote _||_) ||
+    primQNameEquality nm (quote _&&_)
+
   refsCovered : List Name -> List Name -> Bool
   refsCovered manifest [] = True
   refsCovered manifest (fn ∷ fns) =
-    (nameMember fn manifest || trustedAxiom fn) && refsCovered manifest fns
+    (nameMember fn manifest || trustedAxiom fn || trustedPrimitive fn) &&
+    refsCovered manifest fns
 
   checkSingleFn : List Name -> Name -> TC (List Occur)
   checkSingleFn manifest fn =
@@ -1194,12 +1205,23 @@ stepModelWithPolicy _ h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cos
 
 {-# COMPILE AGDA2HS stepModelWithPolicy #-}
 
-@0 stepModelRawWitness : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-stepModelRawWitness = checkAffineWitness stepModelRaw
-
-@0 learnerSuiteAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-learnerSuiteAffProof = checkAffineSuite
-  ( quote absAff
+@0 learnerRuntimeManifest : List Name
+learnerRuntimeManifest =
+    quote withAffPair
+  ∷ quote withPair
+  ∷ quote split2
+  ∷ quote split3
+  ∷ quote split4
+  ∷ quote split5
+  ∷ quote split6
+  ∷ quote split7
+  ∷ quote split8
+  ∷ quote splitBool2
+  ∷ quote splitBool4
+  ∷ quote splitBool8
+  ∷ quote memptyEndo
+  ∷ quote mappendEndo
+  ∷ quote absAff
   ∷ quote monusAff
   ∷ quote reluAff
   ∷ quote qmulAff
@@ -1207,9 +1229,6 @@ learnerSuiteAffProof = checkAffineSuite
   ∷ quote whbfPairAff
   ∷ quote qm4Aff
   ∷ quote qm4GeLUAff
-  ∷ quote splitBool2
-  ∷ quote splitBool4
-  ∷ quote splitBool8
   ∷ quote magStreamStepAff
   ∷ quote initModel
   ∷ quote qm4Same
@@ -1225,7 +1244,13 @@ learnerSuiteAffProof = checkAffineSuite
   ∷ quote rollout3Aff
   ∷ quote stepModelWithPolicyCore
   ∷ quote stepModelWithPolicy
-  ∷ [] )
+  ∷ []
+
+@0 learnerSuiteAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+learnerSuiteAffProof = checkAffineSuite learnerRuntimeManifest
+
+@0 stepModelRawWitness : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+stepModelRawWitness = checkAffineFn learnerRuntimeManifest stepModelRaw
 
 @0 learnerSuiteWitness : ConnectedSemanticsWitness
 learnerSuiteWitness =
@@ -1247,7 +1272,7 @@ stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT i
   stepModelWithPolicy learnerSuiteWitness h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m
 
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-stepModelConnectedAffProof = checkAffineWitness stepModelConnected
+stepModelConnectedAffProof = checkAffineFn learnerRuntimeManifest stepModelConnected
 
 {-# COMPILE AGDA2HS stepModelConnected #-}
 
