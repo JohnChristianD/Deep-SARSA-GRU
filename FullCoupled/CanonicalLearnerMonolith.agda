@@ -5,6 +5,7 @@
 --no-eta-equality
 --no-projection-like
 --exact-split
+--no-auto-inline
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -191,7 +192,7 @@ boundedMarkovUnifCont zero p q eq = congIfBool (eq zero zLe)
 boundedMarkovUnifCont (suc h) p q eq
   with boundedAffineMarkov h p | boundedAffineMarkov h q | boundedMarkovUnifCont h p q (\ k le -> eq k (leStep le))
 ... | someNat k | ._ | refl = refl
-... | noneNat   | ._ | refl = congIfBool (eq (suc h) (leStep (leRefl h)))
+... | noneNat   | ._ | refl = congIfBool (eq (suc h) (leRefl (suc h)))
 
 -- TypeTopology-style finite-horizon Bellman backward induction selector (affine spec)
 bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
