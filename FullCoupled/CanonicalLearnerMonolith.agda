@@ -894,9 +894,10 @@ module ReflectionAudit where
           (cc , cok) = auditClausesVec cs
       in (vecAdd ec cc , eok && cok)
     auditTermVec (lit _)       = ([] , True)
-    auditTermVec (meta _ es)   = auditElimsVec es
-    auditTermVec unknown       = ([] , True)
-    auditTermVec (reflPi _ _)  = ([] , True)
+    -- Unresolved metas and unknown syntax cannot certify affine use.
+    auditTermVec (meta _ _)     = ([] , False)
+    auditTermVec unknown        = ([] , False)
+    auditTermVec (reflPi _ _)   = ([] , True)
     auditTermVec (agda-sort _) = ([] , True)
 
     auditElimsVec : List (Arg Term) -> (List Nat × Bool)
@@ -942,7 +943,7 @@ module ReflectionAudit where
         typeError
           ( strErr "Affine violation in "
           ∷ strErr (primShowQName fn)
-          ∷ strErr ": @ω binder used >1 time or forbidden dupInt!"
+          ∷ strErr ": affine occurrence violation, unresolved meta/unknown syntax, or forbidden dupInt"
           ∷ [] )
       ... | (occs , True)  = returnTC occs
       caseDef (data-type _ _)   = typeError (strErr "Expected function definition for affine check" ∷ [])
