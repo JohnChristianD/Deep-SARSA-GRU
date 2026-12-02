@@ -590,7 +590,7 @@ magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr e
                      denominator = hsMaxInt 1 (velocityNext + epsilon)
                      normalized = hsQuot (hsShiftL gForUpdate s0) denominator
                      update = qmulAff s2 lr normalized
-                 in (w2 + update , velocityNext))))))
+                 in (w2 + update , velocityNext)))))))
 
 {-# COMPILE AGDA2HS absAff #-}
 {-# COMPILE AGDA2HS monusAff #-}
