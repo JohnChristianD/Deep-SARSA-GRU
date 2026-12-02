@@ -1398,6 +1398,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   pointQuadrance₂ p q = quadrance₂ (difference₂ p q)
 
   record SpaceVector₃ : Set where
+    no-eta-equality; pattern
     constructor spaceVector₃
     field
       vx₃ vy₃ vz₃ : Rational
@@ -1440,6 +1441,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   ----------------------------------------------------------------------
 
   record RationalEMField : Set where
+    no-eta-equality; pattern
     constructor emField
     field
       electricPart magneticPart : SpaceVector₃
