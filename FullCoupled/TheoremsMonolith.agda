@@ -3004,16 +3004,16 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       candidateEquation : (t : Nat) (s : ReLULSTMState) →
         hiddenState (transition t s) ≡
         outputGate *ℚ reLU
-          (forgetGate *ℚ cellState s +
+          (forgetGate *ℚ cellState s +ℚ
            inputGate *ℚ reLU
-             (inputOperator *ℚ inputStream t +
+             (inputOperator *ℚ inputStream t +ℚ
               recurrentOperator *ℚ hiddenState s))
 
       cellEquation : (t : Nat) (s : ReLULSTMState) →
         cellState (transition t s) ≡
-        forgetGate *ℚ cellState s +
+        forgetGate *ℚ cellState s +ℚ
         inputGate *ℚ reLU
-          (inputOperator *ℚ inputStream t +
+          (inputOperator *ℚ inputStream t +ℚ
            recurrentOperator *ℚ hiddenState s)
 
       stateQuadrance : ReLULSTMState → ReLULSTMState → Rational
