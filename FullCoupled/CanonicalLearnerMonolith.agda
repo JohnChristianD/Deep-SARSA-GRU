@@ -619,6 +619,12 @@ magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v _ _ grad1 x1 lr epsilo
 {-# COMPILE AGDA2HS reluAff #-}
 {-# COMPILE AGDA2HS qmulAff #-}
 {-# COMPILE AGDA2HS bdivAff #-}
+{-# COMPILE AGDA2HS intMax #-}
+{-# COMPILE AGDA2HS intMin #-}
+{-# COMPILE AGDA2HS absInt #-}
+{-# COMPILE AGDA2HS expectedSarsa4 #-}
+{-# COMPILE AGDA2HS streamingPeakStep #-}
+{-# COMPILE AGDA2HS streamingNormalizeQ26 #-}
 {-# COMPILE AGDA2HS whbfPairAff #-}
 {-# COMPILE AGDA2HS qm4Aff #-}
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
@@ -683,19 +689,19 @@ qm4GeLUSame q1 s v7 =
       qm4GeLUAff q1a q1b q1c q1d q1e s a b c d e f g))
 
 magStep4 : Int -> Int -> Int -> Int -> Bool -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> (Int × Int)
-magStep4 s5 b l2d l2k lc w v g0 x0 g1 x1 lr iv =
+magStep4 s5 b l2d l2k lc w v g0 x0 g1 x1 lr epsilonQ =
   split5 s5 (\ sa sb sc sd se ->
-    magStreamStepAff sa sb sc sd se b l2d l2k lc w v g0 x0 g1 x1 lr iv 28 optCert)
+    magStreamStepAff sa sb sc sd se b l2d l2k lc w v g0 x0 g1 x1 lr epsilonQ 28 optCert)
 
 stepModelRaw :
   Hyper -> Model -> Bool ->
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model
 stepModelRaw
-  (MkHyper q1 sh _ _ _ lrSh betaQ l2KeepQ _ _ _ gammaQ munchSh _ noisySh)
+  (MkHyper q1 sh _ _ _ lrSh betaQ l2KeepQ epsilonQ _ ts5Pct gammaQ munchSh _ noisySh)
   (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c _)
   l2Coupled
-  x0 x1 eIn eOut r3 lpi advM piB vNext aNext mNext tau omTau cosT invMad invVel =
+  x0 x1 eIn eOut r3 lpi advM piB vNext aNext mNext tau omTau cosT invMad _legacyInvVel =
   splitBool8 l2Coupled (\ lc0 lc1 lc2 lc3 lc4 lc5 lc6 lc7 ->
   split7 sh (\ sA sB sC sD sE sF sMag ->
   split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
@@ -704,7 +710,7 @@ stepModelRaw
   split2 l2KeepQ (\ l2kA l2kB ->
   split8 l2kA (\ l0 l1 l2 l3 l4 l5 l6 l7 ->
   split8 (q1h - l2kB) (\ d0 d1 d2 d3 d4 d5 d6 d7 ->
-  split8 invVel (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 iv7 ->
+  split8 epsilonQ (\ eps0 eps1 eps2 eps3 eps4 eps5 eps6 eps7 ->
   split3 (hsShiftR q1a lrSh) (\ lrA lrB lr2raw ->
   split6 (hsShiftR lr2raw 1) (\ lr2a lr2b lr2c lr2d lr2e lr2f ->
   split2 x0 (\ x0a x0b ->
@@ -745,14 +751,14 @@ stepModelRaw
   split2 sF (\ sF0 sF1 ->
   split5 (if 0 < cLin2 then qmulAff sF0 dH0 ogb else 0) (\ dC0 dC1 dC2 dC3 dC4 ->
   split6 (qmulAff sF1 dC0 igb) (\ dRn0 dRn1 dRn2 dRn3 dRn4 dRn5 ->
-  withPair (magStep4 sm0 b0 d0 l0 lc0 vwc  vwv  dk1  hIqn2 dk2  hIqn3 lrA  iv0) (\ vwn  vwvn  ->
-  withPair (magStep4 sm1 b1 d1 l1 lc1 awc  awv  dk3  hIqn4 dk4  hIqn5 lrB  iv1) (\ awn  awvn  ->
-  withPair (magStep4 sm2 b2 d2 l2 lc2 wic  wiv  dRn0 f0e   dRn1 f0f   lr2a iv2) (\ win  wivn  ->
-  withPair (magStep4 sm3 b3 d3 l3 lc3 k0c  kv0  dRn2 wx0b  dRn3 wx0c  lr2b iv3) (\ k0n  kv0n  ->
-  withPair (magStep4 sm4 b4 d4 l4 lc4 k1c  kv1  dRn4 f1b   dRn5 f1c   lr2c iv4) (\ k1n  kv1n  ->
-  withPair (magStep4 sm5 b5 d5 l5 lc5 wigb wigv dC1  rnb   dC2  rnc   lr2d iv5) (\ wign wigvn ->
-  withPair (magStep4 sm6 b6 d6 l6 lc6 wfgb wfgv dC3  cb    dC4  cc    lr2e iv6) (\ wfgn wfgvn ->
-  withPair (magStep4 sm7 b7 d7 l7 lc7 wogb wogv dH1  cNxt1 dH2  cNxt2 lr2f iv7) (\ wogn wogvn ->
+  withPair (magStep4 sm0 b0 d0 l0 lc0 vwc  vwv  dk1  hIqn2 dk2  hIqn3 lrA  eps0) (\ vwn  vwvn  ->
+  withPair (magStep4 sm1 b1 d1 l1 lc1 awc  awv  dk3  hIqn4 dk4  hIqn5 lrB  eps1) (\ awn  awvn  ->
+  withPair (magStep4 sm2 b2 d2 l2 lc2 wic  wiv  dRn0 f0e   dRn1 f0f   lr2a eps2) (\ win  wivn  ->
+  withPair (magStep4 sm3 b3 d3 l3 lc3 k0c  kv0  dRn2 wx0b  dRn3 wx0c  lr2b eps3) (\ k0n  kv0n  ->
+  withPair (magStep4 sm4 b4 d4 l4 lc4 k1c  kv1  dRn4 f1b   dRn5 f1c   lr2c eps4) (\ k1n  kv1n  ->
+  withPair (magStep4 sm5 b5 d5 l5 lc5 wigb wigv dC1  rnb   dC2  rnc   lr2d eps5) (\ wign wigvn ->
+  withPair (magStep4 sm6 b6 d6 l6 lc6 wfgb wfgv dC3  cb    dC4  cc    lr2e eps6) (\ wfgn wfgvn ->
+  withPair (magStep4 sm7 b7 d7 l7 lc7 wogb wogv dH1  cNxt1 dH2  cNxt2 lr2f eps7) (\ wogn wogvn ->
     hsSeq hNxtB
       (MkModel
         k0n  kv0n  k1n  kv1n
@@ -801,7 +807,10 @@ stepModelWithPolicyCore :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model -> Model
 stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
-  let aNext = bellmanSelectListAff (q0 ∷ q1 ∷ q2 ∷ q3 ∷ [])
+  -- q0..q3 are next-state dueling advantages. Expected SARSA returns
+  -- their epsilon-greedy expected advantage, not an argmax action index.
+  -- mNext is the corresponding dueling mean-advantage baseline.
+  let aNext = expectedSarsa4 (qOne h) (ts5Pct h) q0 q1 q2 q3
       kSafe = boundedMarkovListAff (b0 ∷ b1 ∷ b2 ∷ b3 ∷ [])
   in mappendEndo memptyEndo
        (\ cur -> stepModelRaw h cur l2Coupled x0 x1 eIn eOut r3 lpi advM (piB + kSafe) vNext aNext mNext tau omTau cosT invMad invVel)
@@ -1171,6 +1180,12 @@ learnerSuiteAffProof = checkAffineSuite
   ∷ quote reluAff
   ∷ quote qmulAff
   ∷ quote bdivAff
+  ∷ quote intMax
+  ∷ quote intMin
+  ∷ quote absInt
+  ∷ quote expectedSarsa4
+  ∷ quote streamingPeakStep
+  ∷ quote streamingNormalizeQ26
   ∷ quote whbfPairAff
   ∷ quote qm4Aff
   ∷ quote qm4GeLUAff
