@@ -542,8 +542,8 @@ whbfPairAff x0a x1a x0b x1b = (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
 
 qm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4Aff q1a q1b q1c q1d q1e x0 x1 x2 x3 x4 x5 x6 =
-  let d0 = hsSelectInt (x0 < q1a) (x1 - q1c) (q1b - q1c)
-      d1 = hsSelectInt (x2 < q1d) (x3 - 67108864) (q1e - 67108864)
+  let d0 = hsSelectInt (x0 < q1a) x1 q1b - q1c
+      d1 = hsSelectInt (x2 < q1d) x3 q1e - 67108864
       sq = hsShiftR (d0 * d1) 27
   in split3 x4 (\ x4a x4b x4c ->
        split2 x5 (\ x5a x5b ->
