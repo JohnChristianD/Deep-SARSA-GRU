@@ -1602,17 +1602,17 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   spreadPolynomial zero s = 0ℚ
   spreadPolynomial (suc zero) s = s
   spreadPolynomial (suc (suc n)) s =
-    ((twoRational *ℚ s) +
-      ((twoRational *ℚ (1ℚ -ℚ (twoRational *ℚ s))) *
-        spreadPolynomial (suc n) s)) -
+    ((twoRational *ℚ s) +ℚ
+      ((twoRational *ℚ (1ℚ -ℚ (twoRational *ℚ s))) *ℚ
+        spreadPolynomial (suc n) s)) -ℚ
     spreadPolynomial n s
 
   spreadPolynomial-step :
     (n : Nat) (s : Rational) →
     spreadPolynomial (suc (suc n)) s ≡
-      ((twoRational *ℚ s) +
-        ((twoRational *ℚ (1ℚ -ℚ (twoRational *ℚ s))) *
-          spreadPolynomial (suc n) s)) -
+      ((twoRational *ℚ s) +ℚ
+        ((twoRational *ℚ (1ℚ -ℚ (twoRational *ℚ s))) *ℚ
+          spreadPolynomial (suc n) s)) -ℚ
       spreadPolynomial n s
   spreadPolynomial-step n s = refl
 
