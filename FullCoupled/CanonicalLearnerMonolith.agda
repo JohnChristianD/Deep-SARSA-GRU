@@ -586,18 +586,17 @@ magStreamStepAff s0 s1 s2 s3 _ betaQ _ l2KeepQ False w v grad0 x0 grad1 x1 lr ep
       in (retained + update , velocityNext)))
 magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr epsilon sh _ =
   split2 s1 (\ s1a s1b ->
-    split3 w (\ w0 w1 w2 ->
-      split2 l2DecayQ (\ d0 d1 ->
-        let g = qmulAff s1a grad1 x1 - qmulAff s4 d1 w1
-        in split2 g (\ gForAbs gForUpdate ->
-          let absG = absAff gForAbs
-              betaV = qmulAff s1b betaQ v
-              velocityNext = hsSelectInt (betaV < absG) absG betaV
-              rawDenominator = velocityNext + epsilon
-              denominator = hsSelectInt (rawDenominator < 1) 1 rawDenominator
-              normalized = hsQuot (hsShiftL gForUpdate s0) denominator
-              update = qmulAff s2 lr normalized
-          in (w2 + update , velocityNext)))))
+    split2 w (\ wForDecay wForUpdate ->
+      let g = qmulAff s1a grad1 x1 - qmulAff s4 l2DecayQ wForDecay
+      in split2 g (\ gForAbs gForUpdate ->
+        let absG = absAff gForAbs
+            betaV = qmulAff s1b betaQ v
+            velocityNext = hsSelectInt (betaV < absG) absG betaV
+            rawDenominator = velocityNext + epsilon
+            denominator = hsSelectInt (rawDenominator < 1) 1 rawDenominator
+            normalized = hsQuot (hsShiftL gForUpdate s0) denominator
+            update = qmulAff s2 lr normalized
+        in (wForUpdate + update , velocityNext))))
 
 {-# COMPILE AGDA2HS absAff #-}
 {-# COMPILE AGDA2HS monusAff #-}
