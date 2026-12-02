@@ -6,7 +6,6 @@
 --no-projection-like
 --exact-split
 --no-fast-reduce
---auto-inline
 --guardedness
 --without-K
 #-}
@@ -17,34 +16,30 @@ module TheoremsMonolith where
 open import Agda.Builtin.Nat public
 open import Agda.Builtin.Int public
 open import Agda.Builtin.Bool public
-
 -- Minimal boolean eliminator: Agda.Builtin.Bool exposes constructors only.
 if_then_else_ : {A : Set} -> Bool -> A -> A -> A
 if true  then yes else no = yes
 if false then yes else no = no
+
 open import Agda.Builtin.List public
 open import Agda.Builtin.Maybe public
 open import Agda.Builtin.Sigma public
 open import Agda.Builtin.Equality public
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Coinduction public
-
--- Local product type, declared before the primitive bindings that use it.
-infixr 3 _×_
-
-record _×_ (A B : Set) : Set where
-  no-eta-equality
-  pattern
-  constructor pair
-  field
-    fst : A
-    snd : B
-open _×_ public
+open import Agda.Builtin.Sigma public
+open import Agda.Builtin.Unit public
+open import Agda.Builtin.String
+open import Agda.Builtin.Reflection public
 
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
 import qualified Prelude as RawPrelude
 #-}
+
+-- ============================================================================
+-- PART I. RUNTIME FFI PRIMITIVES & AFFINE PRODUCT (EXTRACTED BY AGDA2HS)
+-- ============================================================================
 
 postulate
   hsShiftR  : Int -> Int -> Int
@@ -54,6 +49,8 @@ postulate
   hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
+
+  @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
 
 {-# COMPILE AGDA2HS hsShiftR  existing-class #-}
 {-# COMPILE AGDA2HS hsShiftL  existing-class #-}
@@ -80,504 +77,326 @@ dupInt :: Int -> (Int, Int)
 dupInt x = (x, x)
 #-}
 
--- 1. Stock Agda2HS-Compatible (--with-K) Impredicative Set0 Codes via Confluent Depth Rewriting
-data Depth : Set where
-  dZero : Depth
-  dSuc  : Depth -> Depth
-
-data Ty : Set where
-  tInt  : Ty
-  tVar  : Depth -> Ty
-  tArr  : Ty -> Ty -> Ty
-  tProd : Ty -> Ty -> Ty
-  tAll  : Ty -> Ty
-
-data Env : Set where
-  nil  : Env
-  cons : Ty -> Env -> Env
-
-lookupTy : Depth -> Env -> Ty
-lookupTy _        nil          = tInt
-lookupTy dZero    (cons h _)   = h
-lookupTy (dSuc n) (cons _ rst) = lookupTy n rst
-
-postulate
-  @0 El     : Depth -> Env -> Ty -> Set
-  @0 elZero : ∀ e c -> El dZero e c ≡ Int
-  @0 elInt  : ∀ d e -> El (dSuc d) e tInt ≡ Int
-  @0 elArr  : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
-  @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ (El d e a × El d e b)
-  @0 elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
-  @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
-{-# REWRITE elZero elInt elArr elProd elVar elAll #-}
-
--- 2. Consistent Forster (2022) Step-Indexed CT + SMN + Canonical Double-Negated CT & DC (Zero MP)
-data Bot : Set where
-
-Not : Set -> Set
-Not p = p -> Bot
-
-DNeg : Set -> Set
-DNeg p = Not (Not p)
-
-record Exists (dom : Set) (pred : dom -> Set) : Set where
-  no-eta-equality
-  constructor witness
-  field
-    val : dom
-    prf : pred val
-
-data StepRes : Set where
-  halt : Int -> StepRes
-  loop : StepRes
-
-postulate
-  @0 qStep    : Int -> Int -> Int -> StepRes
-  @0 qSmn     : Int -> Int -> Int
-  @0 qPair    : Int -> Int -> Int
-  @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
-  @0 canonCT  : ∀ (f : Int -> Int) ->
-                (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
-  @0 canonDC  : ∀ {@0 a : Set} (r : a -> a -> Set) (x0 : a) ->
-                (∀ x -> Exists a (\ y -> r x y)) ->
-                (Exists (Nat -> a) (\ seqFn -> (seqFn zero ≡ x0) × (∀ n -> r (seqFn n) (seqFn (suc n)))))
-{-# REWRITE qStepSmn #-}
-
--- 3. Faithful Trebor-Huang/agda-linear (types.agda + linear.agda) Extended to Affine Zeilberger
-data Polarity : Set where
-  pos : Polarity
-  neg : Polarity
-
-infixr 7 _⊗_ _⊕_ _&_ _⅋_
-infix  8 ↑_ ↓_ ¬⁺_ ¬⁻_
-
-data 𝕋 : Polarity -> Set where
-  _⊗_       : 𝕋 pos -> 𝕋 pos -> 𝕋 pos
-  _⊕_       : 𝕋 pos -> 𝕋 pos -> 𝕋 pos
-  _&_       : 𝕋 neg -> 𝕋 neg -> 𝕋 neg
-  _⅋_       : 𝕋 neg -> 𝕋 neg -> 𝕋 neg
-  𝟙         : 𝕋 pos
-  𝟘         : 𝕋 pos
-  linTop    : 𝕋 neg
-  linBottom : 𝕋 neg
-  ↑_        : 𝕋 pos -> 𝕋 neg
-  ↓_        : 𝕋 neg -> 𝕋 pos
-  ¬⁺_       : 𝕋 pos -> 𝕋 pos
-  ¬⁻_       : 𝕋 neg -> 𝕋 neg
-
-infix 9 ○_ ●_
-
-data T : Set where
-  ○_ : ∀ {p} -> 𝕋 p -> T
-  ●_ : ∀ {p} -> 𝕋 p -> T
-
-infix 5 :-_
-
-data J : Set where
-  :-_ : T -> J
-  #   : J
-
-data Occur : Set where
-  ■ : Occur
-  □ : Occur
-
-data SplitOcc : Occur -> Occur -> Occur -> Set where
-  spLR : SplitOcc ■ □ ■
-  spRL : SplitOcc □ ■ ■
-  sp00 : SplitOcc □ □ □
-
-infixl 6 _∷ᶜ_
-
-data Ctx : Set where
-  ε    : Ctx
-  _∷ᶜ_ : Ctx -> (T × Occur) -> Ctx
-
-data _∋_ : Ctx -> T -> Set where
-  zVar : ∀ {g t u} -> (g ∷ᶜ (pair t u)) ∋ t
-  sVar : ∀ {g t x u} -> g ∋ t -> (g ∷ᶜ (pair x u)) ∋ t
-
-markVar : ∀ {g t} -> g ∋ t -> Ctx
-markVar (zVar {g} {t})    = g ∷ᶜ (pair t ■)
-markVar (sVar {x = x} ix) = markVar ix ∷ᶜ (pair x □)
-
-data _⊎_≅_ : Ctx -> Ctx -> Ctx -> Set where
-  spNil  : ε ⊎ ε ≅ ε
-  spCons : ∀ {g1 g2 g3 t u1 u2 u3} -> g1 ⊎ g2 ≅ g3 -> SplitOcc u1 u2 u3 ->
-           (g1 ∷ᶜ (pair t u1)) ⊎ (g2 ∷ᶜ (pair t u2)) ≅ (g3 ∷ᶜ (pair t u3))
-
-infix 4 _⊢_
-
-data _⊢_ : Ctx -> J -> Set where
-  var        : ∀ {g t} (ix : g ∋ t) -> markVar ix ⊢ :- t
-  _·_        : ∀ {g1 g2 g3 p} {a : 𝕋 p} -> g1 ⊢ :- (● a) -> g2 ⊢ :- (○ a) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ #
-  affineDrop : ∀ {g j t} -> g ⊢ j -> (g ∷ᶜ (pair t □)) ⊢ j
-  ⊢𝟙         : ε ⊢ :- (○ 𝟙)
-  ⊢linTop    : ∀ {g} -> g ⊢ :- (● linTop)
-  ⊢⊗         : ∀ {g1 g2 g3} {a b : 𝕋 pos} -> g1 ⊢ :- (○ a) -> g2 ⊢ :- (○ b) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ :- (○ (a ⊗ b))
-  ⊢⊕₁        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ a) -> g ⊢ :- (○ (a ⊕ b))
-  ⊢⊕₂        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ b) -> g ⊢ :- (○ (a ⊕ b))
-  ⊢&         : ∀ {g} {a b : 𝕋 neg} -> g ⊢ :- (● a) -> g ⊢ :- (● b) -> g ⊢ :- (● (a & b))
-  ⊢⅋         : ∀ {g} {a b : 𝕋 neg} -> ((g ∷ᶜ (pair (○ (↓ a)) ■)) ∷ᶜ (pair (○ (↓ b)) ■)) ⊢ # -> g ⊢ :- (● (a ⅋ b))
-  ⊢↑         : ∀ {g} {a : 𝕋 pos} -> (g ∷ᶜ (pair (○ a) ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
-  ⊢↓         : ∀ {g} {a : 𝕋 neg} -> (g ∷ᶜ (pair (● a) ■)) ⊢ # -> g ⊢ :- (● (↓ a))
-
--- 4. Strictly Affine Linear Splitting & pForth Words + Total Structural MicroHS Spine Evaluator
-withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
-withPair (pair x y) k = k x y
-
-split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
-split2 x k = withPair (dupInt x) k
-
-split3 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
-split3 x k =
-  split2 x (\ x0 x12 ->
-    split2 x12 (\ x1 x2 -> k x0 x1 x2))
-
-split4 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> a) -> a
-split4 x k =
-  split2 x (\ x01 x23 ->
-    split2 x01 (\ x0 x1 ->
-      split2 x23 (\ x2 x3 -> k x0 x1 x2 x3)))
-
-split5 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> a) -> a
-split5 x k =
-  split2 x (\ x01 x24 ->
-    split2 x01 (\ x0 x1 ->
-      split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
-
-split6 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split6 x k =
-  split2 x (\ x02 x35 ->
-    split3 x02 (\ x0 x1 x2 ->
-      split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
-
-split7 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split7 x k =
-  split2 x (\ x02 x36 ->
-    split3 x02 (\ x0 x1 x2 ->
-      split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
-
-split8 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
-split8 x k =
-  split2 x (\ x03 x47 ->
-    split4 x03 (\ x0 x1 x2 x3 ->
-      split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
-
-------------------------------------------------------------------------
--- SIGNED INTEGER CORE
---
--- Agda.Builtin.Int supplies the canonical signed representation:
---   pos n    represents n
---   negsuc n represents -(n + 1)
---
--- Arithmetic below stays in mathematical Nat/Int.  No machine-cell
--- bound or floating-point conversion enters this layer.
-------------------------------------------------------------------------
-
-module IntegerArithmetic where
-
-  open import Agda.Builtin.Int using (Int; pos; negsuc)
-
-  intFromNat : Nat → Int
-  intFromNat = pos
-
-  intNegate : Int → Int
-  intNegate (pos zero) = pos zero
-  intNegate (pos (suc n)) = negsuc n
-  intNegate (negsuc n) = pos (suc n)
-
-  intAdd : Int → Int → Int
-  intAdd (pos m) (pos n) =
-    pos (Agda.Builtin.Nat._+_ m n)
-  intAdd (pos m) (negsuc n) with Agda.Builtin.Nat._<_ m (suc n)
-  ... | true = negsuc (Agda.Builtin.Nat._-_ n m)
-  ... | false = pos (Agda.Builtin.Nat._-_ m (suc n))
-  intAdd (negsuc m) (pos n) with Agda.Builtin.Nat._<_ n (suc m)
-  ... | true = negsuc (Agda.Builtin.Nat._-_ m n)
-  ... | false = pos (Agda.Builtin.Nat._-_ n (suc m))
-  intAdd (negsuc m) (negsuc n) =
-    negsuc (suc (Agda.Builtin.Nat._+_ m n))
-
-  intSubtract : Int → Int → Int
-  intSubtract x y = intAdd x (intNegate y)
-
-  intMultiply : Int → Int → Int
-  intMultiply (pos m) (pos n) =
-    pos (Agda.Builtin.Nat._*_ m n)
-  intMultiply (pos zero) (negsuc n) = pos zero
-  intMultiply (pos (suc m)) (negsuc n) =
-    negsuc
-      (Agda.Builtin.Nat._-_
-        (Agda.Builtin.Nat._*_ (suc m) (suc n))
-        (suc zero))
-  intMultiply (negsuc m) (pos zero) = pos zero
-  intMultiply (negsuc m) (pos (suc n)) =
-    negsuc
-      (Agda.Builtin.Nat._-_
-        (Agda.Builtin.Nat._*_ (suc m) (suc n))
-        (suc zero))
-  intMultiply (negsuc m) (negsuc n) =
-    pos (Agda.Builtin.Nat._*_ (suc m) (suc n))
-
-  intEqual : Int → Int → Bool
-  intEqual (pos m) (pos n) = Agda.Builtin.Nat._==_ m n
-  intEqual (negsuc m) (negsuc n) = Agda.Builtin.Nat._==_ m n
-  intEqual (pos m) (negsuc n) = false
-  intEqual (negsuc m) (pos n) = false
-
-  intLessThan : Int → Int → Bool
-  intLessThan (pos m) (pos n) = Agda.Builtin.Nat._<_ m n
-  intLessThan (pos m) (negsuc n) = false
-  intLessThan (negsuc m) (pos n) = true
-  intLessThan (negsuc m) (negsuc n) = Agda.Builtin.Nat._<_ n m
-
-  intNegate-involutive : (x : Int) → intNegate (intNegate x) ≡ x
-  intNegate-involutive (pos zero) = refl
-  intNegate-involutive (pos (suc n)) = refl
-  intNegate-involutive (negsuc n) = refl
-
-  intNegate-fromNat-suc :
-    (n : Nat) → intNegate (intFromNat (suc n)) ≡ negsuc n
-  intNegate-fromNat-suc n = refl
-
-  intFromNat-add :
-    (m n : Nat) →
-    intFromNat (Agda.Builtin.Nat._+_ m n) ≡
-    intAdd (intFromNat m) (intFromNat n)
-  intFromNat-add m n = refl
-
-  intFromNat-multiply :
-    (m n : Nat) →
-    intFromNat (Agda.Builtin.Nat._*_ m n) ≡
-    intMultiply (intFromNat m) (intFromNat n)
-  intFromNat-multiply m n = refl
-
-  intAdd-example-positive :
-    intAdd (pos 5) (negsuc 2) ≡ pos 2
-  intAdd-example-positive = refl
-
-  intAdd-example-negative :
-    intAdd (pos 1) (negsuc 2) ≡ negsuc 1
-  intAdd-example-negative = refl
-
-  intMultiply-example-negative :
-    intMultiply (pos 2) (negsuc 2) ≡ negsuc 5
-  intMultiply-example-negative = refl
-
-  intMultiply-example-positive :
-    intMultiply (negsuc 1) (negsuc 2) ≡ pos 6
-  intMultiply-example-positive = refl
-
-open IntegerArithmetic public
-
-
-pfNOOP : ∀ {a : Set} -> a -> a
-pfNOOP x = x
-
-pfDROP : ∀ {a b : Set} -> a -> b -> a
-pfDROP kept _ = kept
-
-pfNIP : ∀ {a b : Set} -> a -> b -> b
-pfNIP _ top = top
-
-pfSWAP : ∀ {a b c : Set} -> (a -> b -> c) -> b -> a -> c
-pfSWAP fn b a = fn a b
-
-pfEXECUTE : ∀ {a b : Set} -> (a -> b) -> a -> b
-pfEXECUTE fn arg = hsBangApp fn arg
-
-clampShiftAff : Int -> Int -> Int -> Int
-clampShiftAff s0 s1 s2 =
-  if intLessThan s0 (pos zero) then pos zero
-  else if intLessThan (pos 62) s1 then pos 62
-  else s2
-
-pfARSHIFT : Int -> Int -> Int -> Int -> Int
-pfARSHIFT x s0 s1 s2 = hsShiftR x (clampShiftAff s0 s1 s2)
-
-pfLSHIFT : Int -> Int -> Int -> Int -> Int
-pfLSHIFT x s0 s1 s2 = hsShiftL x (clampShiftAff s0 s1 s2)
-
-pfMOD : Int -> Int -> Int -> Int
-pfMOD a b0 b1 = if intEqual b0 (pos zero) then pos zero else hsRem a b1
-
-clamp62 : Int -> Int
-clamp62 s = split3 s clampShiftAff
-
-data Op : Set where
-  opNOOP opDROP opNIP opSWAP opEXECUTE opADD opSUB opMUL opQUOT opMOD opARSHIFT opLSHIFT opLT opEQ : Op
-
-data Heap : Set where
-  ap   : Heap -> Heap -> Heap
-  val  : Int -> Heap
-  prim : Op -> Heap
-  ind  : Heap -> Heap
-
-record DupNat : Set where
+record AffPair (a b : Set) : Set where
   no-eta-equality; pattern
-  constructor mkDupNat
+  constructor MkAffPair
   field
-    dn0  : Nat
-    dn1  : Nat
-    dnEq : dn1 ≡ dn0
+    affFst : a
+    affSnd : b
 
-withDupNat : ∀ {@0 a : Set} -> DupNat -> (∀ (k0 k1 : Nat) -> k1 ≡ k0 -> a) -> a
-withDupNat (mkDupNat k0 k1 eq) cont = cont k0 k1 eq
+open AffPair public
 
-congSuc : ∀ {a b : Nat} -> a ≡ b -> suc a ≡ suc b
-congSuc refl = refl
+withAffPair : ∀ {a b c : Set} -> AffPair a b -> (a -> b -> c) -> c
+withAffPair (MkAffPair x y) k = k x y
 
-dupNat : Nat -> DupNat
-dupNat zero    = mkDupNat zero zero refl
-dupNat (suc n) = withDupNat (dupNat n) (\ a b eq -> mkDupNat (suc a) (suc b) (congSuc eq))
+{-# COMPILE AGDA2HS AffPair #-}
+{-# COMPILE AGDA2HS withAffPair #-}
 
-infix 4 _<ℕ_
+-- ============================================================================
+-- PART II. DEMARCATED METATHEORY MODULE (ERASED / COMPILE-TIME ONLY)
+--   1. Depth-Stratified Set0 Codes (Consistent w/ Axiom K & Affine Logic)
+--   2. Positive Intensional Synthetic CT + SMN + Constructive Nat-DC
+--   3. TypeTopology Bounded Affine Markov + Uniform Continuity + Bellman Sel
+--   4. Trebor-Huang agda-linear Extended to Affine Zeilberger + El Bridge
+--   5. Inductive Intuitionistic Tail-Stability Witness over dcNat Trajectories
+-- ============================================================================
 
-data _<ℕ_ : Nat -> Nat -> Set where
-  z<s : ∀ {n} -> zero <ℕ suc n
-  s<s : ∀ {m n} -> m <ℕ n -> suc m <ℕ suc n
+module Metatheory where
 
-data LtAcc (n : Nat) : Set where
-  ltAcc : (∀ {m} -> m <ℕ n -> LtAcc m) -> LtAcc n
+  @0 eqSym : ∀ {a : Set} {x y : a} -> x ≡ y -> y ≡ x
+  eqSym refl = refl
 
-absurdZeroLt : ∀ {m} -> m <ℕ zero -> LtAcc m
-absurdZeroLt ()
+  @0 eqTrans : ∀ {a : Set} {x y z : a} -> x ≡ y -> y ≡ z -> x ≡ z
+  eqTrans refl q = q
 
-stepLtAcc : ∀ {n} -> LtAcc n -> LtAcc (suc n)
-stepLtAcc {n} (ltAcc rec) = ltAcc aux
-  where
-    aux : ∀ {m} -> m <ℕ suc n -> LtAcc m
-    aux z<s       = ltAcc absurdZeroLt
-    aux (s<s m<n) = stepLtAcc (rec m<n)
+  @0 eqCong : ∀ {a b : Set} (f : a -> b) {x y : a} -> x ≡ y -> f x ≡ f y
+  eqCong _ refl = refl
 
-mkLtAcc : (n : Nat) -> LtAcc n
-mkLtAcc zero    = ltAcc absurdZeroLt
-mkLtAcc (suc n) = stepLtAcc (mkLtAcc n)
+  @0 eqSubst : ∀ {a : Set} (p : a -> Set) {x y : a} -> x ≡ y -> p x -> p y
+  eqSubst _ refl px = px
 
-substLtAcc : ∀ {a b : Nat} -> a ≡ b -> LtAcc a -> LtAcc b
-substLtAcc refl acc = acc
+  data Depth : Set where
+    dZero : Depth
+    dSuc  : Depth -> Depth
 
-record SplitNat (k : Nat) : Set where
-  no-eta-equality; pattern
-  constructor mkSplitNat
-  field
-    spK0  : Nat
-    spK1  : Nat
-    spLt0 : spK0 <ℕ suc k
-    spLt1 : spK1 <ℕ suc k
+  @0 dN : Nat -> Depth
+  dN zero    = dZero
+  dN (suc n) = dSuc (dN n)
 
-withSplitNat : ∀ {@0 a : Set} {k : Nat} -> SplitNat k -> (∀ (k0 k1 : Nat) -> k0 <ℕ suc k -> k1 <ℕ suc k -> a) -> a
-withSplitNat (mkSplitNat k0 k1 p0 p1) cont = cont k0 k1 p0 p1
+  data Ty : Set where
+    tInt  : Ty
+    tVar  : Depth -> Ty
+    tArr  : Ty -> Ty -> Ty
+    tProd : Ty -> Ty -> Ty
+    tAll  : Ty -> Ty
 
-dupNatLt : (n : Nat) -> SplitNat n
-dupNatLt zero    = mkSplitNat zero zero z<s z<s
-dupNatLt (suc n) = withSplitNat (dupNatLt n) (\ k0 k1 p0 p1 -> mkSplitNat (suc k0) (suc k1) (s<s p0) (s<s p1))
+  data Env : Set where
+    nil  : Env
+    cons : Ty -> Env -> Env
 
-mutual
-  unwindAcc : (k : Nat) -> LtAcc k -> Heap -> Heap
-  unwindAcc zero    _           h        = h
-  unwindAcc (suc k) (ltAcc rec) (ind t)  = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) t)
-  unwindAcc (suc k) (ltAcc rec) (ap f a) = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyHeadAcc k0 (rec p0) (unwindAcc k1 (rec p1) f) a)
-  unwindAcc (suc _) (ltAcc _)   (val n)  = val n
-  unwindAcc (suc _) (ltAcc _)   (prim p) = prim p
+  lookupTy : Depth -> Env -> Ty
+  lookupTy _        nil          = tInt
+  lookupTy dZero    (cons h _)   = h
+  lookupTy (dSuc n) (cons _ rst) = lookupTy n rst
 
-  applyBinInt : (Int -> Int -> Int) -> Op -> Heap -> Heap -> Heap
-  applyBinInt fn _  (val l) (val r) = val (fn l r)
-  {-# CATCHALL #-}
-  applyBinInt _  op la      rb      = ap (ap (prim op) la) rb
+  postulate
+    @0 El     : Depth -> Env -> Ty -> Set
+    @0 elZero : ∀ e c -> El dZero e c ≡ Int
+    @0 elInt  : ∀ d e -> El (dSuc d) e tInt ≡ Int
+    @0 elArr  : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
+    @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
+    @0 elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
+    @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
+  {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
 
-  applyCmpOp : (Int -> Int -> Bool) -> Op -> Heap -> Heap -> Heap
-  applyCmpOp cmp _  (val l) (val r) = prim (if cmp l r then opDROP else opNIP)
-  {-# CATCHALL #-}
-  applyCmpOp _   op la      rb      = ap (ap (prim op) la) rb
+  data Bot : Set where
 
-  applyHeadAcc : (k : Nat) -> LtAcc k -> Heap -> Heap -> Heap
-  applyHeadAcc zero    _           f a                           = ap f a
-  applyHeadAcc (suc k) (ltAcc rec) (prim opNOOP) x               = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) x)
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opDROP) x) _        = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) x)
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opNIP) _) y         = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) y)
-  applyHeadAcc (suc k) (ltAcc rec) (ap (ap (prim opSWAP) f) x) y = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) (ap (ap f y) x))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opEXECUTE) f) x     = withSplitNat (dupNatLt k) (\ k0 _ p0 _ -> unwindAcc k0 (rec p0) (ap f x))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opADD) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt intAdd opADD (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opSUB) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt intSubtract opSUB (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opMUL) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt intMultiply opMUL (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opQUOT) a) b        = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> split2 r (\ r0 r1 -> if intEqual r0 (pos zero) then pos zero else hsQuot l r1)) opQUOT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opMOD) a) b         = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> split2 r (\ r0 r1 -> if intEqual r0 (pos zero) then pos zero else hsRem l r1)) opMOD (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opARSHIFT) a) b     = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> hsShiftR l (clamp62 r)) opARSHIFT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opLSHIFT) a) b      = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyBinInt (\ l r -> hsShiftL l (clamp62 r)) opLSHIFT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opLT) a) b          = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyCmpOp intLessThan opLT (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  applyHeadAcc (suc k) (ltAcc rec) (ap (prim opEQ) a) b          = withSplitNat (dupNatLt k) (\ k0 k1 p0 p1 -> applyCmpOp intEqual opEQ (unwindAcc k0 (rec p0) a) (unwindAcc k1 (rec p1) b))
-  {-# CATCHALL #-}
-  applyHeadAcc (suc _) (ltAcc _)   f a                           = ap f a
+  Not : Set -> Set
+  Not p = p -> Bot
 
-unwind : Nat -> Heap -> Heap
-unwind k h = withDupNat (dupNat k) (\ k0 k1 eq -> unwindAcc k0 (substLtAcc eq (mkLtAcc k1)) h)
+  DNeg : Set -> Set
+  DNeg p = Not (Not p)
 
-applyHead : Nat -> Heap -> Heap -> Heap
-applyHead k f a = withDupNat (dupNat k) (\ k0 k1 eq -> applyHeadAcc k0 (substLtAcc eq (mkLtAcc k1)) f a)
+  record Exists (dom : Set) (pred : dom -> Set) : Set where
+    no-eta-equality
+    constructor witness
+    field
+      val : dom
+      prf : pred val
 
+  data StepRes : Set where
+    halt : Int -> StepRes
+    loop : StepRes
 
+  -- Positive intensional Synthetic CT (consistent in Intensional MLTT + Axiom K without FunExt/LEM)
+  postulate
+    @0 qStep    : Int -> Int -> Int -> StepRes
+    @0 qSmn     : Int -> Int -> Int
+    @0 qPair    : Int -> Int -> Int
+    @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
+    @0 canonCT  : ∀ (f : Int -> Int) ->
+                  Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x)))
+  {-# REWRITE qStepSmn #-}
 
+  dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
+          (∀ x -> Exists a (\ y -> r x y)) ->
+          Exists (Nat -> a) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r (seqFn n) (seqFn (suc n))))
+  dcNat r x0 step = witness seqFn (MkAffPair refl prfStep)
+    where
+      seqFn : Nat -> _
+      seqFn zero    = x0
+      seqFn (suc n) = Exists.val (step (seqFn n))
 
--- No standard library dependency: define the empty type locally.
-data ⊥ : Set where
+      prfStep : ∀ n -> r (seqFn n) (seqFn (suc n))
+      prfStep n = Exists.prf (step (seqFn n))
 
-------------------------------------------------------------------------
--- Small utilities
-------------------------------------------------------------------------
+  @0 inductiveInvariantDC :
+    ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
+    inv x0 ->
+    (∀ x -> inv x -> inv (stepFn x)) ->
+    (seqFn : Nat -> a) ->
+    seqFn zero ≡ x0 ->
+    (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)) ->
+    ∀ n -> inv (seqFn n)
+  inductiveInvariantDC inv _ x0 initOk _ seqFn eq0 _ zero =
+    eqSubst inv (eqSym eq0) initOk
+  inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
+    eqSubst inv (eqSym (eqStep n))
+      (stepOk (seqFn n) (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
 
-infixr 9 _∘ᶠ_
+  data MaybeNat : Set where
+    noneNat : MaybeNat
+    someNat : Nat -> MaybeNat
 
-¬_ : Set → Set
-¬ P = P → ⊥
+  data LeNat : Nat -> Nat -> Set where
+    zLe : ∀ {n} -> LeNat zero n
+    sLe : ∀ {m n} -> LeNat m n -> LeNat (suc m) (suc n)
 
-cong : {A B : Set} {x y : A} (f : A → B) → x ≡ y → f x ≡ f y
-cong f refl = refl
+  @0 leStep : ∀ {k n} -> LeNat k n -> LeNat k (suc n)
+  leStep zLe     = zLe
+  leStep (sLe p) = sLe (leStep p)
 
-cong₂ : {A B C : Set} (f : A → B → C) {a a′ : A} {b b′ : B} →
-        a ≡ a′ → b ≡ b′ → f a b ≡ f a′ b′
-cong₂ f refl refl = refl
+  @0 leRefl : ∀ n -> LeNat n n
+  leRefl zero    = zLe
+  leRefl (suc n) = sLe (leRefl n)
 
-sym : {A : Set} {x y : A} → x ≡ y → y ≡ x
-sym refl = refl
+  boundedAffineMarkov : Nat -> (Nat -> Bool) -> MaybeNat
+  boundedAffineMarkov zero    p = if p zero then someNat zero else noneNat
+  boundedAffineMarkov (suc h) p with boundedAffineMarkov h p
+  ... | someNat k = someNat k
+  ... | noneNat   = if p (suc h) then someNat (suc h) else noneNat
 
-trans : {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
-trans refl q = q
+  @0 congIfBool : ∀ {a : Set} {b1 b2 : Bool} {x y : a} -> b1 ≡ b2 -> (if b1 then x else y) ≡ (if b2 then x else y)
+  congIfBool refl = refl
 
-idᶠ : {A : Set} → A → A
-idᶠ x = x
+  @0 boundedMarkovUnifCont :
+    ∀ (h : Nat) (p q : Nat -> Bool) ->
+    (∀ (k : Nat) -> LeNat k h -> p k ≡ q k) ->
+    boundedAffineMarkov h p ≡ boundedAffineMarkov h q
+  boundedMarkovUnifCont zero p q eq = congIfBool (eq zero zLe)
+  boundedMarkovUnifCont (suc h) p q eq
+    with boundedAffineMarkov h p | boundedAffineMarkov h q | boundedMarkovUnifCont h p q (\ k le -> eq k (leStep le))
+  ... | someNat k | ._ | refl = refl
+  ... | noneNat   | ._ | refl = congIfBool (eq (suc h) (leRefl (suc h)))
 
-_∘ᶠ_ : {A B C : Set} → (B → C) → (A → B) → A → C
-(g ∘ᶠ f) x = g (f x)
+  bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
+  bellmanSelectAff zero    _ = zero
+  bellmanSelectAff (suc h) f =
+    let bestRest = bellmanSelectAff h f
+    in if f bestRest < f (suc h) then suc h else bestRest
 
-record Iso (A B : Set) : Set where
-  constructor iso
-  field
-    to       : A → B
-    from     : B → A
-    from-to  : (x : A) → from (to x) ≡ x
-    to-from  : (y : B) → to (from y) ≡ y
-open Iso public
+  data Polarity : Set where
+    pos : Polarity
+    neg : Polarity
 
-infixr 5 _∷ᵥ_
+  infixr 7 _⊗_ _⊕_ _&_ _⅋_
+  infix  8 ↑_ ↓_ ¬⁺_ ¬⁻_
 
-data Vec (A : Set) : Nat → Set where
-  []ᵥ : Vec A zero
-  _∷ᵥ_ : {n : Nat} → A → Vec A n → Vec A (suc n)
+  data 𝕋 : Polarity -> Set where
+    _⊗_       : 𝕋 pos -> 𝕋 pos -> 𝕋 pos
+    _⊕_       : 𝕋 pos -> 𝕋 pos -> 𝕋 pos
+    _&_       : 𝕋 neg -> 𝕋 neg -> 𝕋 neg
+    _⅋_       : 𝕋 neg -> 𝕋 neg -> 𝕋 neg
+    𝟙         : 𝕋 pos
+    𝟘         : 𝕋 pos
+    linTop    : 𝕋 neg
+    linBottom : 𝕋 neg
+    ↑_        : 𝕋 pos -> 𝕋 neg
+    ↓_        : 𝕋 neg -> 𝕋 pos
+    ¬⁺_       : 𝕋 pos -> 𝕋 pos
+    ¬⁻_       : 𝕋 neg -> 𝕋 neg
 
-replicateVec : {A : Set} → (n : Nat) → A → Vec A n
-replicateVec zero x = []ᵥ
-replicateVec (suc n) x = x ∷ᵥ replicateVec n x
+  infix 9 ○_ ●_
 
-tabulateVec : {A : Set} → (n : Nat) → (Nat → A) → Vec A n
-tabulateVec zero f = []ᵥ
-tabulateVec (suc n) f = f zero ∷ᵥ tabulateVec n (λ i → f (suc i))
+  data T : Set where
+    ○_ : ∀ {p} -> 𝕋 p -> T
+    ●_ : ∀ {p} -> 𝕋 p -> T
 
-lookupVecOr : {A : Set} {n : Nat} → A → Nat → Vec A n → A
-lookupVecOr fallback zero []ᵥ = fallback
-lookupVecOr fallback zero (x ∷ᵥ xs) = x
-lookupVecOr fallback (suc i) []ᵥ = fallback
-lookupVecOr fallback (suc i) (x ∷ᵥ xs) = lookupVecOr fallback i xs
+  infix 5 :-_
+
+  data J : Set where
+    :-_ : T -> J
+    #   : J
+
+  data Occur : Set where
+    ■ : Occur
+    □ : Occur
+
+  data SplitOcc : Occur -> Occur -> Occur -> Set where
+    spLR : SplitOcc ■ □ ■
+    spRL : SplitOcc □ ■ ■
+    sp00 : SplitOcc □ □ □
+
+  infixl 6 _∷ᶜ_
+
+  data Ctx : Set where
+    ε    : Ctx
+    _∷ᶜ_ : Ctx -> (T × Occur) -> Ctx
+
+  allZero : Ctx -> Ctx
+  allZero ε              = ε
+  allZero (g ∷ᶜ (t , _)) = allZero g ∷ᶜ (t , □)
+
+  data _∋_ : Ctx -> T -> Set where
+    zVar : ∀ {g t u} -> (g ∷ᶜ (t , u)) ∋ t
+    sVar : ∀ {g t x u} -> g ∋ t -> (g ∷ᶜ (x , u)) ∋ t
+
+  markVar : ∀ {g t} -> g ∋ t -> Ctx
+  markVar (zVar {g} {t})    = allZero g ∷ᶜ (t , ■)
+  markVar (sVar {x = x} ix) = markVar ix ∷ᶜ (x , □)
+
+  data _⊎_≅_ : Ctx -> Ctx -> Ctx -> Set where
+    spNil  : ε ⊎ ε ≅ ε
+    spCons : ∀ {g1 g2 g3 t u1 u2 u3} -> g1 ⊎ g2 ≅ g3 -> SplitOcc u1 u2 u3 ->
+             (g1 ∷ᶜ (t , u1)) ⊎ (g2 ∷ᶜ (t , u2)) ≅ (g3 ∷ᶜ (t , u3))
+
+  infix 4 _⊢_
+
+  data _⊢_ : Ctx -> J -> Set where
+    var        : ∀ {g t} (ix : g ∋ t) -> markVar ix ⊢ :- t
+    _·_        : ∀ {g1 g2 g3 p} {a : 𝕋 p} -> g1 ⊢ :- (● a) -> g2 ⊢ :- (○ a) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ #
+    affineDrop : ∀ {g j t} -> g ⊢ j -> (g ∷ᶜ (t , □)) ⊢ j
+    ⊢𝟙         : ε ⊢ :- (○ 𝟙)
+    ⊢linTop    : ∀ {g} -> g ⊢ :- (● linTop)
+    ⊢⊗         : ∀ {g1 g2 g3} {a b : 𝕋 pos} -> g1 ⊢ :- (○ a) -> g2 ⊢ :- (○ b) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ :- (○ (a ⊗ b))
+    ⊢⊕₁        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ a) -> g ⊢ :- (○ (a ⊕ b))
+    ⊢⊕₂        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ b) -> g ⊢ :- (○ (a ⊕ b))
+    ⊢&         : ∀ {g} {a b : 𝕋 neg} -> g ⊢ :- (● a) -> g ⊢ :- (● b) -> g ⊢ :- (● (a & b))
+    ⊢⅋         : ∀ {g} {a b : 𝕋 neg} -> ((g ∷ᶜ (○ (↓ a) , ■)) ∷ᶜ (○ (↓ b) , ■)) ⊢ # -> g ⊢ :- (● (a ⅋ b))
+    ⊢↑         : ∀ {g} {a : 𝕋 pos} -> (g ∷ᶜ (○ a , ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
+    ⊢↓         : ∀ {g} {a : 𝕋 neg} -> (g ∷ᶜ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
+
+  splitZeroL : (g : Ctx) -> allZero g ⊎ g ≅ g
+  splitZeroL ε              = spNil
+  splitZeroL (g ∷ᶜ (_ , □)) = spCons (splitZeroL g) sp00
+  splitZeroL (g ∷ᶜ (_ , ■)) = spCons (splitZeroL g) spRL
+
+  ctxFromOccs : List Occur -> Ctx
+  ctxFromOccs []       = ε
+  ctxFromOccs (u ∷ us) = ctxFromOccs us ∷ᶜ (○ 𝟙 , u)
+
+  tensorOfOccs : List Occur -> 𝕋 pos
+  tensorOfOccs []       = 𝟙
+  tensorOfOccs (□ ∷ us) = tensorOfOccs us
+  tensorOfOccs (■ ∷ us) = 𝟙 ⊗ tensorOfOccs us
+
+  synthTensorProof : (us : List Occur) -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us)
+  synthTensorProof []       = ⊢𝟙
+  synthTensorProof (□ ∷ us) = affineDrop (synthTensorProof us)
+  synthTensorProof (■ ∷ us) =
+    ⊢⊗ (var (zVar {g = ctxFromOccs us} {t = ○ 𝟙} {u = ■}))
+       (affineDrop (synthTensorProof us))
+       (spCons (splitZeroL (ctxFromOccs us)) spLR)
+
+  mkAffCert : (us : List Occur) -> Exists (List Occur) (\ vs -> ctxFromOccs vs ⊢ :- (○ tensorOfOccs vs))
+  mkAffCert us = witness us (synthTensorProof us)
+
+  interpPos : 𝕋 pos -> Ty
+  interpNeg : 𝕋 neg -> Ty
+
+  interpPos (a ⊗ b) = tProd (interpPos a) (interpPos b)
+  interpPos (a ⊕ b) = tProd tInt (tProd (interpPos a) (interpPos b))
+  interpPos 𝟙       = tInt
+  interpPos 𝟘       = tInt
+  interpPos (↓ a)   = interpNeg a
+  interpPos (¬⁺ a)  = tArr (interpPos a) tInt
+
+  interpNeg (a & b)   = tProd (interpNeg a) (interpNeg b)
+  interpNeg (a ⅋ b)   = tArr (interpNeg a) (interpNeg b)
+  interpNeg linTop    = tInt
+  interpNeg linBottom = tInt
+  interpNeg (↑ a)     = tArr (interpPos a) tInt
+  interpNeg (¬⁻ a)    = tArr (interpNeg a) tInt
+
+  interpTy : ∀ {p} -> 𝕋 p -> Ty
+  interpTy {pos} a = interpPos a
+  interpTy {neg} a = interpNeg a
+
+  interpT : T -> Ty
+  interpT (○ a) = interpTy a
+  interpT (● a) = interpTy a
+
+  @0 tensorN : Nat -> 𝕋 pos
+  tensorN zero    = 𝟙
+  tensorN (suc n) = 𝟙 ⊗ tensorN n
+
+  @0 modelLinTy : 𝕋 pos
+  modelLinTy = tensorN 17
+
+  @0 modelElTy : Ty
+  modelElTy = interpPos modelLinTy
+
+  @0 stepElCode : Ty
+  stepElCode = tAll (tArr (tArr (tVar dZero) (tVar dZero)) (tArr modelElTy modelElTy))
+
+  @0 optCtx : Ctx
+  @0 optCtx = (ε ∷ᶜ (○ (↓ (↑ 𝟙)) , ■)) ∷ᶜ (● (↑ 𝟙) , □)
+
+  @0 optIx : optCtx ∋ (○ (↓ (↑ 𝟙)))
+  @0 optIx = sVar (zVar {g = ε} {t = ○ (↓ (↑ 𝟙))} {u = ■})
+
+  @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
+  optCert = var optIx
 
 ------------------------------------------------------------------------
 -- FINITE LIST COMPUTATION
