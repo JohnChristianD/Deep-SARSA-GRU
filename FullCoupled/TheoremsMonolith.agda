@@ -2925,6 +2925,10 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   -- actual parameter-bound certificate.
   ----------------------------------------------------------------------
 
+  rationalPower : Rational → Nat → Rational
+  rationalPower rho zero = 1ℚ
+  rationalPower rho (suc n) = rho *ℚ rationalPower rho n
+
   infix 4 _≤ℚ_ _<ℚ_
   record RationalTailLaws
     (P : RationalPositivity) : Set₂ where
@@ -2950,10 +2954,6 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
           _≤ℚ_ (rationalPower rho n *ℚ initial) epsilon)
   open RationalTailLaws public
 
-  rationalPower : Rational → Nat → Rational
-  rationalPower rho zero = 1ℚ
-  rationalPower rho (suc n) = rho *ℚ rationalPower rho n
-
   record ReLULSTMState : Set where
     constructor reluLSTMState
     field
@@ -2968,6 +2968,11 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       forgetGate inputGate outputGate : Rational
       inputOperator recurrentOperator recurrentOperatorBound : Rational
       reLU : Rational → Rational
+      reLUZero : reLU 0ℚ ≡ 0ℚ
+      reLUOnNonnegative : (x : Rational) →
+        RationalTailLaws._≤ℚ_ L 0ℚ x → reLU x ≡ x
+      reLUOnNonpositive : (x : Rational) →
+        RationalTailLaws._≤ℚ_ L x 0ℚ → reLU x ≡ 0ℚ
 
       forgetGateNonnegative : Nonnegative P forgetGate
       inputGateNonnegative : Nonnegative P inputGate
