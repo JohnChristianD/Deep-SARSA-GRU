@@ -819,10 +819,10 @@ stepModelRaw :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model
 stepModelRaw
-  (MkHyper q1 sh _ _ _ lrSh betaQ l2KeepQ _ _ _ gammaQ munchSh _ noisySh)
-  (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c _)
+  (MkHyper q1 sh _ _ _ lrSh betaQ l2KeepQ epsQ _ _ gammaQ munchSh tempSh noisySh)
+  (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c hPrev)
   l2Coupled
-  x0 x1 eIn eOut r3 lpi advM piB vNext aNext mNext tau omTau cosT invMad invVel =
+  x0 x1 eIn eOut r3 lpi advM piB vNext aNext mNext tau omTau spreadT _invMad invVel =
   splitBool8 l2Coupled (\ lc0 lc1 lc2 lc3 lc4 lc5 lc6 lc7 ->
   split7 sh (\ sA sB sC sD sE sF sMag ->
   split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
@@ -849,10 +849,12 @@ stepModelRaw
   split3 c (\ ca cb cc ->
   split4 sA (\ sA0 sA1 sA2 sA3 ->
   split4 sB (\ sB0 sB1 sB2 sB3 ->
-  split6 (qmulAff sA1 k1a (qmulAff sA0 k0a wx0a)) (\ f0a f0b f0c f0d f0e f0f ->
-  split3 (qmulAff sA3 k1b (qmulAff sA2 k0b wx1)) (\ f1a f1b f1c ->
+  split2 hPrev (\ hRec0 hRec1 ->
+  split6 (recurrentInputQ26 sA1 k1a k0a wx0a hRec0) (\ f0a f0b f0c f0d f0e f0f ->
+  split3 (recurrentInputQ26 sA3 k1b k0b wx1 hRec1) (\ f1a f1b f1c ->
   split2 (qmulAff sB0 wia f0a) (\ p0a p0b ->
-  split3 (bdivAff (p0b - hsShiftR (p0a + qmulAff sB1 wib f1a) 1) invMad 28) (\ rna rnb rnc ->
+  withPair (integerMadNormPairQ26 epsQ p0a (p0b + qmulAff sB1 wib f1a)) (\ _ normalizedFeature ->
+  split3 normalizedFeature (\ rna rnb rnc ->
   split4 sC (\ sC0 sC1 sC2 sC3 ->
   split4 sD (\ sD0 sD1 sD2 sD3 ->
   split2 (qm4Same q1b (qmulAff sB2 wiga f0b)) (\ iga igb ->
@@ -861,12 +863,12 @@ stepModelRaw
   split4 (reluAff cLin0 cLin1) (\ cNxt0 cNxt1 cNxt2 cNxt3 ->
   split3 (qmulAff sC3 oga cNxt0) (\ hNxtA hNxtB hNxtC ->
   split2 (qm4GeLUSame q1e sD0 hNxtA) (\ hOut0 hOut1 ->
-  split6 (qmulAff sD3 hOut0 (q1f + monusAff (qmulAff sD1 1 (qmulAff sD2 1 cosT)) 0 0 0)) (\ hIqn0 hIqn1 hIqn2 hIqn3 hIqn4 hIqn5 ->
+  split6 (qmulAff sD3 hOut0 (q1f + spreadCosQ26 spreadT)) (\ hIqn0 hIqn1 hIqn2 hIqn3 hIqn4 hIqn5 ->
   split8 sE (\ sE0 sE1 sE2 sE3 sE4 sE5 sE6 sE7 ->
   split5
-    (if (qmulAff sE2 vwa hIqn0 + (qmulAff sE3 awa hIqn1 - advM) + hsShiftR (qmulAff sE0 hOut1 (qmulAff sE1 eIn eOut)) noisySh)
-        < (r3 + hsShiftR lpi munchSh + qmulAff sE4 gammaQ (vNext + qmulAff sE5 piB (aNext - mNext)))
-     then tau else (0 - omTau))
+    (quantileMaeGradientQ26 tau omTau
+      (qmulAff sE2 vwa hIqn0 + (qmulAff sE3 awa hIqn1 - advM) + hsShiftR (qmulAff sE0 hOut1 (qmulAff sE1 eIn eOut)) noisySh)
+      (r3 + hsShiftR lpi munchSh + qmulAff sE4 gammaQ (vNext + qmulAff sE5 piB (aNext - mNext))))
     (\ dk0 dk1 dk2 dk3 dk4 ->
   split3 (qmulAff sE7 (qmulAff sE6 dk0 (vwb + awb)) q1g) (\ dH0 dH1 dH2 ->
   split2 sF (\ sF0 sF1 ->
@@ -886,7 +888,7 @@ stepModelRaw
         win  wivn  wign wigvn
         wfgn wfgvn wogn wogvn
         vwn  vwvn  awn  awvn
-        cNxt3 hNxtC))))))))))))))))))))))))))))))))))))))))))))))))))))))
+        cNxt3 hNxtC)))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 boundedMarkovGoAff : Int -> List Bool -> Int
 boundedMarkovGoAff _   []       = 0 - 1
@@ -927,11 +929,11 @@ stepModelWithPolicyCore :
   Bool -> Bool -> Bool -> Bool ->
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model -> Model
-stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
-  let aNext = bellmanSelectListAff (q0 ∷ q1 ∷ q2 ∷ q3 ∷ [])
-      kSafe = boundedMarkovListAff (b0 ∷ b1 ∷ b2 ∷ b3 ∷ [])
+stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM _piB vNext _aNext _mNext tau omTau spreadT _invMad invVel m =
+  let expectedAdvantage =
+        duelingExpectedAdvantage4 (tempShift h) q0 q1 q2 q3 b0 b1 b2 b3
   in mappendEndo memptyEndo
-       (\ cur -> stepModelRaw h cur l2Coupled x0 x1 eIn eOut r3 lpi advM (piB + kSafe) vNext aNext mNext tau omTau cosT invMad invVel)
+       (\ cur -> stepModelRaw h cur l2Coupled x0 x1 eIn eOut r3 lpi advM (qOne h) vNext expectedAdvantage 0 tau omTau spreadT 0 invVel)
        m
 
 {-# COMPILE AGDA2HS dupFuel #-}
