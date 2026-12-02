@@ -28,9 +28,6 @@ open import Agda.Builtin.Equality public
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Coinduction public
 open import Agda.Builtin.Sigma public
-open import Agda.Builtin.Unit public
-open import Agda.Builtin.String
-open import Agda.Builtin.Reflection public
 
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
@@ -1420,12 +1417,16 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   electromagneticPseudoscalar F =
     dot₃ (electricPart F) (magneticPart F)
 
+  spatialFourVelocity₃ :
+    Relativity.Rational4Vector → SpaceVector₃
+  spatialFourVelocity₃ u =
+    spaceVector₃ (Relativity.x u) (Relativity.y u) (Relativity.z u)
+
   lorentzFourForce :
     Rational → RationalEMField → Relativity.Rational4Vector →
     Relativity.Rational4Vector
   lorentzFourForce charge F u =
-    let velocity = spaceVector₃
-          (Relativity.x u) (Relativity.y u) (Relativity.z u)
+    let velocity = spatialFourVelocity₃ u
         E = electricPart F
         B = magneticPart F
         vCrossB = cross₃ velocity B
@@ -2174,7 +2175,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       totalFieldAtParticle : Nat → Nat → RationalEMField
       fieldDecomposition : (sample time : Nat) →
         totalFieldAtParticle sample time ≡
-          (((vacuumFieldAtParticle sample time +
+          (((vacuumFieldAtParticle sample time +EM
             sourcedFieldAtParticle sample time) +EM
             appliedFieldAtParticle sample time) +EM
             regularizedSelfFieldAtParticle sample time)
@@ -2215,6 +2216,21 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       pointChargeAt : Nat → Nat → RelativisticPointCharge P
       chargeShape : Nat → Nat → Nat → Nat → Rational
       currentShape : Nat → Nat → Nat → Nat → Rational
+      vertexShape : Nat → Relativity.Rational4Vector → Rational
+      edgeShape : Nat → Relativity.Rational4Vector → Rational
+      edgeTangent : Nat → SpaceVector₃
+      chargeShapeLaw : (sample particle time vertex : Nat) →
+        chargeShape sample particle time vertex ≡
+        vertexShape vertex
+          (worldline (pointChargeAt sample particle) sample time)
+      currentShapeLaw : (sample particle time edge : Nat) →
+        currentShape sample particle time edge ≡
+        (edgeShape edge
+          (worldline (pointChargeAt sample particle) sample time) *ℚ
+         dot₃
+          (spatialFourVelocity₃
+            (fourVelocity (pointChargeAt sample particle) sample time))
+          (edgeTangent edge))
       depositedChargeDensity : Nat → Nat → Cochain (n₀ (complex H))
       depositedCurrentDensity : Nat → Nat → Cochain (n₁ (complex H))
       chargeDepositionLaw : (sample time cell : Nat) →
