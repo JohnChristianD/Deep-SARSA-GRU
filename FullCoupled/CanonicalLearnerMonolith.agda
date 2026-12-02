@@ -5,7 +5,6 @@
 --no-eta-equality
 --no-projection-like
 --exact-split
---no-auto-inline
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -283,21 +282,21 @@ data _⊢_ : Ctx -> J -> Set where
   ⊢↑         : ∀ {g} {a : 𝕋 pos} -> (g ∷ᶜ (○ a , ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
   ⊢↓         : ∀ {g} {a : 𝕋 neg} -> (g ∷ᶜ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
 
-@0 splitZeroL : (g : Ctx) -> allZero g ⊎ g ≅ g
+splitZeroL : (g : Ctx) -> allZero g ⊎ g ≅ g
 splitZeroL ε              = spNil
 splitZeroL (g ∷ᶜ (_ , □)) = spCons (splitZeroL g) sp00
 splitZeroL (g ∷ᶜ (_ , ■)) = spCons (splitZeroL g) spRL
 
-@0 ctxFromOccs : List Occur -> Ctx
+ctxFromOccs : List Occur -> Ctx
 ctxFromOccs []       = ε
 ctxFromOccs (u ∷ us) = ctxFromOccs us ∷ᶜ (○ 𝟙 , u)
 
-@0 tensorOfOccs : List Occur -> 𝕋 pos
+tensorOfOccs : List Occur -> 𝕋 pos
 tensorOfOccs []       = 𝟙
 tensorOfOccs (□ ∷ us) = tensorOfOccs us
 tensorOfOccs (■ ∷ us) = 𝟙 ⊗ tensorOfOccs us
 
-@0 synthTensorProof : (us : List Occur) -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us)
+synthTensorProof : (us : List Occur) -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us)
 synthTensorProof []       = ⊢𝟙
 synthTensorProof (□ ∷ us) = affineDrop (synthTensorProof us)
 synthTensorProof (■ ∷ us) =
@@ -323,9 +322,13 @@ interpNeg linBottom = tInt
 interpNeg (↑ a)     = tArr (interpPos a) tInt
 interpNeg (¬⁻ a)    = tArr (interpNeg a) tInt
 
+interpTy : ∀ {p} -> 𝕋 p -> Ty
+interpTy {pos} a = interpPos a
+interpTy {neg} a = interpNeg a
+
 interpT : T -> Ty
-interpT (○ a) = interpPos a
-interpT (● a) = interpNeg a
+interpT (○ a) = interpTy a
+interpT (● a) = interpTy a
 
 @0 tensorN : Nat -> 𝕋 pos
 tensorN zero    = 𝟙
@@ -617,14 +620,16 @@ boundedMarkovListAff : List Bool -> Int
 boundedMarkovListAff bs = boundedMarkovGoAff 0 bs
 
 bellmanPairStep : Int -> AffPair Int (AffPair Int Int) -> AffPair Int (AffPair Int Int)
-bellmanPairStep sc (mkAffPair idx (mkAffPair bestIdx bestScore)) =
-  split3 idx (\ i0 i1 i2 ->
-    split2 sc (\ s0 s1 ->
-      split2 bestScore (\ b0 b1 ->
-        mkAffPair (i0 + 1) (if b0 < s0 then mkAffPair i1 s1 else mkAffPair bestIdx b1))))
+bellmanPairStep sc acc =
+  withAffPair acc (\ idx best ->
+    withAffPair best (\ bestIdx bestScore ->
+      split3 idx (\ i0 i1 i2 ->
+        split2 sc (\ s0 s1 ->
+          split2 bestScore (\ b0 b1 ->
+            mkAffPair (i0 + 1) (if b0 < s0 then mkAffPair i1 s1 else mkAffPair bestIdx b1))))))
 
 bellmanGoAff : List Int -> AffPair Int (AffPair Int Int) -> Int
-bellmanGoAff []       (mkAffPair _ (mkAffPair bestIdx _)) = bestIdx
+bellmanGoAff []       acc = withAffPair acc (\ _ best -> withAffPair best (\ bestIdx _ -> bestIdx))
 bellmanGoAff (x ∷ xs) acc = bellmanGoAff xs (bellmanPairStep x acc)
 
 bellmanSelectListAff : List Int -> Int
@@ -768,71 +773,71 @@ pf2eFortuneBeatsBonus s t b w0 w1 w2 w3 =
 -- 7. Single-Pass O(N) Agda.Builtin.Reflection Checker & Connected Witness Synthesizer
 infixl 1 _>>=TC_ _>>TC_
 
-@0 _>>=TC_ : ∀ {a b : Set} -> TC a -> (a -> TC b) -> TC b
+_>>=TC_ : ∀ {a b : Set} -> TC a -> (a -> TC b) -> TC b
 _>>=TC_ = bindTC
 
-@0 _>>TC_ : ∀ {a b : Set} -> TC a -> TC b -> TC b
+_>>TC_ : ∀ {a b : Set} -> TC a -> TC b -> TC b
 m >>TC n = m >>=TC (\ _ -> n)
 
-@0 isForbiddenRawDup : Name -> Bool
+isForbiddenRawDup : Name -> Bool
 isForbiddenRawDup nm = primQNameEquality nm (quote dupInt)
 
-@0 isRuntimeArg : ArgInfo -> Bool
+isRuntimeArg : ArgInfo -> Bool
 isRuntimeArg (arg-info _ (modality _ quantity-0)) = False
 isRuntimeArg (arg-info _ (modality _ quantity-ω)) = True
 
-@0 natEq : Nat -> Nat -> Bool
+natEq : Nat -> Nat -> Bool
 natEq zero    zero    = True
 natEq zero    (suc _) = False
 natEq (suc _) zero    = False
 natEq (suc a) (suc b) = natEq a b
 
-@0 natLe : Nat -> Nat -> Bool
+natLe : Nat -> Nat -> Bool
 natLe zero    _       = True
 natLe (suc _) zero    = False
 natLe (suc a) (suc b) = natLe a b
 
-@0 natAdd : Nat -> Nat -> Nat
+natAdd : Nat -> Nat -> Nat
 natAdd zero    b = b
 natAdd (suc a) b = suc (natAdd a b)
 
-@0 natMax : Nat -> Nat -> Nat
+natMax : Nat -> Nat -> Nat
 natMax zero    b       = b
 natMax (suc a) zero    = suc a
 natMax (suc a) (suc b) = suc (natMax a b)
 
-@0 incAt : Nat -> List Nat -> List Nat
+incAt : Nat -> List Nat -> List Nat
 incAt zero    []       = suc zero ∷ []
 incAt zero    (c ∷ cs) = suc c ∷ cs
 incAt (suc n) []       = zero ∷ incAt n []
 incAt (suc n) (c ∷ cs) = c ∷ incAt n cs
 
-@0 vecAdd : List Nat -> List Nat -> List Nat
+vecAdd : List Nat -> List Nat -> List Nat
 vecAdd []       ys       = ys
 vecAdd (x ∷ xs) []       = x ∷ xs
 vecAdd (x ∷ xs) (y ∷ ys) = natAdd x y ∷ vecAdd xs ys
 
-@0 vecMax : List Nat -> List Nat -> List Nat
+vecMax : List Nat -> List Nat -> List Nat
 vecMax []       ys       = ys
 vecMax (x ∷ xs) []       = x ∷ xs
 vecMax (x ∷ xs) (y ∷ ys) = natMax x y ∷ vecMax xs ys
 
-@0 appOccs : List Occur -> List Occur -> List Occur
+appOccs : List Occur -> List Occur -> List Occur
 appOccs []       ys = ys
 appOccs (x ∷ xs) ys = x ∷ appOccs xs ys
 
-@0 revAcc : ∀ {A : Set} -> List A -> List A -> List A
+revAcc : ∀ {A : Set} -> List A -> List A -> List A
 revAcc acc []       = acc
 revAcc acc (x ∷ xs) = revAcc (x ∷ acc) xs
 
-@0 reverseList : ∀ {A : Set} -> List A -> List A
+reverseList : ∀ {A : Set} -> List A -> List A
 reverseList xs = revAcc [] xs
 
-@0 popLam0 : (List Nat × Bool) -> (List Nat × Bool)
+popLam0 : (List Nat × Bool) -> (List Nat × Bool)
 popLam0 ([]      , ok) = ([] , ok)
 popLam0 (c0 ∷ cs , ok) = (cs , ok && natLe c0 (suc zero))
 
-@0 peelTel : List (Σ String (\ _ -> Arg ReflType)) -> List Nat -> (List Occur × (Bool × List Nat))
+peelTel : List (Σ String (\ _ -> Arg ReflType)) -> List Nat -> (List Occur × (Bool × List Nat))
 peelTel [] bcs = ([] , (True , bcs))
 peelTel ((_ , arg info _) ∷ ts) [] with peelTel ts []
 ... | (occs , (ok , remCs)) = (□ ∷ occs , (ok , remCs))
@@ -842,7 +847,7 @@ peelTel ((_ , arg info _) ∷ ts) (c ∷ cs) with peelTel ts cs
 ...   | True  = ((if natEq c (suc zero) then ■ else □) ∷ occs , (okRest && natLe c (suc zero) , remCs))
 
 mutual
-  @0 auditTermVec : Term -> (List Nat × Bool)
+  auditTermVec : Term -> (List Nat × Bool)
   auditTermVec (var x es) =
     let (ec , ok) = auditElimsVec es
     in (incAt x ec , ok)
@@ -861,7 +866,7 @@ mutual
   auditTermVec (reflPi _ _)  = ([] , True)
   auditTermVec (agda-sort _) = ([] , True)
 
-  @0 auditElimsVec : List (Arg Term) -> (List Nat × Bool)
+  auditElimsVec : List (Arg Term) -> (List Nat × Bool)
   auditElimsVec [] = ([] , True)
   auditElimsVec (arg info t ∷ es) =
     if isRuntimeArg info
@@ -870,7 +875,7 @@ mutual
             in (vecAdd c1 c2 , ok1 && ok2))
       else auditElimsVec es
 
-  @0 auditClausesVec : List Clause -> (List Nat × Bool)
+  auditClausesVec : List Clause -> (List Nat × Bool)
   auditClausesVec [] = ([] , True)
   auditClausesVec (absurd-clause _ _ ∷ cs) = auditClausesVec cs
   auditClausesVec (clause tel _ body ∷ cs) =
@@ -879,14 +884,14 @@ mutual
         (ccs , cok)           = auditClausesVec cs
     in (vecMax outerCs ccs , bok && inOk && cok)
 
-@0 auditOneClause : Clause -> (List Occur × Bool)
+auditOneClause : Clause -> (List Occur × Bool)
 auditOneClause (absurd-clause _ _) = ([] , True)
 auditOneClause (clause tel _ body) =
   let (bcs , bok)         = auditTermVec body
       (occs , (inOk , _)) = peelTel (reverseList tel) bcs
   in (reverseList occs , bok && inOk)
 
-@0 auditTopClauses : List Clause -> (List Occur × Bool)
+auditTopClauses : List Clause -> (List Occur × Bool)
 auditTopClauses []       = ([] , True)
 auditTopClauses (c ∷ []) = auditOneClause c
 auditTopClauses (c ∷ c2 ∷ cs) =
@@ -894,7 +899,7 @@ auditTopClauses (c ∷ c2 ∷ cs) =
       (o2 , ok2) = auditTopClauses (c2 ∷ cs)
   in (appOccs o1 o2 , ok1 && ok2)
 
-@0 checkSingleFn : Name -> TC (List Occur)
+checkSingleFn : Name -> TC (List Occur)
 checkSingleFn fn =
   getDefinition fn >>=TC \ d -> caseDef d
   where
@@ -908,7 +913,7 @@ checkSingleFn fn =
     caseDef axiom             = typeError (strErr "Expected function definition for affine check" ∷ [])
     caseDef prim-fun          = typeError (strErr "Expected function definition for affine check" ∷ [])
 
-@0 checkManyFns : List Name -> TC (List Occur)
+checkManyFns : List Name -> TC (List Occur)
 checkManyFns []       = returnTC []
 checkManyFns (f ∷ fs) =
   checkSingleFn f >>=TC \ o1 ->
