@@ -595,27 +595,27 @@ data Model : Set where
     Model
 
 data Fuel : Set where
-  fZero : Fuel
-  fSuc  : Fuel -> Fuel
+  FZero : Fuel
+  FSuc  : Fuel -> Fuel
 
 {-# COMPILE AGDA2HS Model #-}
 {-# COMPILE AGDA2HS Fuel #-}
 
 dupFuel : Fuel -> AffPair Fuel Fuel
-dupFuel fZero    = MkAffPair fZero fZero
-dupFuel (fSuc n) = withAffPair (dupFuel n) (\ a b -> MkAffPair (fSuc a) (fSuc b))
+dupFuel FZero    = MkAffPair FZero FZero
+dupFuel (FSuc n) = withAffPair (dupFuel n) (\ a b -> MkAffPair (FSuc a) (FSuc b))
 
 addFuel : Fuel -> Fuel -> Fuel
-addFuel fZero    m = m
-addFuel (fSuc n) m = fSuc (addFuel n m)
+addFuel FZero    m = m
+addFuel (FSuc n) m = FSuc (addFuel n m)
 
 mulFuel : Fuel -> Fuel -> Fuel
-mulFuel fZero    _ = fZero
-mulFuel (fSuc n) m = withAffPair (dupFuel m) (\ m0 m1 -> addFuel m0 (mulFuel n m1))
+mulFuel FZero    _ = FZero
+mulFuel (FSuc n) m = withAffPair (dupFuel m) (\ m0 m1 -> addFuel m0 (mulFuel n m1))
 
 powFuel : Int -> Fuel -> Int
-powFuel _ fZero    = 1
-powFuel b (fSuc e) = split2 b (\ b0 b1 -> b0 * powFuel b1 e)
+powFuel _ FZero    = 1
+powFuel b (FSuc e) = split2 b (\ b0 b1 -> b0 * powFuel b1 e)
 
 @0 modelToEl : ∀ {e} -> Model -> El (dN 18) e modelElTy
 modelToEl (MkModel a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17) =
