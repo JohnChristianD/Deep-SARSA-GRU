@@ -26,6 +26,16 @@ open import Agda.Builtin.Maybe public
 open import Agda.Builtin.Sigma public
 open import Agda.Builtin.Equality public
 open import Agda.Builtin.Equality.Rewrite public
+
+-- Minimal congruence eliminators; kept local rather than imported from a
+-- larger prelude so the theorem monolith remains self-contained.
+cong : {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+cong₂ : {A B C : Set} (f : A → B → C)
+  {x x′ : A} {y y′ : B} →
+  x ≡ x′ → y ≡ y′ → f x y ≡ f x′ y′
+cong₂ f refl refl = refl
 open import Agda.Builtin.Coinduction public
 
 -- Small product alias over the builtin dependent pair.
