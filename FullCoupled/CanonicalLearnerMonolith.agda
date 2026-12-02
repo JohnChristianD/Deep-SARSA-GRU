@@ -527,7 +527,7 @@ open Hyper public
 {-# COMPILE AGDA2HS Hyper #-}
 
 champHyper : Hyper
-champHyper = MkHyper 67108864 26 24 11 3 5 66437775 67107840 262144 1048576 3355443 66109128 5 2 4
+champHyper = MkHyper 67108864 26 24 31 3 5 66437775 67107840 262144 1048576 3355443 66109128 5 2 4
 
 {-# COMPILE AGDA2HS champHyper #-}
 
@@ -650,35 +650,29 @@ quantileValue31 qOne qShift center spread index =
     in center + qmulAff qShift spread centeredTau)
 
 magStreamStepAff :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Bool ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Bool ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   @0 (optCtx ⊢ :- (○ (↓ (↑ 𝟙)))) ->
   (Int × Int)
-magStreamStepAff s0 s1 s2 s3 _ betaQ _ l2KeepQ False w v grad0 x0 grad1 x1 lr inv30 sh _ =
-  split2 s1 (\ s1a s1b ->
-    split2 (qmulAff s0 grad0 x0) (\ u0a u0b ->
-      split2 (absAff u0a u0b) (\ au0 au1 ->
-        split2 (qmulAff s1b betaQ v) (\ vb0 vb1 ->
-          let u1  = qmulAff s1a grad1 x1
-              upd = qmulAff s2 lr (bdivAff u1 inv30 sh)
-              wd  = qmulAff s3 w l2KeepQ
-              wn  = wd + upd
-              vn  = if vb0 < au0 then au1 else vb1
-          in (wn , vn)))))
-magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr inv30 sh _ =
-  split2 s1 (\ s1a s1b ->
-    split3 w (\ w0 w1 w2 ->
-      split2 l2DecayQ (\ d0 d1 ->
-        let u0 = qmulAff s0 grad0 x0 - qmulAff s3 d0 w0
-            u1 = qmulAff s1a grad1 x1 - qmulAff s4 d1 w1
-        in split2 u0 (\ u0a u0b ->
-             split2 (absAff u0a u0b) (\ au0 au1 ->
-               split2 (qmulAff s1b betaQ v) (\ vb0 vb1 ->
-                 let upd = qmulAff s2 lr (bdivAff u1 inv30 sh)
-                     wn  = w2 + upd
-                     vn  = if vb0 < au0 then au1 else vb1
-                 in (wn , vn)))))))
+magStreamStepAff qShift betaQ l2DecayQ l2KeepQ epsilon coupled
+  w v grad0 x0 grad1 x1 lr _ =
+  split7 qShift (\ s0 s1 s2 s3 s4 s5 s6 ->
+  split2 w (\ wForDecay wForBase ->
+  splitBool2 coupled (\ useCoupledGradient useCoupledWeight ->
+    let rawGradient = qmulAff s0 grad0 x0 + qmulAff s1 grad1 x1
+    in split2 rawGradient (\ coupledBase plainBase ->
+      let coupledGradient = coupledBase + qmulAff s2 l2DecayQ wForDecay
+          gradient = hsSelectInt useCoupledGradient coupledGradient plainBase
+      in split2 gradient (\ gradientForAbs gradientForNorm ->
+        let decayedVelocity = qmulAff s3 betaQ v
+            candidateVelocity = hsMaxInt decayedVelocity (hsAbsInt gradientForAbs)
+        in split2 candidateVelocity (\ velocityForDenom velocityForState ->
+          let denominator = hsMaxInt 1 (velocityForDenom + epsilon)
+              normalizedGradient = hsQuot (hsShiftL gradientForNorm s4) denominator
+              decoupledWeight = qmulAff s5 l2KeepQ wForBase
+              baseWeight = hsSelectInt useCoupledWeight wForBase decoupledWeight
+              nextWeight = baseWeight - qmulAff s6 lr normalizedGradient
+          in (nextWeight , velocityForState))))))
 
 {-# COMPILE AGDA2HS absAff #-}
 {-# COMPILE AGDA2HS monusAff #-}
@@ -736,32 +730,26 @@ initModel _ s0 =
   split8 s0 (\ a b c d e f g h ->
     MkModel a 0 b 0 c 0 d 0 e 0 f 0 g 0 h 0 0 0)
 
-qm4Same : Int -> Int -> Int
-qm4Same q1 v6 =
-  split5 q1 (\ q1a q1b q1c q1d q1e ->
-    split6 v6 (\ a b c d e f ->
-      qm4Aff q1a q1b q1c q1d q1e a b c d e f 0))
+qm4Same : Int -> Int -> Int -> Int
+qm4Same = quantmoid4Aff
 
 qm4GeLUSame : Int -> Int -> Int -> Int
-qm4GeLUSame q1 s v7 =
-  split5 q1 (\ q1a q1b q1c q1d q1e ->
-    split7 v7 (\ a b c d e f g ->
-      qm4GeLUAff q1a q1b q1c q1d q1e s a b c d e f g))
+qm4GeLUSame = quantmoid4Aff
 
-magStep4 : Int -> Int -> Int -> Int -> Bool -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> (Int × Int)
-magStep4 s5 b l2d l2k lc w v g0 x0 g1 x1 lr iv =
-  split5 s5 (\ sa sb sc sd se ->
-    magStreamStepAff sa sb sc sd se b l2d l2k lc w v g0 x0 g1 x1 lr iv 28 optCert)
+magStep4 : Int -> Int -> Int -> Int -> Int -> Bool -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> (Int × Int)
+magStep4 qShift betaQ l2DecayQ l2KeepQ epsilon coupled w v g0 x0 g1 x1 lr =
+  magStreamStepAff qShift betaQ l2DecayQ l2KeepQ epsilon coupled
+    w v g0 x0 g1 x1 lr optCert
 
 stepModelRaw :
   Hyper -> Model -> Bool ->
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model
 stepModelRaw
-  (MkHyper q1 sh _ _ _ lrSh betaQ l2KeepQ _ _ _ gammaQ munchSh _ noisySh)
+  (MkHyper q1 sh _ nQuant horizon lrSh betaQ l2KeepQ epsQ lnEps ts5Pct gammaQ munchSh tempSh noisySh)
   (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c _)
   l2Coupled
-  x0 x1 eIn eOut r3 lpi advM piB vNext aNext mNext tau omTau cosT invMad invVel =
+  x0 x1 eIn eOut r3 lpi advM piB vNext aNext mNext tau omTau cosT _ _ =
   splitBool8 l2Coupled (\ lc0 lc1 lc2 lc3 lc4 lc5 lc6 lc7 ->
   split7 sh (\ sA sB sC sD sE sF sMag ->
   split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
@@ -770,7 +758,7 @@ stepModelRaw
   split2 l2KeepQ (\ l2kA l2kB ->
   split8 l2kA (\ l0 l1 l2 l3 l4 l5 l6 l7 ->
   split8 (q1h - l2kB) (\ d0 d1 d2 d3 d4 d5 d6 d7 ->
-  split8 invVel (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 iv7 ->
+  split8 lnEps (\ eps0 eps1 eps2 eps3 eps4 eps5 eps6 eps7 ->
   split3 (hsShiftR q1a lrSh) (\ lrA lrB lr2raw ->
   split6 (hsShiftR lr2raw 1) (\ lr2a lr2b lr2c lr2d lr2e lr2f ->
   split2 x0 (\ x0a x0b ->
@@ -787,16 +775,17 @@ stepModelRaw
   split3 aw (\ awa awb awc ->
   split3 c (\ ca cb cc ->
   split4 sA (\ sA0 sA1 sA2 sA3 ->
-  split4 sB (\ sB0 sB1 sB2 sB3 ->
+  split5 sB (\ sB0 sB1 sB2 sB3 sB4 ->
   split6 (qmulAff sA1 k1a (qmulAff sA0 k0a wx0a)) (\ f0a f0b f0c f0d f0e f0f ->
   split3 (qmulAff sA3 k1b (qmulAff sA2 k0b wx1)) (\ f1a f1b f1c ->
   split2 (qmulAff sB0 wia f0a) (\ p0a p0b ->
-  split3 (bdivAff (p0b - hsShiftR (p0a + qmulAff sB1 wib f1a) 1) invMad 28) (\ rna rnb rnc ->
+  split3 (integerMadNormalize4 sB0 epsQ x0 x1 eIn eOut
+    (p0b - hsShiftR (p0a + qmulAff sB1 wib f1a) 1)) (\ rna rnb rnc ->
   split4 sC (\ sC0 sC1 sC2 sC3 ->
   split4 sD (\ sD0 sD1 sD2 sD3 ->
-  split2 (qm4Same q1b (qmulAff sB2 wiga f0b)) (\ iga igb ->
-  split2 (qm4Same q1d (qmulAff sC0 woga f0d)) (\ oga ogb ->
-  split3 (qmulAff sC1 (qm4Same q1c (qmulAff sB3 wfga f0c)) ca + qmulAff sC2 iga rna) (\ cLin0 cLin1 cLin2 ->
+  split2 (qm4Same q1b sB2 (qmulAff sB2 wiga f0b)) (\ iga igb ->
+  split2 (qm4Same q1d sC0 (qmulAff sC0 woga f0d)) (\ oga ogb ->
+  split3 (qmulAff sC1 (qm4Same q1c sB3 (qmulAff sB3 wfga f0c)) ca + qmulAff sC2 iga rna) (\ cLin0 cLin1 cLin2 ->
   split4 (reluAff cLin0 cLin1) (\ cNxt0 cNxt1 cNxt2 cNxt3 ->
   split3 (qmulAff sC3 oga cNxt0) (\ hNxtA hNxtB hNxtC ->
   split2 (qm4GeLUSame q1e sD0 hNxtA) (\ hOut0 hOut1 ->
@@ -811,14 +800,14 @@ stepModelRaw
   split2 sF (\ sF0 sF1 ->
   split5 (if 0 < cLin2 then qmulAff sF0 dH0 ogb else 0) (\ dC0 dC1 dC2 dC3 dC4 ->
   split6 (qmulAff sF1 dC0 igb) (\ dRn0 dRn1 dRn2 dRn3 dRn4 dRn5 ->
-  withPair (magStep4 sm0 b0 d0 l0 lc0 vwc  vwv  dk1  hIqn2 dk2  hIqn3 lrA  iv0) (\ vwn  vwvn  ->
-  withPair (magStep4 sm1 b1 d1 l1 lc1 awc  awv  dk3  hIqn4 dk4  hIqn5 lrB  iv1) (\ awn  awvn  ->
-  withPair (magStep4 sm2 b2 d2 l2 lc2 wic  wiv  dRn0 f0e   dRn1 f0f   lr2a iv2) (\ win  wivn  ->
-  withPair (magStep4 sm3 b3 d3 l3 lc3 k0c  kv0  dRn2 wx0b  dRn3 wx0c  lr2b iv3) (\ k0n  kv0n  ->
-  withPair (magStep4 sm4 b4 d4 l4 lc4 k1c  kv1  dRn4 f1b   dRn5 f1c   lr2c iv4) (\ k1n  kv1n  ->
-  withPair (magStep4 sm5 b5 d5 l5 lc5 wigb wigv dC1  rnb   dC2  rnc   lr2d iv5) (\ wign wigvn ->
-  withPair (magStep4 sm6 b6 d6 l6 lc6 wfgb wfgv dC3  cb    dC4  cc    lr2e iv6) (\ wfgn wfgvn ->
-  withPair (magStep4 sm7 b7 d7 l7 lc7 wogb wogv dH1  cNxt1 dH2  cNxt2 lr2f iv7) (\ wogn wogvn ->
+  withPair (magStep4 sm0 b0 d0 l0 eps0 lc0 vwc  vwv  dk1  hIqn2 dk2  hIqn3 lrA) (\ vwn  vwvn  ->
+  withPair (magStep4 sm1 b1 d1 l1 eps1 lc1 awc  awv  dk3  hIqn4 dk4  hIqn5 lrB) (\ awn  awvn  ->
+  withPair (magStep4 sm2 b2 d2 l2 eps2 lc2 wic  wiv  dRn0 f0e   dRn1 f0f   lr2a) (\ win  wivn  ->
+  withPair (magStep4 sm3 b3 d3 l3 eps3 lc3 k0c  kv0  dRn2 wx0b  dRn3 wx0c  lr2b) (\ k0n  kv0n  ->
+  withPair (magStep4 sm4 b4 d4 l4 eps4 lc4 k1c  kv1  dRn4 f1b   dRn5 f1c   lr2c) (\ k1n  kv1n  ->
+  withPair (magStep4 sm5 b5 d5 l5 eps5 lc5 wigb wigv dC1  rnb   dC2  rnc   lr2d) (\ wign wigvn ->
+  withPair (magStep4 sm6 b6 d6 l6 eps6 lc6 wfgb wfgv dC3  cb    dC4  cc    lr2e) (\ wfgn wfgvn ->
+  withPair (magStep4 sm7 b7 d7 l7 eps7 lc7 wogb wogv dH1  cNxt1 dH2  cNxt2 lr2f) (\ wogn wogvn ->
     hsSeq hNxtB
       (MkModel
         k0n  kv0n  k1n  kv1n
@@ -867,7 +856,7 @@ stepModelWithPolicyCore :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model -> Model
 stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
-  let aNext = bellmanSelectListAff (q0 ∷ q1 ∷ q2 ∷ q3 ∷ [])
+  let aNext = duelingExpectedSarsa4 (qOne h) (qShift h) q0 q1 q2 q3
       kSafe = boundedMarkovListAff (b0 ∷ b1 ∷ b2 ∷ b3 ∷ [])
   in mappendEndo memptyEndo
        (\ cur -> stepModelRaw h cur l2Coupled x0 x1 eIn eOut r3 lpi advM (piB + kSafe) vNext aNext mNext tau omTau cosT invMad invVel)
