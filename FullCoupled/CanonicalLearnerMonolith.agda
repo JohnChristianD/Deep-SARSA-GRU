@@ -611,7 +611,7 @@ quantmoid4Q26 x =
          in split2 square (\ square0 square1 ->
               let output =
                     if 0 < xSign then 126 - square0 else square1
-              in hsShiftR (output * 35742854185480) 26)))
+              in hsShiftR (output * 35461414388744) 26)))
 
 -- spread = sin^2(theta); 1 - 2*spread is the rational double-angle
 -- cosine coordinate. It replaces an externally supplied cosine value.
@@ -643,8 +643,8 @@ quantileMaeGradientQ26 : Int -> Int -> Int -> Int -> Int
 quantileMaeGradientQ26 tau oneMinusTau prediction target =
   split2 prediction (\ p0 p1 ->
     split2 target (\ t0 t1 ->
-      if p0 < t0 then tau
-      else if t1 < p1 then 0 - oneMinusTau
+      if p0 < t0 then 0 - tau
+      else if t1 < p1 then oneMinusTau
       else 0))
 
 duelingExpectedAdvantage4 :
@@ -667,27 +667,29 @@ duelingExpectedAdvantage4 temperature q0 q1 q2 q3 b0 b1 b2 b3 =
         qMax = maxIntAff q0Masked
                  (maxIntAff q1Masked (maxIntAff q2Masked q3Masked))
     in split4 qMax (\ top0 top1 top2 top3 ->
-       splitBool4 anyLegal (\ any0 any1 any2 any3 ->
-       split4 temperature (\ t0 t1 t2 t3 ->
-         let w0 = if any0 then (if b0w then quantmoid4Q26 (hsShiftR (q0s - top0) t0) else 0) else q26One
-             w1 = if any1 then (if b1w then quantmoid4Q26 (hsShiftR (q1s - top1) t1) else 0) else q26One
-             w2 = if any2 then (if b2w then quantmoid4Q26 (hsShiftR (q2s - top2) t2) else 0) else q26One
-             w3 = if any3 then (if b3w then quantmoid4Q26 (hsShiftR (q3s - top3) t3) else 0) else q26One
-         in split2 w0 (\ w0sum w0product ->
-            split2 w1 (\ w1sum w1product ->
-            split2 w2 (\ w2sum w2product ->
-            split2 w3 (\ w3sum w3product ->
-              let denominator = ((w0sum + w1sum) + w2sum) + w3sum
-                  weighted =
-                    ((qmulAff 26 w0product q0p +
-                      qmulAff 26 w1product q1p) +
-                      qmulAff 26 w2product q2p) +
-                      qmulAff 26 w3product q3p
-                  meanAdvantage =
-                    hsShiftR (((q0mean + q1mean) + q2mean) + q3mean) 2
-                  inverse = reciprocalQ26 denominator
-                  expectedAdvantage = qmulAff 26 weighted inverse
-              in expectedAdvantage - meanAdvantage))))))))))))
+       splitBool4 anyLegal (\ any0 _ _ _ ->
+         if any0 then
+           split4 temperature (\ t0 t1 t2 t3 ->
+             let w0 = if b0w then quantmoid4Q26 (hsShiftR (q0s - top0) t0) else 0
+                 w1 = if b1w then quantmoid4Q26 (hsShiftR (q1s - top1) t1) else 0
+                 w2 = if b2w then quantmoid4Q26 (hsShiftR (q2s - top2) t2) else 0
+                 w3 = if b3w then quantmoid4Q26 (hsShiftR (q3s - top3) t3) else 0
+             in split2 w0 (\ w0sum w0product ->
+                split2 w1 (\ w1sum w1product ->
+                split2 w2 (\ w2sum w2product ->
+                split2 w3 (\ w3sum w3product ->
+                  let denominator = ((w0sum + w1sum) + w2sum) + w3sum
+                      weighted =
+                        ((qmulAff 26 w0product q0p +
+                          qmulAff 26 w1product q1p) +
+                          qmulAff 26 w2product q2p) +
+                          qmulAff 26 w3product q3p
+                      meanAdvantage =
+                        hsShiftR (((q0mean + q1mean) + q2mean) + q3mean) 2
+                      inverse = reciprocalQ26 denominator
+                      expectedAdvantage = qmulAff 26 weighted inverse
+                  in expectedAdvantage - meanAdvantage))))
+         else 0))))))))
 
 recurrentInputQ26 : Int -> Int -> Int -> Int -> Int -> Int
 recurrentInputQ26 shift inputWeight recurrentWeight input previousHidden =
