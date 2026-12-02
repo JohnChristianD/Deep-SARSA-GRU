@@ -491,6 +491,46 @@ split3Spec x k =
     (split2Spec x (\ x0 x12 -> split2 x12 (\ x1 x2 -> k x0 x1 x2)))
     (split2Spec x (\ x1 x2 -> k x x1 x2))
 
+@0 split4Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> a) -> split4 x k ≡ k x x x x
+split4Spec x k =
+  eqTrans
+    (split2Spec x (\ x01 x23 -> split2 x01 (\ x0 x1 -> split2 x23 (\ x2 x3 -> k x0 x1 x2 x3))))
+    (eqTrans
+      (split2Spec x (\ x0 x1 -> split2 x (\ x2 x3 -> k x0 x1 x2 x3)))
+      (split2Spec x (\ x2 x3 -> k x x x2 x3)))
+
+@0 split5Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> a) -> split5 x k ≡ k x x x x x
+split5Spec x k =
+  eqTrans
+    (split2Spec x (\ x01 x24 -> split2 x01 (\ x0 x1 -> split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4))))
+    (eqTrans
+      (split2Spec x (\ x0 x1 -> split3 x (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
+      (split3Spec x (\ x2 x3 x4 -> k x x x2 x3 x4)))
+
+@0 split6Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> Int -> a) -> split6 x k ≡ k x x x x x x
+split6Spec x k =
+  eqTrans
+    (split2Spec x (\ x02 x35 -> split3 x02 (\ x0 x1 x2 -> split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5))))
+    (eqTrans
+      (split3Spec x (\ x0 x1 x2 -> split3 x (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
+      (split3Spec x (\ x3 x4 x5 -> k x x x x3 x4 x5)))
+
+@0 split7Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> split7 x k ≡ k x x x x x x x
+split7Spec x k =
+  eqTrans
+    (split2Spec x (\ x02 x36 -> split3 x02 (\ x0 x1 x2 -> split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6))))
+    (eqTrans
+      (split3Spec x (\ x0 x1 x2 -> split4 x (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
+      (split4Spec x (\ x3 x4 x5 x6 -> k x x x x3 x4 x5 x6)))
+
+@0 split8Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> split8 x k ≡ k x x x x x x x x
+split8Spec x k =
+  eqTrans
+    (split2Spec x (\ x03 x47 -> split4 x03 (\ x0 x1 x2 x3 -> split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7))))
+    (eqTrans
+      (split4Spec x (\ x0 x1 x2 x3 -> split4 x (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
+      (split4Spec x (\ x4 x5 x6 x7 -> k x x x x x x x4 x5 x6 x7)))
+
 @0 endoLeftId : ∀ {a : Set} (f : a -> a) (x : a) -> mappendEndo memptyEndo f x ≡ f x
 endoLeftId _ _ = refl
 
@@ -1015,20 +1055,20 @@ module ReflectionAudit where
     where
       caseDef : Definition -> TC (List Occur)
       caseDef (function cs) =
-        let (occs , affineOK) =
-              auditTopClauses (isScalarSplit fn) cs
+        let (occs , affineOK) = auditTopClauses (isScalarSplit fn) cs
             closed = refsCovered manifest (refsClauses cs)
-        in if not affineOK then
-             typeError
-               ( strErr "Affine violation in "
-               ∷ strErr (primShowQName fn)
-               ∷ strErr ": affine binder duplication, unresolved syntax, or forbidden dupInt"
-               ∷ [] )
-           else if not closed then
+        in if not closed then
              typeError
                ( strErr "Affine closure violation in "
                ∷ strErr (primShowQName fn)
                ∷ strErr ": reachable function is absent from the closed runtime manifest"
+               ∷ [] )
+           else if isScalarSplit fn then returnTC []
+           else if not affineOK then
+             typeError
+               ( strErr "Affine violation in "
+               ∷ strErr (primShowQName fn)
+               ∷ strErr ": affine binder duplication, unresolved syntax, or forbidden dupInt"
                ∷ [] )
            else returnTC occs
       caseDef (data-type _ _) =
