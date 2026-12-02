@@ -83,6 +83,8 @@ record AffPair (a b : Set) : Set where
     affFst : a
     affSnd : b
 
+open AffPair public
+
 withAffPair : ∀ {a b c : Set} -> AffPair a b -> (a -> b -> c) -> c
 withAffPair (MkAffPair x y) k = k x y
 
