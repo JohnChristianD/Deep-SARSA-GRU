@@ -38,10 +38,13 @@ cong₂ : {A B C : Set} (f : A → B → C)
 cong₂ f refl refl = refl
 open import Agda.Builtin.Coinduction public
 
--- Small product alias over the builtin dependent pair.
+-- Small self-contained product used by coinductive observations and pairs.
 infixr 4 _×_
-_×_ : Set → Set → Set
-A × B = Σ A (λ _ → B)
+record _×_ (A B : Set) : Set where
+  constructor pair
+  field
+    first : A
+    second : B
 
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
