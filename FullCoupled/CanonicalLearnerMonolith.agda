@@ -28,6 +28,7 @@ open import Agda.Builtin.Reflection public
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_; fst to sigFst; snd to sigSnd)
 open import Agda.Builtin.Unit public renaming (⊤ to ReflUnit; tt to reflTT)
+open import Agda.Builtin.String public using () renaming (String to ReflString)
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
@@ -1041,7 +1042,7 @@ module ReflectionAudit where
   popLam0 ([]      , ok) = ([] , ok)
   popLam0 (c0 ∷ cs , ok) = (cs , ok && natLe c0 (suc zero))
 
-  peelTel : List (Σ String (\ _ -> Arg ReflType)) -> List Nat -> (List Occur × (Bool × List Nat))
+  peelTel : List (Σ ReflString (\ _ -> Arg ReflType)) -> List Nat -> (List Occur × (Bool × List Nat))
   peelTel [] bcs = ([] , (True , bcs))
   peelTel ((_ Σ, arg info _) ∷ ts) [] with peelTel ts []
   ... | (occs , (ok , remCs)) = (□ ∷ occs , (ok , remCs))
