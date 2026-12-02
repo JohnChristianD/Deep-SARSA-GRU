@@ -483,6 +483,35 @@ module FiniteListComputation where
 open FiniteListComputation public
 
 ------------------------------------------------------------------------
+-- LENGTH-INDEXED VECTORS
+--
+-- A small local vector keeps cochains genuinely length-indexed without
+-- importing a standard library or backend prelude.
+------------------------------------------------------------------------
+
+infixr 5 _∷ᵥ_
+
+data Vec (A : Set) : Nat → Set where
+  vnil  : Vec A zero
+  _∷ᵥ_  : {n : Nat} → A → Vec A n → Vec A (suc n)
+
+replicateVec : {A : Set} → (n : Nat) → A → Vec A n
+replicateVec zero x = vnil
+replicateVec (suc n) x = x ∷ᵥ replicateVec n x
+
+tabulateVec : {A : Set} → (n : Nat) → (Nat → A) → Vec A n
+tabulateVec zero f = vnil
+tabulateVec (suc n) f =
+  f zero ∷ᵥ tabulateVec n (λ i → f (suc i))
+
+lookupVecOr : {A : Set} → A → (i : Nat) → {n : Nat} → Vec A n → A
+lookupVecOr fallback zero {n = zero} vnil = fallback
+lookupVecOr fallback zero {n = suc n} (x ∷ᵥ xs) = x
+lookupVecOr fallback (suc i) {n = zero} vnil = fallback
+lookupVecOr fallback (suc i) {n = suc n} (x ∷ᵥ xs) =
+  lookupVecOr fallback i xs
+
+------------------------------------------------------------------------
 -- CONATURALS: CONSTRUCTIVE COINDUCTIVE TIME HORIZONS
 ------------------------------------------------------------------------
 
