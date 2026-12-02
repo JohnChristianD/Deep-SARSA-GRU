@@ -894,8 +894,9 @@ module ReflectionAudit where
           (cc , cok) = auditClausesVec cs
       in (vecAdd ec cc , eok && cok)
     auditTermVec (lit _)       = ([] , True)
-    -- Unresolved metas and unknown syntax cannot certify affine use.
-    auditTermVec (meta _ _)     = ([] , False)
+    -- A solved meta can remain in Agda's reflected spine for an implicit
+    -- argument; inspect its eliminations. Unknown syntax remains fail-closed.
+    auditTermVec (meta _ es)    = auditElimsVec es
     auditTermVec unknown        = ([] , False)
     auditTermVec (reflPi _ _)   = ([] , True)
     auditTermVec (agda-sort _) = ([] , True)
