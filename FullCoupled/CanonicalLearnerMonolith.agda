@@ -893,9 +893,9 @@ module ReflectionAudit where
           (cc , cok) = auditClausesVec allowDup cs
       in (vecAdd ec cc , eok && cok)
     auditTermVec _ (lit _) = ([] , True)
-    -- Solved metas may remain in the reflected spine for implicit arguments.
-    -- Hidden arguments are reconstructed before this audit is run.
-    auditTermVec allowDup (meta _ es) = auditElimsVec allowDup es
+    -- withReconstructed handles hidden arguments. Remaining metas cannot
+    -- certify resource use, even when their elimination spine is empty.
+    auditTermVec _ (meta _ _) = ([] , False)
     auditTermVec _ unknown = ([] , False)
     auditTermVec _ (reflPi _ _) = ([] , True)
     auditTermVec _ (agda-sort _) = ([] , True)
@@ -982,58 +982,34 @@ module ReflectionAudit where
     primQNameEquality nm (quote hsAbsInt) ||
     primQNameEquality nm (quote hsMaxInt)
 
-  auditReachable : List Name -> List Name -> TC ReflUnit
-  auditReachable pending visited = go pending visited
-    where
-      mutual
-        go : List Name -> List Name -> TC ReflUnit
-        go [] _ = returnTC reflTT
-        go (fn ∷ rest) seen with nameMember fn seen
-        ... | True = go rest seen
-        ... | False =
-          Agda.Builtin.Reflection.withReconstructed True (getDefinition fn)
-            >>=TC \ definition -> inspect fn definition rest (fn ∷ seen)
+  refsCovered : List Name -> List Name -> Bool
+  refsCovered manifest [] = True
+  refsCovered manifest (fn ∷ fns) =
+    (nameMember fn manifest || trustedAxiom fn) && refsCovered manifest fns
 
-        inspect : Name -> Definition -> List Name -> List Name -> TC ReflUnit
-        inspect fn (function clauses) rest seen
-          with auditTopClauses (primQNameEquality fn (quote split2)) clauses
-        ... | (_ , False) =
-          typeError
-            ( strErr "Affine violation in reachable function "
-            ∷ strErr (primShowQName fn)
-            ∷ strErr ": affine binder duplication, unresolved syntax, or forbidden contraction"
-            ∷ [] )
-        ... | (_ , True) =
-          go (appendNames (refsClauses clauses) rest) seen
-        inspect fn axiom rest seen =
-          if trustedAxiom fn
-            then go rest seen
-            else typeError
-              ( strErr "Untrusted runtime postulate reachable from affine entrypoint: "
-              ∷ strErr (primShowQName fn)
-              ∷ [] )
-        inspect _ prim-fun rest seen = go rest seen
-        inspect _ (data-type _ _) rest seen = go rest seen
-        inspect _ (record-type _ _) rest seen = go rest seen
-        inspect _ (data-cons _ _) rest seen = go rest seen
-
-  checkSingleFn : Name -> TC (List Occur)
-  checkSingleFn fn =
+  checkSingleFn : List Name -> Name -> TC (List Occur)
+  checkSingleFn manifest fn =
     Agda.Builtin.Reflection.withReconstructed True (getDefinition fn)
       >>=TC \ d -> caseDef d
     where
       caseDef : Definition -> TC (List Occur)
-      caseDef (function cs)
-        with auditTopClauses (primQNameEquality fn (quote split2)) cs
-      ... | (_ , False) =
-        typeError
-          ( strErr "Affine violation in "
-          ∷ strErr (primShowQName fn)
-          ∷ strErr ": affine occurrence violation, unresolved syntax, or forbidden dupInt"
-          ∷ [] )
-      ... | (occs , True) =
-        auditReachable (refsClauses cs) (fn ∷ [])
-          >>=TC \ _ -> returnTC occs
+      caseDef (function cs) =
+        let (occs , affineOK) =
+              auditTopClauses (primQNameEquality fn (quote split2)) cs
+            closed = refsCovered manifest (refsClauses cs)
+        in if not affineOK then
+             typeError
+               ( strErr "Affine violation in "
+               ∷ strErr (primShowQName fn)
+               ∷ strErr ": affine binder duplication, unresolved syntax, or forbidden dupInt"
+               ∷ [] )
+           else if not closed then
+             typeError
+               ( strErr "Affine closure violation in "
+               ∷ strErr (primShowQName fn)
+               ∷ strErr ": reachable function is absent from the closed runtime manifest"
+               ∷ [] )
+           else returnTC occs
       caseDef (data-type _ _) =
         typeError (strErr "Expected function definition for affine check" ∷ [])
       caseDef (record-type _ _) =
@@ -1045,11 +1021,11 @@ module ReflectionAudit where
           typeError (strErr "Untrusted axiom in affine check" ∷ [])
       caseDef prim-fun = returnTC []
 
-  checkManyFns : List Name -> TC (List Occur)
-  checkManyFns []       = returnTC []
-  checkManyFns (f ∷ fs) =
-    checkSingleFn f >>=TC \ o1 ->
-      checkManyFns fs >>=TC \ o2 ->
+  checkManyFns : List Name -> List Name -> TC (List Occur)
+  checkManyFns _ [] = returnTC []
+  checkManyFns manifest (f ∷ fs) =
+    checkSingleFn manifest f >>=TC \ o1 ->
+      checkManyFns manifest fs >>=TC \ o2 ->
         returnTC (appOccs o1 o2)
 
   @0 natToInt : Nat -> Int
@@ -1196,15 +1172,15 @@ module ReflectionAudit where
 open ReflectionAudit public
 
 macro
-  checkAffineWitness : Name -> Term -> TC ReflUnit
-  checkAffineWitness fn hole =
-    checkSingleFn fn >>=TC \ occs ->
+  checkAffineSuite : List Name -> Term -> TC ReflUnit
+  checkAffineSuite manifest hole =
+    checkManyFns manifest manifest >>=TC \ occs ->
       quoteTC occs >>=TC \ qOccs ->
         unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ []))
 
-  checkAffineSuite : List Name -> Term -> TC ReflUnit
-  checkAffineSuite fns hole =
-    checkManyFns fns >>=TC \ occs ->
+  checkAffineFn : List Name -> Name -> Term -> TC ReflUnit
+  checkAffineFn manifest fn hole =
+    checkManyFns manifest (fn ∷ []) >>=TC \ occs ->
       quoteTC occs >>=TC \ qOccs ->
         unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ []))
 
