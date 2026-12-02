@@ -111,12 +111,12 @@ module Metatheory where
     tProd : Ty -> Ty -> Ty
     tAll  : Ty -> Ty
 
-  data Env : Set where
+  data Env : Set₁ where
     nil  : Env
-    cons : Ty -> Env -> Env
+    cons : Set -> Env -> Env
 
-  lookupTy : Depth -> Env -> Ty
-  lookupTy _        nil          = tInt
+  lookupTy : Depth -> Env -> Set
+  lookupTy _        nil          = Int
   lookupTy dZero    (cons h _)   = h
   lookupTy (dSuc n) (cons _ rst) = lookupTy n rst
 
@@ -126,8 +126,8 @@ module Metatheory where
     @0 elInt  : ∀ d e -> El (dSuc d) e tInt ≡ Int
     @0 elArr  : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
     @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
-    @0 elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
-    @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
+    @0 elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ lookupTy i e
+    @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Set) -> El d (cons a e) body)
   {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
 
   data Bot : Set where
