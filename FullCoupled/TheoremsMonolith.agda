@@ -3003,7 +3003,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
         rateNonnegative rateBelowOne
         (initialQuadranceNonnegative x y) epsilonPositive
     ... | N , small = N , λ n nAfterN →
-      orderTrans
+      RationalTailLaws.orderTrans L
         (iterateQuadranceBound n x y)
         (small n nAfterN)
   open ContractiveRNN public
