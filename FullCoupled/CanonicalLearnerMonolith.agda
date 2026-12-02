@@ -551,12 +551,13 @@ expectedSarsa4 qOne epsilonQ q0 q1 q2 q3 =
         split2 q2 (\ q20 q21 ->
           split2 q3 (\ q30 q31 ->
             let scale = intMax 1 scaleRaw
+                denominator = intMax 1 scaleDen
                 epsilon = intMin scale (intMax 0 epsilonQ)
                 greedy = intMax (intMax q00 q10) (intMax q20 q30)
                 uniform = hsQuot (q01 + q11 + q21 + q31) 4
                 exploitPart = (scale - epsilon) * greedy
                 explorePart = epsilon * uniform
-            in hsQuot (exploitPart + explorePart) scaleDen)))))
+            in hsQuot (exploitPart + explorePart) denominator)))))
 
 -- AdaMax-style running peak. The current gradient participates in the
 -- same step's normalization, rather than a stale caller-supplied reciprocal.
