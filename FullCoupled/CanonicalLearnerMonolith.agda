@@ -1297,7 +1297,19 @@ stepModelRawWitness = checkAffineWitness stepModelRaw
 
 @0 learnerSuiteAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 learnerSuiteAffProof = checkAffineSuite
-  ( quote absAff
+  ( quote absIntAff
+  ∷ quote maxIntAff
+  ∷ quote boolOrAff
+  ∷ quote normalizeDenominatorQ26
+  ∷ quote reciprocalNewtonStepQ26
+  ∷ quote reciprocalQ26
+  ∷ quote quantmoid4Q26
+  ∷ quote spreadCosQ26
+  ∷ quote integerMadNormPairQ26
+  ∷ quote quantileMaeGradientQ26
+  ∷ quote duelingExpectedAdvantage4
+  ∷ quote recurrentInputQ26
+  ∷ quote absAff
   ∷ quote monusAff
   ∷ quote reluAff
   ∷ quote qmulAff
