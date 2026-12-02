@@ -1073,9 +1073,9 @@ module ReflectionAudit where
     Bool -> Bool -> Bool -> Bool ->
     Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
     El (dN 21) nil stepElCode
-  stepModelElBridge h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel _ _ mEl =
-    modelToEl
-      (stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel (elToModel mEl))
+  stepModelElBridge h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel a _ (mEl : El (dN 18) (cons a nil) modelElTy) =
+    modelToEl {e = cons a nil}
+      (stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel (elToModel {e = cons a nil} mEl))
 
   record ConnectedSemanticsWitness : Set where
     no-eta-equality
