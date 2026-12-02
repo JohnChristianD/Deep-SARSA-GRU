@@ -2911,12 +2911,22 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   open FiniteRationalSEDCoreAxioms public
 
   ----------------------------------------------------------------------
-  -- Rational tail-stability theorem for recurrent state dynamics.
+  -- Operator-state-independent ReLU-LSTM tail stability.
   --
-  -- A shared input stream is represented by a time-indexed transition.
-  -- A uniform contraction factor rho < 1 makes two trajectories driven by
-  -- that same stream forget their initial-state discrepancy geometrically.
-  -- This is incremental/tail stability, not boundedness of one trajectory.
+  -- Shared input and time-indexed, state-independent gate coefficients:
+  --
+  --   c' = f*c + i*ReLU(U*h + input)
+  --   h' = o*ReLU(c')
+  --
+  -- ReLU is 1-Lipschitz. Under the output-cell coupling certificate,
+  -- the cell difference is bounded by (fBar + iBar*UBar*oBar) times its
+  -- previous value. Squared cell quadrance therefore contracts by the
+  -- square of that rational factor.
+  --
+  -- The one-step certificate below is an explicit architecture-instance
+  -- obligation: this module does not derive an induced operator norm,
+  -- state-independent gate schedule, or recurrent Lipschitz estimate from
+  -- bare rational ring laws. An actual learner instance must supply it.
   ----------------------------------------------------------------------
 
   rationalPower : Rational → Nat → Rational
@@ -2938,8 +2948,6 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       scaleLeftMonotone : {r a b : Rational} →
         Nonnegative P r → _≤ℚ_ a b →
         _≤ℚ_ (r *ℚ a) (r *ℚ b)
-      -- Archimedean geometric decay: this is the exact rational fact
-      -- needed to turn rho<1 into a uniform tail threshold.
       geometricTail :
         (rho initial epsilon : Rational) →
         Nonnegative P rho →
@@ -2950,63 +2958,150 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
           _≤ℚ_ (rationalPower rho n *ℚ initial) epsilon)
   open RationalTailLaws public
 
-  record ContractiveRNN
+  reLULSTMCellFactor :
+    Rational → Rational → Rational → Rational → Rational
+  reLULSTMCellFactor forgetBound inputBound recurrentBound outputBound =
+    forgetBound +
+      ((inputBound *ℚ recurrentBound) *ℚ outputBound)
+
+  reLULSTMQuadranceRate :
+    Rational → Rational → Rational → Rational → Rational
+  reLULSTMQuadranceRate forgetBound inputBound recurrentBound outputBound =
+    let factor = reLULSTMCellFactor
+          forgetBound inputBound recurrentBound outputBound
+    in factor *ℚ factor
+
+  record OperatorStateIndependentReLULSTM
     (P : RationalPositivity)
     (L : RationalTailLaws P) : Set₃ where
     field
       State : Set
       transition : Nat → State → State
-      stateQuadrance : State → State → Rational
-      contractionRate : Rational
-      rateNonnegative : Nonnegative P contractionRate
-      rateBelowOne : RationalTailLaws._<ℚ_ L contractionRate 1ℚ
-      initialQuadranceNonnegative : (x y : State) →
-        Nonnegative P (stateQuadrance x y)
-      uniformOneStepContraction : (t : Nat) (x y : State) →
+      cellQuadrance : State → State → Rational
+
+      -- Uniform operator/gate bounds, independent of paired states.
+      forgetGateBound inputGateBound outputGateBound recurrentOperatorBound : Rational
+      forgetGateNonnegative : Nonnegative P forgetGateBound
+      inputGateNonnegative : Nonnegative P inputGateBound
+      outputGateNonnegative : Nonnegative P outputGateBound
+      recurrentOperatorNonnegative : Nonnegative P recurrentOperatorBound
+
+      -- The shared gate coefficients are bounded by one. The recurrent
+      -- operator bound is the induced norm bound for every time step.
+      forgetGateAtMostOne : RationalTailLaws._≤ℚ_ L forgetGateBound 1ℚ
+      inputGateAtMostOne : RationalTailLaws._≤ℚ_ L inputGateBound 1ℚ
+      outputGateAtMostOne : RationalTailLaws._≤ℚ_ L outputGateBound 1ℚ
+
+      contractionRateNonnegative :
+        Nonnegative P
+          (reLULSTMQuadranceRate
+            forgetGateBound inputGateBound
+            recurrentOperatorBound outputGateBound)
+      contractionRateBelowOne :
+        RationalTailLaws._<ℚ_ L
+          (reLULSTMQuadranceRate
+            forgetGateBound inputGateBound
+            recurrentOperatorBound outputGateBound)
+          1ℚ
+
+      initialCellQuadranceNonnegative : (x y : State) →
+        Nonnegative P (cellQuadrance x y)
+
+      -- ReLU's 1-Lipschitz law and state-independent gates/operator are
+      -- discharged for each concrete model by this per-step certificate.
+      cellContractionCertificate : (t : Nat) (x y : State) →
         RationalTailLaws._≤ℚ_ L
-          (stateQuadrance (transition t x) (transition t y))
-          (contractionRate *ℚ stateQuadrance x y)
+          (cellQuadrance (transition t x) (transition t y))
+          (reLULSTMQuadranceRate
+            forgetGateBound inputGateBound
+            recurrentOperatorBound outputGateBound *ℚ
+            cellQuadrance x y)
+  open OperatorStateIndependentReLULSTM public
 
-    iterateRNN : Nat → State → State
-    iterateRNN zero x = x
-    iterateRNN (suc n) x = transition n (iterateRNN n x)
+  iterateReLULSTM :
+    {P : RationalPositivity} {L : RationalTailLaws P} →
+    (D : OperatorStateIndependentReLULSTM P L) →
+    Nat → OperatorStateIndependentReLULSTM.State D →
+    OperatorStateIndependentReLULSTM.State D
+  iterateReLULSTM D zero x = x
+  iterateReLULSTM D (suc n) x =
+    OperatorStateIndependentReLULSTM.transition D n
+      (iterateReLULSTM D n x)
 
-    @0 iterateQuadranceBound :
-      (n : Nat) (x y : State) →
+  @0 iterateReLULSTMQuadranceBound :
+    {P : RationalPositivity} {L : RationalTailLaws P} →
+    (D : OperatorStateIndependentReLULSTM P L) →
+    (n : Nat) →
+    (x y : OperatorStateIndependentReLULSTM.State D) →
+    RationalTailLaws._≤ℚ_ L
+      (OperatorStateIndependentReLULSTM.cellQuadrance D
+        (iterateReLULSTM D n x) (iterateReLULSTM D n y))
+      (rationalPower
+        (reLULSTMQuadranceRate
+          (OperatorStateIndependentReLULSTM.forgetGateBound D)
+          (OperatorStateIndependentReLULSTM.inputGateBound D)
+          (OperatorStateIndependentReLULSTM.recurrentOperatorBound D)
+          (OperatorStateIndependentReLULSTM.outputGateBound D))
+        n *ℚ
+       OperatorStateIndependentReLULSTM.cellQuadrance D x y)
+  iterateReLULSTMQuadranceBound D zero x y =
+    RationalTailLaws.orderFromEquality _
+      (sym (*ℚ-oneˡ
+        (OperatorStateIndependentReLULSTM.cellQuadrance D x y)))
+  iterateReLULSTMQuadranceBound {L = L} D (suc n) x y =
+    RationalTailLaws.orderTrans L
+      (OperatorStateIndependentReLULSTM.cellContractionCertificate D
+        n (iterateReLULSTM D n x) (iterateReLULSTM D n y))
+      (RationalTailLaws.orderTransportRight L
+        (RationalTailLaws.scaleLeftMonotone L
+          (OperatorStateIndependentReLULSTM.contractionRateNonnegative D)
+          (iterateReLULSTMQuadranceBound D n x y))
+        (sym
+          (*ℚ-assoc
+            (reLULSTMQuadranceRate
+              (OperatorStateIndependentReLULSTM.forgetGateBound D)
+              (OperatorStateIndependentReLULSTM.inputGateBound D)
+              (OperatorStateIndependentReLULSTM.recurrentOperatorBound D)
+              (OperatorStateIndependentReLULSTM.outputGateBound D))
+            (rationalPower
+              (reLULSTMQuadranceRate
+                (OperatorStateIndependentReLULSTM.forgetGateBound D)
+                (OperatorStateIndependentReLULSTM.inputGateBound D)
+                (OperatorStateIndependentReLULSTM.recurrentOperatorBound D)
+                (OperatorStateIndependentReLULSTM.outputGateBound D))
+              n)
+            (OperatorStateIndependentReLULSTM.cellQuadrance D x y))))
+
+  -- Two trajectories with the same input/gate schedule forget their
+  -- initial cell discrepancy below every positive rational tolerance.
+  @0 reLULSTMQuadranceTailStable :
+    {P : RationalPositivity} {L : RationalTailLaws P} →
+    (D : OperatorStateIndependentReLULSTM P L) →
+    (x y : OperatorStateIndependentReLULSTM.State D) →
+    (epsilon : Rational) →
+    Positive P epsilon →
+    Σ Nat (λ N → (n : Nat) → Metatheory.LeNat N n →
       RationalTailLaws._≤ℚ_ L
-        (stateQuadrance (iterateRNN n x) (iterateRNN n y))
-        (rationalPower contractionRate n *ℚ stateQuadrance x y)
-    iterateQuadranceBound zero x y =
-      RationalTailLaws.orderFromEquality L (sym (*ℚ-oneˡ (stateQuadrance x y)))
-    iterateQuadranceBound (suc n) x y =
-      RationalTailLaws.orderTrans L
-        (uniformOneStepContraction n (iterateRNN n x) (iterateRNN n y))
-        (RationalTailLaws.orderTransportRight L
-          (RationalTailLaws.scaleLeftMonotone L rateNonnegative
-            (iterateQuadranceBound n x y))
-          (sym
-            (*ℚ-assoc contractionRate
-              (rationalPower contractionRate n)
-              (stateQuadrance x y))))
-
-    -- For any positive tolerance, all sufficiently late paired states
-    -- have quadrance at most epsilon.
-    @0 tailStable :
-      (x y : State) (epsilon : Rational) →
-      Positive P epsilon →
-      Σ Nat (λ N → (n : Nat) → Metatheory.LeNat N n →
-        RationalTailLaws._≤ℚ_ L
-          (stateQuadrance (iterateRNN n x) (iterateRNN n y))
-          epsilon)
-    tailStable x y epsilon epsilonPositive
-      with RationalTailLaws.geometricTail L contractionRate (stateQuadrance x y) epsilon
-        rateNonnegative rateBelowOne
-        (initialQuadranceNonnegative x y) epsilonPositive
-    ... | N , small = N , λ n nAfterN →
-      RationalTailLaws.orderTrans L
-        (iterateQuadranceBound n x y)
-        (small n nAfterN)
-  open ContractiveRNN public
+        (OperatorStateIndependentReLULSTM.cellQuadrance D
+          (iterateReLULSTM D n x) (iterateReLULSTM D n y))
+        epsilon)
+  reLULSTMQuadranceTailStable {P} {L} D x y epsilon epsilonPositive
+    with RationalTailLaws.geometricTail L
+      (reLULSTMQuadranceRate
+        (OperatorStateIndependentReLULSTM.forgetGateBound D)
+        (OperatorStateIndependentReLULSTM.inputGateBound D)
+        (OperatorStateIndependentReLULSTM.recurrentOperatorBound D)
+        (OperatorStateIndependentReLULSTM.outputGateBound D))
+      (OperatorStateIndependentReLULSTM.cellQuadrance D x y)
+      epsilon
+      (OperatorStateIndependentReLULSTM.contractionRateNonnegative D)
+      (OperatorStateIndependentReLULSTM.contractionRateBelowOne D)
+      (OperatorStateIndependentReLULSTM.initialCellQuadranceNonnegative D x y)
+      epsilonPositive
+  ... | N , small = N , λ n nAfterN →
+    RationalTailLaws.orderTrans L
+      (iterateReLULSTMQuadranceBound D n x y)
+      (small n nAfterN)
 
   ----------------------------------------------------------------------
   -- 8. DERIVED CERTIFICATE BUNDLE OVER THE COMPLETE FINITE WORLD
