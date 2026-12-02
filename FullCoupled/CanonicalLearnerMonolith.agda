@@ -878,59 +878,144 @@ module ReflectionAudit where
   ...   | True  = ((if natEq c (suc zero) then ■ else □) ∷ occs , (okRest && natLe c (suc zero) , remCs))
 
   mutual
-    auditTermVec : Term -> (List Nat × Bool)
-    auditTermVec (var x es) =
-      let (ec , ok) = auditElimsVec es
+    auditTermVec : Bool -> Term -> (List Nat × Bool)
+    auditTermVec allowDup (var x es) =
+      let (ec , ok) = auditElimsVec allowDup es
       in (incAt x ec , ok)
-    auditTermVec (con _ es) = auditElimsVec es
-    auditTermVec (def f es) =
-      let (ec , ok) = auditElimsVec es
-      in (ec , ok && not (isForbiddenRawDup f))
-    auditTermVec (lam _ (reflAbs _ body)) = popLam0 (auditTermVec body)
-    auditTermVec (pat-lam cs es) =
-      let (ec , eok) = auditElimsVec es
-          (cc , cok) = auditClausesVec cs
+    auditTermVec allowDup (con _ es) = auditElimsVec allowDup es
+    auditTermVec allowDup (def f es) =
+      let (ec , ok) = auditElimsVec allowDup es
+      in (ec , ok && (not (isForbiddenRawDup f) || allowDup))
+    auditTermVec allowDup (lam _ (reflAbs _ body)) =
+      popLam0 (auditTermVec allowDup body)
+    auditTermVec allowDup (pat-lam cs es) =
+      let (ec , eok) = auditElimsVec allowDup es
+          (cc , cok) = auditClausesVec allowDup cs
       in (vecAdd ec cc , eok && cok)
-    auditTermVec (lit _)       = ([] , True)
-    -- A solved meta can remain in Agda's reflected spine for an implicit
-    -- argument; inspect its eliminations. Unknown syntax remains fail-closed.
-    auditTermVec (meta _ es)    = auditElimsVec es
-    auditTermVec unknown        = ([] , False)
-    auditTermVec (reflPi _ _)   = ([] , True)
-    auditTermVec (agda-sort _) = ([] , True)
+    auditTermVec _ (lit _) = ([] , True)
+    -- Solved metas may remain in the reflected spine for implicit arguments.
+    -- Hidden arguments are reconstructed before this audit is run.
+    auditTermVec allowDup (meta _ es) = auditElimsVec allowDup es
+    auditTermVec _ unknown = ([] , False)
+    auditTermVec _ (reflPi _ _) = ([] , True)
+    auditTermVec _ (agda-sort _) = ([] , True)
 
-    auditElimsVec : List (Arg Term) -> (List Nat × Bool)
-    auditElimsVec [] = ([] , True)
-    auditElimsVec (arg info t ∷ es) =
+    auditElimsVec : Bool -> List (Arg Term) -> (List Nat × Bool)
+    auditElimsVec _ [] = ([] , True)
+    auditElimsVec allowDup (arg info t ∷ es) =
       if isRuntimeArg info
-        then (let (c1 , ok1) = auditTermVec t
-                  (c2 , ok2) = auditElimsVec es
+        then (let (c1 , ok1) = auditTermVec allowDup t
+                  (c2 , ok2) = auditElimsVec allowDup es
               in (vecAdd c1 c2 , ok1 && ok2))
-        else auditElimsVec es
+        else auditElimsVec allowDup es
 
-    auditClausesVec : List Clause -> (List Nat × Bool)
-    auditClausesVec [] = ([] , True)
-    auditClausesVec (absurd-clause _ _ ∷ cs) = auditClausesVec cs
-    auditClausesVec (clause tel _ body ∷ cs) =
-      let (bcs , bok)           = auditTermVec body
+    auditClausesVec : Bool -> List Clause -> (List Nat × Bool)
+    auditClausesVec _ [] = ([] , True)
+    auditClausesVec allowDup (absurd-clause _ _ ∷ cs) =
+      auditClausesVec allowDup cs
+    auditClausesVec allowDup (clause tel _ body ∷ cs) =
+      let (bcs , bok)            = auditTermVec allowDup body
           (_ , (inOk , outerCs)) = peelTel (reverseList tel) bcs
-          (ccs , cok)           = auditClausesVec cs
+          (ccs , cok)            = auditClausesVec allowDup cs
       in (vecMax outerCs ccs , bok && inOk && cok)
 
-  auditOneClause : Clause -> (List Occur × Bool)
-  auditOneClause (absurd-clause _ _) = ([] , True)
-  auditOneClause (clause tel _ body) =
-    let (bcs , bok)         = auditTermVec body
+  auditOneClause : Bool -> Clause -> (List Occur × Bool)
+  auditOneClause _ (absurd-clause _ _) = ([] , True)
+  auditOneClause allowDup (clause tel _ body) =
+    let (bcs , bok)         = auditTermVec allowDup body
         (occs , (inOk , _)) = peelTel (reverseList tel) bcs
     in (reverseList occs , bok && inOk)
 
-  auditTopClauses : List Clause -> (List Occur × Bool)
-  auditTopClauses []       = ([] , True)
-  auditTopClauses (c ∷ []) = auditOneClause c
-  auditTopClauses (c ∷ c2 ∷ cs) =
-    let (o1 , ok1) = auditOneClause c
-        (o2 , ok2) = auditTopClauses (c2 ∷ cs)
+  auditTopClauses : Bool -> List Clause -> (List Occur × Bool)
+  auditTopClauses _ [] = ([] , True)
+  auditTopClauses allowDup (c ∷ []) = auditOneClause allowDup c
+  auditTopClauses allowDup (c ∷ c2 ∷ cs) =
+    let (o1 , ok1) = auditOneClause allowDup c
+        (o2 , ok2) = auditTopClauses allowDup (c2 ∷ cs)
     in (appOccs o1 o2 , ok1 && ok2)
+
+  appendNames : List Name -> List Name -> List Name
+  appendNames [] ys = ys
+  appendNames (x ∷ xs) ys = x ∷ appendNames xs ys
+
+  nameMember : Name -> List Name -> Bool
+  nameMember _ [] = False
+  nameMember x (y ∷ ys) =
+    primQNameEquality x y || nameMember x ys
+
+  mutual
+    refsTerm : Term -> List Name
+    refsTerm (var _ es) = refsElims es
+    refsTerm (con _ es) = refsElims es
+    refsTerm (def f es) = f ∷ refsElims es
+    refsTerm (lam _ (reflAbs _ body)) = refsTerm body
+    refsTerm (pat-lam cs es) = appendNames (refsElims es) (refsClauses cs)
+    refsTerm (lit _) = []
+    refsTerm (meta _ es) = refsElims es
+    refsTerm unknown = []
+    refsTerm (reflPi _ _) = []
+    refsTerm (agda-sort _) = []
+
+    refsElims : List (Arg Term) -> List Name
+    refsElims [] = []
+    refsElims (arg info term ∷ es) =
+      if isRuntimeArg info
+        then appendNames (refsTerm term) (refsElims es)
+        else refsElims es
+
+    refsClauses : List Clause -> List Name
+    refsClauses [] = []
+    refsClauses (absurd-clause _ _ ∷ cs) = refsClauses cs
+    refsClauses (clause _ _ body ∷ cs) =
+      appendNames (refsTerm body) (refsClauses cs)
+
+  trustedAxiom : Name -> Bool
+  trustedAxiom nm =
+    primQNameEquality nm (quote hsShiftR) ||
+    primQNameEquality nm (quote hsShiftL) ||
+    primQNameEquality nm (quote hsQuot) ||
+    primQNameEquality nm (quote hsRem) ||
+    primQNameEquality nm (quote hsBangApp) ||
+    primQNameEquality nm (quote hsSeq) ||
+    primQNameEquality nm (quote dupInt) ||
+    primQNameEquality nm (quote hsSelectInt) ||
+    primQNameEquality nm (quote hsAbsInt) ||
+    primQNameEquality nm (quote hsMaxInt)
+
+  auditReachable : List Name -> List Name -> TC ReflUnit
+  auditReachable pending visited = go pending visited
+    where
+      mutual
+        go : List Name -> List Name -> TC ReflUnit
+        go [] _ = returnTC reflTT
+        go (fn ∷ rest) seen with nameMember fn seen
+        ... | True = go rest seen
+        ... | False =
+          Agda.Builtin.Reflection.withReconstructed True (getDefinition fn)
+            >>=TC \ definition -> inspect fn definition rest (fn ∷ seen)
+
+        inspect : Name -> Definition -> List Name -> List Name -> TC ReflUnit
+        inspect fn (function clauses) rest seen
+          with auditTopClauses (primQNameEquality fn (quote split2)) clauses
+        ... | (_ , False) =
+          typeError
+            ( strErr "Affine violation in reachable function "
+            ∷ strErr (primShowQName fn)
+            ∷ strErr ": affine binder duplication, unresolved syntax, or forbidden contraction"
+            ∷ [] )
+        ... | (_ , True) =
+          go (appendNames (refsClauses clauses) rest) seen
+        inspect fn axiom rest seen =
+          if trustedAxiom fn
+            then go rest seen
+            else typeError
+              ( strErr "Untrusted runtime postulate reachable from affine entrypoint: "
+              ∷ strErr (primShowQName fn)
+              ∷ [] )
+        inspect _ prim-fun rest seen = go rest seen
+        inspect _ (data-type _ _) rest seen = go rest seen
+        inspect _ (record-type _ _) rest seen = go rest seen
+        inspect _ (data-cons _ _) rest seen = go rest seen
 
   checkSingleFn : Name -> TC (List Occur)
   checkSingleFn fn =
@@ -938,19 +1023,27 @@ module ReflectionAudit where
       >>=TC \ d -> caseDef d
     where
       caseDef : Definition -> TC (List Occur)
-      caseDef (function cs) with auditTopClauses cs
-      ... | (_    , False) =
+      caseDef (function cs)
+        with auditTopClauses (primQNameEquality fn (quote split2)) cs
+      ... | (_ , False) =
         typeError
           ( strErr "Affine violation in "
           ∷ strErr (primShowQName fn)
-          ∷ strErr ": affine occurrence violation, unresolved meta/unknown syntax, or forbidden dupInt"
+          ∷ strErr ": affine occurrence violation, unresolved syntax, or forbidden dupInt"
           ∷ [] )
-      ... | (occs , True)  = returnTC occs
-      caseDef (data-type _ _)   = typeError (strErr "Expected function definition for affine check" ∷ [])
-      caseDef (record-type _ _) = typeError (strErr "Expected function definition for affine check" ∷ [])
-      caseDef (data-cons _ _)   = typeError (strErr "Expected function definition for affine check" ∷ [])
-      caseDef axiom             = typeError (strErr "Expected function definition for affine check" ∷ [])
-      caseDef prim-fun          = typeError (strErr "Expected function definition for affine check" ∷ [])
+      ... | (occs , True) =
+        auditReachable (refsClauses cs) (fn ∷ [])
+          >>=TC \ _ -> returnTC occs
+      caseDef (data-type _ _) =
+        typeError (strErr "Expected function definition for affine check" ∷ [])
+      caseDef (record-type _ _) =
+        typeError (strErr "Expected function definition for affine check" ∷ [])
+      caseDef (data-cons _ _) =
+        typeError (strErr "Expected function definition for affine check" ∷ [])
+      caseDef axiom =
+        if trustedAxiom fn then returnTC [] else
+          typeError (strErr "Untrusted axiom in affine check" ∷ [])
+      caseDef prim-fun = returnTC []
 
   checkManyFns : List Name -> TC (List Occur)
   checkManyFns []       = returnTC []
