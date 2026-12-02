@@ -574,7 +574,7 @@ magStreamStepAff s0 s1 s2 s3 _ betaQ _ l2KeepQ False w v grad0 x0 grad1 x1 lr ep
         split2 (qmulAff s1b betaQ v) (\ betaV _ ->
           let velocityNext = hsMaxInt betaV absG
               denominator = hsMaxInt 1 (velocityNext + epsilon)
-              normalized = hsQuot (hsShiftL gForUpdate sh) denominator
+              normalized = hsQuot (hsShiftL gForUpdate s0) denominator
               update = qmulAff s2 lr normalized
               retained = qmulAff s3 w l2KeepQ
           in (retained + update , velocityNext)))))
@@ -588,7 +588,7 @@ magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr e
                split2 (qmulAff s1b betaQ v) (\ betaV _ ->
                  let velocityNext = hsMaxInt betaV absG
                      denominator = hsMaxInt 1 (velocityNext + epsilon)
-                     normalized = hsQuot (hsShiftL gForUpdate sh) denominator
+                     normalized = hsQuot (hsShiftL gForUpdate s0) denominator
                      update = qmulAff s2 lr normalized
                  in (w2 + update , velocityNext))))))
 
