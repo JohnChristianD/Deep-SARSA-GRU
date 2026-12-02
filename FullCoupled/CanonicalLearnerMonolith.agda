@@ -451,16 +451,12 @@ splitBool2 False k = k False False
 splitBool2 True  k = k True True
 
 splitBool4 : ∀ {a : Set} -> Bool -> (Bool -> Bool -> Bool -> Bool -> a) -> a
-splitBool4 b k =
-  splitBool2 b (\ b01 b23 ->
-    splitBool2 b01 (\ b0 b1 ->
-      splitBool2 b23 (\ b2 b3 -> k b0 b1 b2 b3)))
+splitBool4 False k = k False False False False
+splitBool4 True  k = k True True True True
 
 splitBool8 : ∀ {a : Set} -> Bool -> (Bool -> Bool -> Bool -> Bool -> Bool -> Bool -> Bool -> Bool -> a) -> a
-splitBool8 b k =
-  splitBool2 b (\ b03 b47 ->
-    splitBool4 b03 (\ b0 b1 b2 b3 ->
-      splitBool4 b47 (\ b4 b5 b6 b7 -> k b0 b1 b2 b3 b4 b5 b6 b7)))
+splitBool8 False k = k False False False False False False False False
+splitBool8 True  k = k True True True True True True True True
 
 memptyEndo : ∀ {a : Set} -> a -> a
 memptyEndo = id
