@@ -2949,6 +2949,12 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       outputGateNonnegative : Nonnegative P outputGate
       recurrentOperatorBoundNonnegative :
         Nonnegative P recurrentOperatorBound
+      forgetGateAtMostOne :
+        RationalTailLaws._≤ℚ_ L forgetGate 1ℚ
+      inputGateAtMostOne :
+        RationalTailLaws._≤ℚ_ L inputGate 1ℚ
+      outputGateAtMostOne :
+        RationalTailLaws._≤ℚ_ L outputGate 1ℚ
 
       -- The same scalar recurrent operator is used at every time step.
       recurrentOperatorBounded :
@@ -2985,6 +2991,10 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       stateQuadranceNonnegative : (x y : ReLULSTMState) →
         Nonnegative P (stateQuadrance x y)
       contractionRate : Rational
+      contractionRateFormula :
+        contractionRate ≡
+          ((forgetGate +ℚ (inputGate *ℚ recurrentOperatorBound)) *
+           (forgetGate +ℚ (inputGate *ℚ recurrentOperatorBound)))
       contractionRateNonnegative : Nonnegative P contractionRate
       contractionRateBelowOne :
         RationalTailLaws._<ℚ_ L contractionRate 1ℚ
@@ -3033,7 +3043,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       with RationalTailLaws.geometricTail L contractionRate
         (stateQuadrance x y) epsilon contractionRateNonnegative
         contractionRateBelowOne
-        (initialQuadranceNonnegativeForLSTM x y)
+        (stateQuadranceNonnegative x y)
         epsilonPositive
     ... | N , small = N , λ n nAfterN →
       RationalTailLaws.orderTrans L
