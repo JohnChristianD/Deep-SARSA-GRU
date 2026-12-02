@@ -2897,7 +2897,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
         zpfSpectrumScale lorentzInvariantVacuum ≡
         densityScale (zpfVacuum vacuumWorld)
       finiteModeEnergyAgreement : (t m : Nat) →
-        ( (1ℚ +ℚ 1ℚ) *
+        ( (1ℚ +ℚ 1ℚ) *ℚ
           zeroPointModeEnergy lorentzInvariantVacuum
             (modeFrequency (zpfVacuum vacuumWorld) m)) ≡
         (stochasticCovariance (ensemble (zpfVacuum vacuumWorld))
