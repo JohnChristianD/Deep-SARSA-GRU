@@ -91,7 +91,7 @@ withAffPair (MkAffPair x y) k = k x y
 -- ============================================================================
 -- PART II. DEMARCATED METATHEORY MODULE (ERASED / COMPILE-TIME ONLY)
 --   1. Depth-Stratified Set0 Codes (Consistent w/ Axiom K & Affine Logic)
---   2. Consistent DNeg-CT + SMN + Constructive Nat-DC
+--   2. Positive Intensional Synthetic CT + SMN + Constructive Nat-DC
 --   3. TypeTopology Bounded Affine Markov + Uniform Continuity + Bellman Sel
 --   4. Trebor-Huang agda-linear Extended to Affine Zeilberger + El Bridge
 --   5. Inductive Intuitionistic Tail-Stability Witness over dcNat Trajectories
@@ -164,13 +164,14 @@ module Metatheory where
     halt : Int -> StepRes
     loop : StepRes
 
+  -- Positive intensional Synthetic CT (consistent in Intensional MLTT + Axiom K without FunExt/LEM)
   postulate
     @0 qStep    : Int -> Int -> Int -> StepRes
     @0 qSmn     : Int -> Int -> Int
     @0 qPair    : Int -> Int -> Int
     @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
     @0 canonCT  : ∀ (f : Int -> Int) ->
-                  (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
+                  Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x)))
   {-# REWRITE qStepSmn #-}
 
   dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
@@ -858,19 +859,21 @@ pf2eCountLe s t bound g =
                   + (if intEqAff r1a r1b h0 h1 then 1 else 0)
                   - (if intEqAff rsa rsb g1a g1b then 1 else 0))))))))
 
+pf2eCountAt1 : Int -> Int -> Int
+pf2eCountAt1 t g =
+  let r0 = pf2eRawDeg 1 t
+  in split2 r0 (\ r0a r0b ->
+       let d0 = if 0 < r0a then r0b - 1 else 0
+       in split2 d0 (\ d0a d0b ->
+            let df = if d0a < 3 then d0b + 1 else 3
+            in if g < df then 0 else 1))
+
 pf2eCountLeExact : Int -> Int -> Int -> Int -> Int
 pf2eCountLeExact s t bound g =
   split3 s (\ s0 s1 _ ->
     split3 t (\ t0 t1 _ ->
       split2 g (\ g0 g1 ->
-        if s0 < 2
-          then let r0 = pf2eRawDeg 1 t0
-               in split2 r0 (\ r0a r0b ->
-                    let d0 = if 0 < r0a then r0b - 1 else 0
-                    in split2 d0 (\ d0a d0b ->
-                         let df = if d0a < 3 then d0b + 1 else 3
-                         in if g0 < df then 0 else 1))
-          else pf2eCountLe s1 t1 bound g1)))
+        if s0 < 2 then pf2eCountAt1 t0 g0 else pf2eCountLe s1 t1 bound g1)))
 
 pf2eFortune2Num : Int -> Int -> Int -> Int -> Int -> Int -> Int
 pf2eFortune2Num s t w0 w1 w2 w3 =
@@ -959,6 +962,7 @@ pf2eFortuneBeatsBonus s t b w0 w1 w2 w3 =
 {-# COMPILE AGDA2HS clampAff #-}
 {-# COMPILE AGDA2HS pf2eRawDeg #-}
 {-# COMPILE AGDA2HS pf2eCountLe #-}
+{-# COMPILE AGDA2HS pf2eCountAt1 #-}
 {-# COMPILE AGDA2HS pf2eCountLeExact #-}
 {-# COMPILE AGDA2HS pf2eFortune2Num #-}
 {-# COMPILE AGDA2HS pf2eFortuneFuel #-}
@@ -1247,7 +1251,7 @@ module ReflectionAudit where
                          bellmanSelectListAff (q0 ∷ q1 ∷ q2 ∷ q3 ∷ [])
                          ≡ idxAt (bellmanSelectAff 3 (nthInt4 q0 q1 q2 q3))
       @0 elSpec        : El (dN 21) nil stepElCode
-      @0 ctWitness     : ∀ (f : Int -> Int) -> DNeg (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
+      @0 ctWitness     : ∀ (f : Int -> Int) -> Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x)))
 
 open ReflectionAudit public
 
@@ -1324,6 +1328,7 @@ learnerSuiteAffProof = checkAffineSuite
   ∷ quote clampAff
   ∷ quote pf2eRawDeg
   ∷ quote pf2eCountLe
+  ∷ quote pf2eCountAt1
   ∷ quote pf2eCountLeExact
   ∷ quote pf2eFortune2Num
   ∷ quote pf2eFortuneFuel
