@@ -2777,6 +2777,54 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   open FiniteSEDVacuumMaxwellWorld public
 
   ----------------------------------------------------------------------
+  -- Rational SED core axiom bundle.
+  --
+  -- SED-1: the charged matter world is coupled to Maxwell evolution with
+  -- source cochains deposited from point charges.
+  -- SED-2: every point charge satisfies the relativistic Lorentz equation,
+  -- including an explicit regularized self-field prescription.
+  -- SED-3: the vacuum supplies the zero-point mode energy and omega-cubed
+  -- spectrum, plus a Lorentz-covariant two-point field kernel.
+  --
+  -- These are the physical inputs of the finite rational model.  The
+  -- algebraic trigonometry and conservation theorems do not derive the
+  -- random vacuum or the Lorentz-force law from ring theory.
+  ----------------------------------------------------------------------
+
+  record FiniteRationalSEDCoreAxioms
+    (P : RationalPositivity)
+    (samples times modes : Nat)
+    (dt : Rational)
+    (particleCount : Nat) : Set₃ where
+    field
+      vacuumWorld :
+        FiniteSEDVacuumMaxwellWorld P samples times modes
+      lorentzInvariantVacuum :
+        RationalSEDVacuumCovariance P
+      chargedMatterWorld :
+        FiniteChargedMatterMaxwellWorld
+          P (hodgeMaxwell vacuumWorld) dt particleCount
+      vacuumHbarScaleAgreement :
+        zpfHbarScale lorentzInvariantVacuum ≡
+        hbarScale (zpfVacuum vacuumWorld)
+      vacuumSpectrumScaleAgreement :
+        zpfSpectrumScale lorentzInvariantVacuum ≡
+        densityScale (zpfVacuum vacuumWorld)
+      finiteModeEnergyAgreement : (t m : Nat) →
+        ( (1ℚ +ℚ 1ℚ) *
+          zeroPointModeEnergy lorentzInvariantVacuum
+            (modeFrequency (zpfVacuum vacuumWorld) m)) ≡
+        (stochasticCovariance (ensemble (zpfVacuum vacuumWorld))
+          t t m m true true +ℚ
+         stochasticCovariance (ensemble (zpfVacuum vacuumWorld))
+          t t m m false false)
+      finiteModeSpectrumAgreement : (m : Nat) →
+        zeroPointSpectralDensity lorentzInvariantVacuum
+          (modeFrequency (zpfVacuum vacuumWorld) m) ≡
+        spectralDensity (zpfVacuum vacuumWorld) m
+  open FiniteRationalSEDCoreAxioms public
+
+  ----------------------------------------------------------------------
   -- 7. DERIVED CERTIFICATE BUNDLE OVER THE COMPLETE FINITE WORLD
   --
   -- This is deliberately downstream of the axiom input. It packages
