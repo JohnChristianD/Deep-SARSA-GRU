@@ -867,6 +867,8 @@ stepModelRaw
   l2Coupled
   x0 x1 eIn eOut r3 lpi advM piB vNext aNext mNext tau omTau spreadT _invMad invVel =
   splitBool8 l2Coupled (\ lc0 lc1 lc2 lc3 lc4 lc5 lc6 lc7 ->
+  split2 epsQ (\ epsNorm epsOpt ->
+  split8 epsOpt (\ eps0 eps1 eps2 eps3 eps4 eps5 eps6 eps7 ->
   split7 sh (\ sA sB sC sD sE sF sMag ->
   split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
   split8 q1 (\ q1a q1b q1c q1d q1e q1f q1g q1h ->
@@ -896,7 +898,7 @@ stepModelRaw
   split6 (recurrentInputQ26 sA1 k1a k0a wx0a hRec0) (\ f0a f0b f0c f0d f0e f0f ->
   split3 (recurrentInputQ26 sA3 k1b k0b wx1 hRec1) (\ f1a f1b f1c ->
   split2 (qmulAff sB0 wia f0a) (\ p0a p0b ->
-  withPair (integerMadNormPairQ26 epsQ p0a (p0b + qmulAff sB1 wib f1a)) (\ _ normalizedFeature ->
+  withPair (integerMadNormPairQ26 epsNorm p0a (p0b + qmulAff sB1 wib f1a)) (\ _ normalizedFeature ->
   split3 normalizedFeature (\ rna rnb rnc ->
   split4 sC (\ sC0 sC1 sC2 sC3 ->
   split4 sD (\ sD0 sD1 sD2 sD3 ->
@@ -917,21 +919,21 @@ stepModelRaw
   split2 sF (\ sF0 sF1 ->
   split5 (if 0 < cLin2 then qmulAff sF0 dH0 ogb else 0) (\ dC0 dC1 dC2 dC3 dC4 ->
   split6 (qmulAff sF1 dC0 igb) (\ dRn0 dRn1 dRn2 dRn3 dRn4 dRn5 ->
-  withPair (magStep4 sm0 epsQ b0 d0 l0 lc0 vwc  vwv  dk1  hIqn2 dk2  hIqn3 lrA  iv0) (\ vwn  vwvn  ->
-  withPair (magStep4 sm1 epsQ b1 d1 l1 lc1 awc  awv  dk3  hIqn4 dk4  hIqn5 lrB  iv1) (\ awn  awvn  ->
-  withPair (magStep4 sm2 epsQ b2 d2 l2 lc2 wic  wiv  dRn0 f0e   dRn1 f0f   lr2a iv2) (\ win  wivn  ->
-  withPair (magStep4 sm3 epsQ b3 d3 l3 lc3 k0c  kv0  dRn2 wx0b  dRn3 wx0c  lr2b iv3) (\ k0n  kv0n  ->
-  withPair (magStep4 sm4 epsQ b4 d4 l4 lc4 k1c  kv1  dRn4 f1b   dRn5 f1c   lr2c iv4) (\ k1n  kv1n  ->
-  withPair (magStep4 sm5 epsQ b5 d5 l5 lc5 wigb wigv dC1  rnb   dC2  rnc   lr2d iv5) (\ wign wigvn ->
-  withPair (magStep4 sm6 epsQ b6 d6 l6 lc6 wfgb wfgv dC3  cb    dC4  cc    lr2e iv6) (\ wfgn wfgvn ->
-  withPair (magStep4 sm7 epsQ b7 d7 l7 lc7 wogb wogv dH1  cNxt1 dH2  cNxt2 lr2f iv7) (\ wogn wogvn ->
+  withPair (magStep4 sm0 eps0 b0 d0 l0 lc0 vwc  vwv  dk1  hIqn2 dk2  hIqn3 lrA  iv0) (\ vwn  vwvn  ->
+  withPair (magStep4 sm1 eps1 b1 d1 l1 lc1 awc  awv  dk3  hIqn4 dk4  hIqn5 lrB  iv1) (\ awn  awvn  ->
+  withPair (magStep4 sm2 eps2 b2 d2 l2 lc2 wic  wiv  dRn0 f0e   dRn1 f0f   lr2a iv2) (\ win  wivn  ->
+  withPair (magStep4 sm3 eps3 b3 d3 l3 lc3 k0c  kv0  dRn2 wx0b  dRn3 wx0c  lr2b iv3) (\ k0n  kv0n  ->
+  withPair (magStep4 sm4 eps4 b4 d4 l4 lc4 k1c  kv1  dRn4 f1b   dRn5 f1c   lr2c iv4) (\ k1n  kv1n  ->
+  withPair (magStep4 sm5 eps5 b5 d5 l5 lc5 wigb wigv dC1  rnb   dC2  rnc   lr2d iv5) (\ wign wigvn ->
+  withPair (magStep4 sm6 eps6 b6 d6 l6 lc6 wfgb wfgv dC3  cb    dC4  cc    lr2e iv6) (\ wfgn wfgvn ->
+  withPair (magStep4 sm7 eps7 b7 d7 l7 lc7 wogb wogv dH1  cNxt1 dH2  cNxt2 lr2f iv7) (\ wogn wogvn ->
     hsSeq hNxtB
       (MkModel
         k0n  kv0n  k1n  kv1n
         win  wivn  wign wigvn
         wfgn wfgvn wogn wogvn
         vwn  vwvn  awn  awvn
-        cNxt3 hNxtC)))))))))))))))))))))))))))))))))))))))))))))))))))))))
+        cNxt3 hNxtC)))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 boundedMarkovGoAff : Int -> List Bool -> Int
 boundedMarkovGoAff _   []       = 0 - 1
