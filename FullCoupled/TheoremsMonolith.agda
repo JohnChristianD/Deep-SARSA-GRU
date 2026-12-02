@@ -28,6 +28,11 @@ open import Agda.Builtin.Equality public
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Coinduction public
 
+-- Small product alias over the builtin dependent pair.
+infixr 4 _×_
+_×_ : Set → Set → Set
+A × B = Σ A (λ _ → B)
+
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
 import qualified Prelude as RawPrelude
