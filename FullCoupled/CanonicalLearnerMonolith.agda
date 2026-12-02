@@ -50,6 +50,7 @@ postulate
   dupInt    : Int -> (Int × Int)
   hsSelectInt : Bool -> Int -> Int -> Int
   hsAbsInt : Int -> Int
+  hsMaxInt : Int -> Int -> Int
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
 
@@ -62,6 +63,7 @@ postulate
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
 {-# COMPILE AGDA2HS hsSelectInt existing-class #-}
 {-# COMPILE AGDA2HS hsAbsInt existing-class #-}
+{-# COMPILE AGDA2HS hsMaxInt existing-class #-}
 
 {-# FOREIGN AGDA2HS
 hsShiftR :: Int -> Int -> Int
@@ -86,6 +88,8 @@ hsAbsInt :: Int -> Int
 hsAbsInt x =
   let mask = Bits.shiftR x (Bits.finiteBitSize x - 1)
   in Bits.xor x mask - mask
+hsMaxInt :: Int -> Int -> Int
+hsMaxInt a b = hsSelectInt (a < b) b a
 #-}
 
 record AffPair (a b : Set) : Set where
@@ -577,13 +581,13 @@ magStreamStepAff s0 s1 s2 s3 _ betaQ _ l2KeepQ False w v grad0 x0 grad1 x1 lr ep
     in split2 g (\ gForAbs gForUpdate ->
       let absG = absAff gForAbs
           betaV = qmulAff s1b betaQ v
-          velocityNext = hsSelectInt (betaV < absG) absG betaV
-          rawDenominator = velocityNext + epsilon
-          denominator = hsSelectInt (rawDenominator < 1) 1 rawDenominator
-          normalized = hsQuot (hsShiftL gForUpdate s0) denominator
-          update = qmulAff s2 lr normalized
-          retained = qmulAff s3 w l2KeepQ
-      in (retained + update , velocityNext)))
+          velocityNext = hsMaxInt betaV absG
+      in split2 velocityNext (\ velocityForDenominator velocityForState ->
+        let denominator = hsMaxInt (velocityForDenominator + epsilon) 1
+            normalized = hsQuot (hsShiftL gForUpdate s0) denominator
+            update = qmulAff s2 lr normalized
+            retained = qmulAff s3 w l2KeepQ
+        in (retained + update , velocityForState))))
 magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr epsilon sh _ =
   split2 s1 (\ s1a s1b ->
     split2 w (\ wForDecay wForUpdate ->
@@ -591,12 +595,12 @@ magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr e
       in split2 g (\ gForAbs gForUpdate ->
         let absG = absAff gForAbs
             betaV = qmulAff s1b betaQ v
-            velocityNext = hsSelectInt (betaV < absG) absG betaV
-            rawDenominator = velocityNext + epsilon
-            denominator = hsSelectInt (rawDenominator < 1) 1 rawDenominator
-            normalized = hsQuot (hsShiftL gForUpdate s0) denominator
-            update = qmulAff s2 lr normalized
-        in (wForUpdate + update , velocityNext))))
+            velocityNext = hsMaxInt betaV absG
+        in split2 velocityNext (\ velocityForDenominator velocityForState ->
+          let denominator = hsMaxInt (velocityForDenominator + epsilon) 1
+              normalized = hsQuot (hsShiftL gForUpdate s0) denominator
+              update = qmulAff s2 lr normalized
+          in (wForUpdate + update , velocityForState)))))
 
 {-# COMPILE AGDA2HS absAff #-}
 {-# COMPILE AGDA2HS monusAff #-}
