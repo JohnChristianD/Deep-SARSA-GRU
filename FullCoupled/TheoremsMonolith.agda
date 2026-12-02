@@ -55,50 +55,11 @@ infixr 4 _×_
 _×_ : Set → Set → Set
 A × B = Σ A (λ _ → B)
 
-{-# FOREIGN AGDA2HS
-import qualified Data.Bits as Bits
-import qualified Prelude as RawPrelude
-#-}
-
 -- ============================================================================
--- PART I. RUNTIME FFI PRIMITIVES & AFFINE PRODUCT (EXTRACTED BY AGDA2HS)
+-- PART I. PURE SHARED AFFINE CORE
+--   Resource-sensitive products used by the reflected synthetic metatheory.
+--   This theory module is Agda-native: no extraction FFI or backend directives.
 -- ============================================================================
-
-postulate
-  hsShiftR  : Int -> Int -> Int
-  hsShiftL  : Int -> Int -> Int
-  hsQuot    : Int -> Int -> Int
-  hsRem     : Int -> Int -> Int
-  hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
-  hsSeq     : ∀ {a b : Set} -> a -> b -> b
-  dupInt    : Int -> (Int × Int)
-
-  @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
-
-{-# COMPILE AGDA2HS hsShiftR  existing-class #-}
-{-# COMPILE AGDA2HS hsShiftL  existing-class #-}
-{-# COMPILE AGDA2HS hsQuot    existing-class #-}
-{-# COMPILE AGDA2HS hsRem     existing-class #-}
-{-# COMPILE AGDA2HS hsBangApp existing-class #-}
-{-# COMPILE AGDA2HS hsSeq     existing-class #-}
-{-# COMPILE AGDA2HS dupInt    existing-class #-}
-
-{-# FOREIGN AGDA2HS
-hsShiftR :: Int -> Int -> Int
-hsShiftR = Bits.shiftR
-hsShiftL :: Int -> Int -> Int
-hsShiftL = Bits.shiftL
-hsQuot :: Int -> Int -> Int
-hsQuot = Prelude.quot
-hsRem :: Int -> Int -> Int
-hsRem = Prelude.rem
-hsBangApp :: (a -> b) -> a -> b
-hsBangApp = (RawPrelude.$!)
-hsSeq :: a -> b -> b
-hsSeq = RawPrelude.seq
-dupInt :: Int -> (Int, Int)
-dupInt x = (x, x)
-#-}
 
 record AffPair (a b : Set) : Set where
   no-eta-equality; pattern
@@ -112,8 +73,6 @@ open AffPair public
 withAffPair : ∀ {a b c : Set} -> AffPair a b -> (a -> b -> c) -> c
 withAffPair (MkAffPair x y) k = k x y
 
-{-# COMPILE AGDA2HS AffPair #-}
-{-# COMPILE AGDA2HS withAffPair #-}
 
 -- ============================================================================
 -- PART II. DEMARCATED METATHEORY MODULE (ERASED / COMPILE-TIME ONLY)
