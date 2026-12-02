@@ -582,7 +582,7 @@ reciprocalQ26 : Int -> Int
 reciprocalQ26 denominator =
   split2 denominator (\ d0 d1 ->
     withPair
-      (normalizeDenominatorQ26 16 (if d0 < 1 then 1 else d1) 0)
+      (normalizeDenominatorQ26 16 (if d0 < 1 then q26Half else d1) 0)
       (\ mantissa exponent ->
         split8 mantissa (\ m0 m1 m2 m3 m4 m5 m6 m7 ->
           let r0 = q26One
@@ -1283,9 +1283,9 @@ module ReflectionAudit where
     Bool -> Bool -> Bool -> Bool ->
     Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
     El (dN 21) nil stepElCode
-  stepModelElBridge h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel a _ mEl =
+  stepModelElBridge h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel a _ mEl =
     modelToEl {e = cons a nil}
-      (stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel (elToModel {e = cons a nil} mEl))
+      (stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel (elToModel {e = cons a nil} mEl))
 
   record ConnectedSemanticsWitness : Set where
     no-eta-equality
@@ -1328,8 +1328,8 @@ stepModelWithPolicy :
   Bool -> Bool -> Bool -> Bool ->
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model -> Model
-stepModelWithPolicy _ h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
-  stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m
+stepModelWithPolicy _ h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel m =
+  stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel m
 
 {-# COMPILE AGDA2HS stepModelWithPolicy #-}
 
@@ -1404,8 +1404,8 @@ stepModelConnected :
   Bool -> Bool -> Bool -> Bool ->
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model -> Model
-stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
-  stepModelWithPolicy learnerSuiteWitness h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m
+stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel m =
+  stepModelWithPolicy learnerSuiteWitness h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel m
 
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 stepModelConnectedAffProof = checkAffineWitness stepModelConnected
@@ -1422,26 +1422,26 @@ stepTrajectoryDC stepFn m0 = dcNat (\ cur nxt -> nxt ≡ stepFn cur) m0 (\ cur -
   (h : Hyper) -> (l2Coupled : Bool) ->
   (q0 q1 q2 q3 : Int) ->
   (b0 b1 b2 b3 : Bool) ->
-  (x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel : Int) ->
+  (x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel : Int) ->
   (m0 : Model) ->
   Exists (Nat -> Model)
     (\ seqFn -> AffPair (seqFn zero ≡ m0)
-      (∀ n -> seqFn (suc n) ≡ stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel (seqFn n)))
-connectedRolloutDC h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m0 =
-  stepTrajectoryDC (stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel) m0
+      (∀ n -> seqFn (suc n) ≡ stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel (seqFn n)))
+connectedRolloutDC h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel m0 =
+  stepTrajectoryDC (stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel) m0
 
 @0 connectedTailStableDC :
   (inv : Model -> Set) ->
   (h : Hyper) -> (l2Coupled : Bool) ->
   (q0 q1 q2 q3 : Int) ->
   (b0 b1 b2 b3 : Bool) ->
-  (x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel : Int) ->
+  (x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel : Int) ->
   (m0 : Model) ->
   inv m0 ->
-  (∀ m -> inv m -> inv (stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m)) ->
-  ∀ n -> inv (Exists.val (connectedRolloutDC h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m0) n)
-connectedTailStableDC inv h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m0 initOk stepOk n =
-  let stepFn = stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel
+  (∀ m -> inv m -> inv (stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel m)) ->
+  ∀ n -> inv (Exists.val (connectedRolloutDC h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel m0) n)
+connectedTailStableDC inv h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel m0 initOk stepOk n =
+  let stepFn = stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau spreadT invMad invVel
       dcCert = stepTrajectoryDC stepFn m0
   in inductiveInvariantDC inv stepFn m0 initOk stepOk
        (Exists.val dcCert)
