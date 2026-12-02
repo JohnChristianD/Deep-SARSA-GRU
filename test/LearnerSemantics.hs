@@ -19,6 +19,10 @@ main = do
     196293427
     (L.expectedSarsa4 qOne 3355443 0 qOne (2 * qOne) (3 * qOne))
 
+  assertEqual "expectedDuelingAdvantage4"
+    95630131
+    (L.expectedDuelingAdvantage4 qOne 3355443 0 qOne (2 * qOne) (3 * qOne))
+
   -- The peak must include the current gradient, even when the previous
   -- peak decays to a smaller value.
   assertEqual "streamingPeakStep uses current gradient"
