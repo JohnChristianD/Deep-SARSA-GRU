@@ -2148,6 +2148,94 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   open MaxwellMidpointStep public
 
   ----------------------------------------------------------------------
+  -- Relativistic point charges.
+  --
+  -- The proper-time update is the discrete Lorentz equation in c = 1
+  -- units.  The field split names the zero-point background, the field
+  -- sourced by the other charges, any applied field, and the regularized
+  -- self-field.  A self-field prescription is explicit input: a point
+  -- charge's unregularized field is singular on its own worldline.
+  ----------------------------------------------------------------------
+
+  record RelativisticPointCharge
+    (P : RationalPositivity) : Set₁ where
+    field
+      electricCharge restMass properTimeStep : Rational
+      restMassPositive : Positive P restMass
+      properTimeStepPositive : Positive P properTimeStep
+      worldline : Nat → Relativity.Rational4Vector
+      fourVelocity : Nat → Relativity.Rational4Vector
+      fourMomentum : Nat → Relativity.Rational4Vector
+      vacuumFieldAtParticle : Nat → RationalEMField
+      sourcedFieldAtParticle : Nat → RationalEMField
+      appliedFieldAtParticle : Nat → RationalEMField
+      regularizedSelfFieldAtParticle : Nat → RationalEMField
+      totalFieldAtParticle : Nat → RationalEMField
+      fieldDecomposition : (t : Nat) →
+        totalFieldAtParticle t ≡
+          (((vacuumFieldAtParticle t +EM sourcedFieldAtParticle t) +EM
+            appliedFieldAtParticle t) +EM regularizedSelfFieldAtParticle t)
+      futureUnitVelocity : (t : Nat) →
+        Positive P (Relativity.ct (fourVelocity t)) ×
+        (Relativity.minkowskiQuadrance (fourVelocity t) ≡ 1ℚ)
+      momentumMassLaw : (t : Nat) →
+        fourMomentum t ≡ scaleFourVector₄ restMass (fourVelocity t)
+      worldlineAdvance : (t : Nat) →
+        worldline (suc t) ≡
+          (worldline t Relativity.+₄
+            scaleFourVector₄ properTimeStep (fourVelocity t))
+      lorentzDynamics : (t : Nat) →
+        (fourMomentum (suc t) Relativity.-₄ fourMomentum t) ≡
+          scaleFourVector₄ properTimeStep
+            (lorentzFourForce electricCharge (totalFieldAtParticle t)
+              (fourVelocity t))
+  open RelativisticPointCharge public
+
+  ----------------------------------------------------------------------
+  -- Finite charged-matter / Maxwell coupling.
+  --
+  -- Charge and current cochains are finite depositions of the point
+  -- charges.  The deposition shapes are explicit mesh data; continuity
+  -- and the Maxwell midpoint equations are checked against the same
+  -- deposited source.  This is the sourceful sector missing from the
+  -- source-free vacuum world below.
+  ----------------------------------------------------------------------
+
+  record FiniteChargedMatterMaxwellWorld
+    (P : RationalPositivity)
+    (H : MetricHodgeComplex P)
+    (dt : Rational)
+    (particleCount : Nat) : Set₃ where
+    field
+      pointChargeAt : Nat → RelativisticPointCharge P
+      chargeShape : Nat → Nat → Nat → Rational
+      currentShape : Nat → Nat → Nat → Rational
+      depositedChargeDensity : Nat → Cochain (n₀ (complex H))
+      depositedCurrentDensity : Nat → Cochain (n₁ (complex H))
+      chargeDepositionLaw : (t cell : Nat) →
+        lookupVecOr 0ℚ cell (depositedChargeDensity t) ≡
+        sumFinite particleCount
+          (λ i → electricCharge (pointChargeAt i) *
+            chargeShape i t cell)
+      currentDepositionLaw : (t edge : Nat) →
+        lookupVecOr 0ℚ edge (depositedCurrentDensity t) ≡
+        sumFinite particleCount
+          (λ i → electricCharge (pointChargeAt i) *
+            currentShape i t edge)
+      maxwellState : Nat → MaxwellState H
+      stateChargeMatchesParticles : (t : Nat) →
+        chargeDensity (maxwellState t) ≡ depositedChargeDensity t
+      sourcedFieldSampler :
+        MaxwellState H → Nat → RationalEMField
+      sampledFieldMatchesParticle : (i t : Nat) →
+        sourcedFieldAtParticle (pointChargeAt i) t ≡
+        sourcedFieldSampler (maxwellState t) i
+      maxwellEvolution : (t : Nat) →
+        MaxwellMidpointStep H dt (depositedCurrentDensity t)
+          (maxwellState t) (maxwellState (suc t))
+  open FiniteChargedMatterMaxwellWorld public
+
+  ----------------------------------------------------------------------
   -- 4. FINITE RATIONAL STOCHASTIC ELECTRODYNAMICS: AXIOM INPUT
   --
   -- Standard SED core assumptions (Boyer):
