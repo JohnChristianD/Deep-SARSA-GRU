@@ -170,7 +170,7 @@ module Metatheory where
     @0 qPair    : Int -> Int -> Int
     @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
     @0 canonCT  : ∀ (f : Int -> Int) ->
-                  DNeg (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
+                  (Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x))))
   {-# REWRITE qStepSmn #-}
 
   dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
