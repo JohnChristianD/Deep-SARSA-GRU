@@ -2299,12 +2299,12 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       chargeDepositionLaw : (sample time cell : Nat) →
         lookupVecOr 0ℚ cell (depositedChargeDensity sample time) ≡
         sumFinite particleCount
-          (λ i → electricCharge (pointChargeAt sample i) *
+          (λ i → electricCharge (pointChargeAt sample i) *ℚ
             chargeShape sample i time cell)
       currentDepositionLaw : (sample time edge : Nat) →
         lookupVecOr 0ℚ edge (depositedCurrentDensity sample time) ≡
         sumFinite particleCount
-          (λ i → electricCharge (pointChargeAt sample i) *
+          (λ i → electricCharge (pointChargeAt sample i) *ℚ
             currentShape sample i time edge)
       maxwellState : Nat → Nat → MaxwellState H
       stateChargeMatchesParticles : (sample time : Nat) →
