@@ -536,8 +536,8 @@ intMax x y = if x < y then y else x
 intMin : Int -> Int -> Int
 intMin x y = if x < y then x else y
 
-absInt : Int -> Int
-absInt x =
+absQ26 : Int -> Int
+absQ26 x =
   split2 x (\ xSign xValue ->
     if xSign < 0 then 0 - xValue else xValue)
 
@@ -563,7 +563,7 @@ expectedSarsa4 qOne epsilonQ q0 q1 q2 q3 =
 -- same step's normalization, rather than a stale caller-supplied reciprocal.
 streamingPeakStep : Int -> Int -> Int -> Int -> Int
 streamingPeakStep qShift betaQ previousPeak gradient =
-  intMax (qmulAff qShift betaQ previousPeak) (absInt gradient)
+  intMax (qmulAff qShift betaQ previousPeak) (absQ26 gradient)
 
 -- Q26 normalized gradient g/(peak+epsilon), using integer quotient only.
 streamingNormalizeQ26 : Int -> Int -> Int -> Int
@@ -622,7 +622,7 @@ magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v _ _ grad1 x1 lr epsilo
 {-# COMPILE AGDA2HS bdivAff #-}
 {-# COMPILE AGDA2HS intMax #-}
 {-# COMPILE AGDA2HS intMin #-}
-{-# COMPILE AGDA2HS absInt #-}
+{-# COMPILE AGDA2HS absQ26 #-}
 {-# COMPILE AGDA2HS expectedSarsa4 #-}
 {-# COMPILE AGDA2HS streamingPeakStep #-}
 {-# COMPILE AGDA2HS streamingNormalizeQ26 #-}
@@ -1183,7 +1183,7 @@ learnerSuiteAffProof = checkAffineSuite
   ∷ quote bdivAff
   ∷ quote intMax
   ∷ quote intMin
-  ∷ quote absInt
+  ∷ quote absQ26
   ∷ quote expectedSarsa4
   ∷ quote streamingPeakStep
   ∷ quote streamingNormalizeQ26
