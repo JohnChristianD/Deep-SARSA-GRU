@@ -509,9 +509,171 @@ open Hyper public
 {-# COMPILE AGDA2HS Hyper #-}
 
 champHyper : Hyper
-champHyper = MkHyper 67108864 26 24 11 3 5 66437775 67107840 262144 1048576 3355443 66109128 5 2 4
+champHyper = MkHyper 67108864 26 24 31 3 5 66437775 67107840 262144 1048576 3355443 66109128 5 2 4
 
 {-# COMPILE AGDA2HS champHyper #-}
+
+
+------------------------------------------------------------------------
+-- INTEGER-ONLY NEURAL KERNELS
+--
+-- Q26 activations and optimizer arithmetic. Quantmoid4 is the
+-- piecewise-quadratic integer sigmoid used by NNUE kernels. Reciprocal
+-- uses bounded normalization followed by eight Newton steps.
+------------------------------------------------------------------------
+
+q26One : Int
+q26One = 67108864
+
+q26Two : Int
+q26Two = 134217728
+
+q26Half : Int
+q26Half = 33554432
+
+absIntAff : Int -> Int
+absIntAff x =
+  split2 x (\ x0 x1 -> if x0 < 0 then 0 - x1 else x1)
+
+maxIntAff : Int -> Int -> Int
+maxIntAff a b =
+  split2 a (\ a0 a1 ->
+    split2 b (\ b0 b1 -> if a0 < b0 then b1 else a1))
+
+boolOrAff : Bool -> Bool -> Bool
+boolOrAff False b = b
+boolOrAff True  _ = True
+
+normalizeDenominatorQ26 : Nat -> Int -> Int -> (Int × Int)
+normalizeDenominatorQ26 zero d exponent = (d , exponent)
+normalizeDenominatorQ26 (suc n) d exponent =
+  split3 d (\ d0 d1 d2 ->
+    if q26One < d0
+    then normalizeDenominatorQ26 n (hsShiftR d2 1) (exponent + 1)
+    else if d1 < q26Half
+         then normalizeDenominatorQ26 n (hsShiftL d2 1) (exponent - 1)
+         else (d2 , exponent))
+
+reciprocalNewtonStepQ26 : Int -> Int -> Int
+reciprocalNewtonStepQ26 denominator reciprocal =
+  split2 reciprocal (\ r0 r1 ->
+    qmulAff 26 r0 (q26Two - qmulAff 26 denominator r1))
+
+reciprocalQ26 : Int -> Int
+reciprocalQ26 denominator =
+  split2 denominator (\ d0 d1 ->
+    withPair
+      (normalizeDenominatorQ26 16 (if d0 < 1 then 1 else d1) 0)
+      (\ mantissa exponent ->
+        split8 mantissa (\ m0 m1 m2 m3 m4 m5 m6 m7 ->
+          let r0 = q26One
+              r1 = reciprocalNewtonStepQ26 m0 r0
+              r2 = reciprocalNewtonStepQ26 m1 r1
+              r3 = reciprocalNewtonStepQ26 m2 r2
+              r4 = reciprocalNewtonStepQ26 m3 r3
+              r5 = reciprocalNewtonStepQ26 m4 r4
+              r6 = reciprocalNewtonStepQ26 m5 r5
+              r7 = reciprocalNewtonStepQ26 m6 r6
+              r8 = reciprocalNewtonStepQ26 m7 r7
+          in split2 exponent (\ e0 e1 ->
+               if e0 < 0
+               then hsShiftL r8 (0 - e0)
+               else hsShiftR r8 e1)))
+
+quantmoid4Q26 : Int -> Int
+quantmoid4Q26 x =
+  split2 x (\ xMagnitude xSign ->
+    let magnitude = absIntAff xMagnitude
+        scaledRaw = hsShiftR (magnitude * 127) 26
+        scaled = if 127 < scaledRaw then 127 else scaledRaw
+        v = scaled - 127
+    in split2 v (\ v0 v1 ->
+         let square = hsShiftR (v0 * v1) 8
+         in split2 square (\ square0 square1 ->
+              let output =
+                    if 0 < xSign then 126 - square0 else square1
+              in hsShiftR (output * 35742854185480) 26)))
+
+-- spread = sin^2(theta); 1 - 2*spread is the rational double-angle
+-- cosine coordinate. It replaces an externally supplied cosine value.
+spreadCosQ26 : Int -> Int
+spreadCosQ26 spread = q26One - hsShiftL spread 1
+
+-- Pairwise integer MAD normalization with the configured epsilon floor.
+integerMadNormPairQ26 : Int -> Int -> Int -> (Int × Int)
+integerMadNormPairQ26 epsilon x y =
+  split2 x (\ xMean xDeviation ->
+    split2 y (\ yMean yDeviation ->
+      let mean = hsShiftR (xMean + yMean) 1
+      in split2 mean (\ mean0 mean1 ->
+           let dx = xDeviation - mean0
+               dy = yDeviation - mean1
+           in split2 dx (\ dxMagnitude dxValue ->
+                split2 dy (\ dyMagnitude dyValue ->
+                  let mad =
+                        hsShiftR
+                          (absIntAff dxMagnitude + absIntAff dyMagnitude) 1
+                      denominator = maxIntAff epsilon mad
+                      inverse = reciprocalQ26 denominator
+                  in split2 inverse (\ inv0 inv1 ->
+                       (qmulAff 26 dxValue inv0 ,
+                        qmulAff 26 dyValue inv1))))))
+
+-- Quantile absolute/pinball gradient. The zero-residual subgradient is zero.
+quantileMaeGradientQ26 : Int -> Int -> Int -> Int -> Int
+quantileMaeGradientQ26 tau oneMinusTau prediction target =
+  split2 prediction (\ p0 p1 ->
+    split2 target (\ t0 t1 ->
+      if p0 < t0 then tau
+      else if t1 < p1 then 0 - oneMinusTau
+      else 0))
+
+duelingExpectedAdvantage4 :
+  Int -> Int -> Int -> Int -> Int ->
+  Bool -> Bool -> Bool -> Bool -> Int
+duelingExpectedAdvantage4 temperature q0 q1 q2 q3 b0 b1 b2 b3 =
+  split4 q0 (\ q0m q0s q0p q0mean ->
+  split4 q1 (\ q1m q1s q1p q1mean ->
+  split4 q2 (\ q2m q2s q2p q2mean ->
+  split4 q3 (\ q3m q3s q3p q3mean ->
+  splitBool2 b0 (\ b0m b0w ->
+  splitBool2 b1 (\ b1m b1w ->
+  splitBool2 b2 (\ b2m b2w ->
+  splitBool2 b3 (\ b3m b3w ->
+    let anyLegal = boolOrAff b0m (boolOrAff b1m (boolOrAff b2m b3m))
+        q0Masked = if b0m then q0m else 0 - q26One
+        q1Masked = if b1m then q1m else 0 - q26One
+        q2Masked = if b2m then q2m else 0 - q26One
+        q3Masked = if b3m then q3m else 0 - q26One
+        qMax = maxIntAff q0Masked
+                 (maxIntAff q1Masked (maxIntAff q2Masked q3Masked))
+    in split4 qMax (\ top0 top1 top2 top3 ->
+       splitBool4 anyLegal (\ any0 any1 any2 any3 ->
+       split4 temperature (\ t0 t1 t2 t3 ->
+         let w0 = if any0 then (if b0w then quantmoid4Q26 (hsShiftR (q0s - top0) t0) else 0) else q26One
+             w1 = if any1 then (if b1w then quantmoid4Q26 (hsShiftR (q1s - top1) t1) else 0) else q26One
+             w2 = if any2 then (if b2w then quantmoid4Q26 (hsShiftR (q2s - top2) t2) else 0) else q26One
+             w3 = if any3 then (if b3w then quantmoid4Q26 (hsShiftR (q3s - top3) t3) else 0) else q26One
+         in split2 w0 (\ w0sum w0product ->
+            split2 w1 (\ w1sum w1product ->
+            split2 w2 (\ w2sum w2product ->
+            split2 w3 (\ w3sum w3product ->
+              let denominator = ((w0sum + w1sum) + w2sum) + w3sum
+                  weighted =
+                    ((qmulAff 26 w0product q0p +
+                      qmulAff 26 w1product q1p) +
+                      qmulAff 26 w2product q2p) +
+                      qmulAff 26 w3product q3p
+                  meanAdvantage =
+                    hsShiftR (((q0mean + q1mean) + q2mean) + q3mean) 2
+                  inverse = reciprocalQ26 denominator
+                  expectedAdvantage = qmulAff 26 weighted inverse
+              in expectedAdvantage - meanAdvantage))))))))))))
+
+recurrentInputQ26 : Int -> Int -> Int -> Int -> Int -> Int
+recurrentInputQ26 shift inputWeight recurrentWeight input previousHidden =
+  qmulAff shift inputWeight input +
+  qmulAff shift recurrentWeight previousHidden
 
 absAff : Int -> Int -> Int
 absAff x0 x1 = (if x0 < 0 then (0 - 1) else 1) * x1
@@ -532,16 +694,7 @@ whbfPairAff : Int -> Int -> Int -> Int -> (Int × Int)
 whbfPairAff x0a x1a x0b x1b = (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
 
 qm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-qm4Aff q1a q1b q1c q1d q1e x0 x1 x2 x3 x4 x5 x6 =
-  let d0 = (if x0 < q1a then x1 else q1b) - q1c
-      d1 = (if x2 < q1d then x3 else q1e) - 67108864
-      sq = hsShiftR (d0 * d1) 27
-  in split3 x4 (\ x4a x4b x4c ->
-       split2 x5 (\ x5a x5b ->
-         let useSq = if 0 < x4a then 0 < x5a else True
-             sign  = if 0 < x4b then (0 - 1) else 1
-             bias  = if 0 < x4c then (if 0 < x5b then 67108864 else x6) else 0
-         in bias + sign * (if useSq then sq else 0)))
+qm4Aff _ _ _ _ _ x0 _ _ _ _ _ _ = quantmoid4Q26 x0
 
 qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
@@ -587,6 +740,17 @@ magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr i
 {-# COMPILE AGDA2HS qm4Aff #-}
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
 {-# COMPILE AGDA2HS magStreamStepAff #-}
+{-# COMPILE AGDA2HS absIntAff #-}
+{-# COMPILE AGDA2HS maxIntAff #-}
+{-# COMPILE AGDA2HS normalizeDenominatorQ26 #-}
+{-# COMPILE AGDA2HS reciprocalNewtonStepQ26 #-}
+{-# COMPILE AGDA2HS reciprocalQ26 #-}
+{-# COMPILE AGDA2HS quantmoid4Q26 #-}
+{-# COMPILE AGDA2HS spreadCosQ26 #-}
+{-# COMPILE AGDA2HS integerMadNormPairQ26 #-}
+{-# COMPILE AGDA2HS quantileMaeGradientQ26 #-}
+{-# COMPILE AGDA2HS duelingExpectedAdvantage4 #-}
+{-# COMPILE AGDA2HS recurrentInputQ26 #-}
 
 data Model : Set where
   MkModel :
@@ -641,10 +805,7 @@ qm4Same q1 v6 =
       qm4Aff q1a q1b q1c q1d q1e a b c d e f 0))
 
 qm4GeLUSame : Int -> Int -> Int -> Int
-qm4GeLUSame q1 s v7 =
-  split5 q1 (\ q1a q1b q1c q1d q1e ->
-    split7 v7 (\ a b c d e f g ->
-      qm4GeLUAff q1a q1b q1c q1d q1e s a b c d e f g))
+qm4GeLUSame _ sh v7 = qmulAff sh v7 (quantmoid4Q26 v7)
 
 magStep4 : Int -> Int -> Int -> Int -> Bool -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> (Int × Int)
 magStep4 s5 b l2d l2k lc w v g0 x0 g1 x1 lr iv =
