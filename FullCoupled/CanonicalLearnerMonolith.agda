@@ -660,13 +660,13 @@ magStep4 s5 b l2d l2k lc w v g0 x0 g1 x1 lr epsilon =
 
 stepModelRaw :
   Hyper -> Model -> Bool ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> 
   Model
 stepModelRaw
   (MkHyper q1 sh _ nQuant horizon lrSh betaQ l2KeepQ epsQ lnEps ts5Pct gammaQ munchSh tempSh noisySh)
   (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c _)
   l2Coupled
-  x0 x1 eIn eOut r3 lpi advM piB vNext aNext mNext tau omTau cosT invMad invVel =
+  x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel =
   splitBool8 l2Coupled (\ lc0 lc1 lc2 lc3 lc4 lc5 lc6 lc7 ->
   split7 sh (\ sA sB sC sD sE sF sMag ->
   split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
@@ -709,7 +709,7 @@ stepModelRaw
   split8 sE (\ sE0 sE1 sE2 sE3 sE4 sE5 sE6 sE7 ->
   split5
     (if (qmulAff sE2 vwa hIqn0 + (qmulAff sE3 awa hIqn1 - advM) + hsShiftR (qmulAff sE0 hOut1 (qmulAff sE1 eIn eOut)) noisySh)
-        < (r3 + hsShiftR lpi munchSh + qmulAff sE4 gammaQ (vNext + qmulAff sE5 piB (aNext - mNext)))
+        < (r3 + hsShiftR lpi munchSh + qmulAff sE4 gammaQ vNext)
      then tau else (0 - omTau))
     (\ dk0 dk1 dk2 dk3 dk4 ->
   split3 (qmulAff sE7 (qmulAff sE6 dk0 (vwb + awb)) q1g) (\ dH0 dH1 dH2 ->
@@ -765,18 +765,16 @@ rolloutListAff (f ∷ fs) m = mappendEndo (rolloutListAff fs) f m
 rollout3Aff : (Model -> Model) -> (Model -> Model) -> (Model -> Model) -> Model -> Model
 rollout3Aff f0 f1 f2 m = rolloutListAff (f0 ∷ f1 ∷ f2 ∷ []) m
 
+-- Policy-centred dueling gives Eπ[V + A - EπA] = V.  Its
+-- bootstrap is therefore the value stream, independent of action count.
 stepModelWithPolicyCore :
   Hyper -> Bool ->
-  Int -> Int -> Int -> Int ->
-  Bool -> Bool -> Bool -> Bool ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> 
   Model -> Model
-stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
-  let aNext = bellmanSelectListAff (q0 ∷ q1 ∷ q2 ∷ q3 ∷ [])
-      kSafe = boundedMarkovListAff (b0 ∷ b1 ∷ b2 ∷ b3 ∷ [])
-  in mappendEndo memptyEndo
-       (\ cur -> stepModelRaw h cur l2Coupled x0 x1 eIn eOut r3 lpi advM (piB + kSafe) vNext aNext mNext tau omTau cosT invMad invVel)
-       m
+stepModelWithPolicyCore h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m =
+  mappendEndo memptyEndo
+    (\ cur -> stepModelRaw h cur l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel)
+    m
 
 {-# COMPILE AGDA2HS initModel #-}
 {-# COMPILE AGDA2HS qm4Same #-}
@@ -1076,13 +1074,11 @@ module ReflectionAudit where
 
   @0 stepModelElBridge :
     Hyper -> Bool ->
-    Int -> Int -> Int -> Int ->
-    Bool -> Bool -> Bool -> Bool ->
-    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> 
     El (dN 21) nil stepElCode
-  stepModelElBridge h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel a _ mEl =
+  stepModelElBridge h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel a _ mEl =
     modelToEl {e = cons a nil}
-      (stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel (elToModel {e = cons a nil} mEl))
+      (stepModelWithPolicyCore h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel (elToModel {e = cons a nil} mEl))
 
   record ConnectedSemanticsWitness : Set where
     no-eta-equality
@@ -1121,12 +1117,10 @@ macro
 stepModelWithPolicy :
   @0 ConnectedSemanticsWitness ->
   Hyper -> Bool ->
-  Int -> Int -> Int -> Int ->
-  Bool -> Bool -> Bool -> Bool ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> 
   Model -> Model
-stepModelWithPolicy _ h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
-  stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m
+stepModelWithPolicy _ h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m =
+  stepModelWithPolicyCore h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m
 
 {-# COMPILE AGDA2HS stepModelWithPolicy #-}
 
@@ -1172,17 +1166,15 @@ learnerSuiteWitness =
     (boundedMarkovUnifCont 3)
     boundedMarkov4Bridge
     bellman4Bridge
-    (stepModelElBridge champHyper True 0 0 0 0 False False False False 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1)
+    (stepModelElBridge champHyper True 0 0 0 0 0 0 0 0 0 1 0 0 1)
     canonCT
 
 stepModelConnected :
   Hyper -> Bool ->
-  Int -> Int -> Int -> Int ->
-  Bool -> Bool -> Bool -> Bool ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> 
   Model -> Model
-stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
-  stepModelWithPolicy learnerSuiteWitness h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m
+stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m =
+  stepModelWithPolicy learnerSuiteWitness h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m
 
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 stepModelConnectedAffProof = checkAffineWitness stepModelConnected
@@ -1197,28 +1189,24 @@ stepTrajectoryDC stepFn m0 = dcNat (\ cur nxt -> nxt ≡ stepFn cur) m0 (\ cur -
 
 @0 connectedRolloutDC :
   (h : Hyper) -> (l2Coupled : Bool) ->
-  (q0 q1 q2 q3 : Int) ->
-  (b0 b1 b2 b3 : Bool) ->
-  (x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel : Int) ->
+  (x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel : Int) ->
   (m0 : Model) ->
   Exists (Nat -> Model)
     (\ seqFn -> AffPair (seqFn zero ≡ m0)
-      (∀ n -> seqFn (suc n) ≡ stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel (seqFn n)))
-connectedRolloutDC h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m0 =
-  stepTrajectoryDC (stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel) m0
+      (∀ n -> seqFn (suc n) ≡ stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel (seqFn n)))
+connectedRolloutDC h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m0 =
+  stepTrajectoryDC (stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel) m0
 
 @0 connectedTailStableDC :
   (inv : Model -> Set) ->
   (h : Hyper) -> (l2Coupled : Bool) ->
-  (q0 q1 q2 q3 : Int) ->
-  (b0 b1 b2 b3 : Bool) ->
-  (x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel : Int) ->
+  (x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel : Int) ->
   (m0 : Model) ->
   inv m0 ->
-  (∀ m -> inv m -> inv (stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m)) ->
-  ∀ n -> inv (Exists.val (connectedRolloutDC h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m0) n)
-connectedTailStableDC inv h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m0 initOk stepOk n =
-  let stepFn = stepModelConnected h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel
+  (∀ m -> inv m -> inv (stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m)) ->
+  ∀ n -> inv (Exists.val (connectedRolloutDC h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m0) n)
+connectedTailStableDC inv h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m0 initOk stepOk n =
+  let stepFn = stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel
       dcCert = stepTrajectoryDC stepFn m0
   in inductiveInvariantDC inv stepFn m0 initOk stepOk
        (Exists.val dcCert)
