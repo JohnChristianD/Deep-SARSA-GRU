@@ -26,11 +26,34 @@ open import Agda.Builtin.Maybe public
 open import Agda.Builtin.Sigma public
 open import Agda.Builtin.Equality public
 open import Agda.Builtin.Equality.Rewrite public
+
+-- Minimal congruence eliminators; kept local rather than imported from a
+-- larger prelude so the theorem monolith remains self-contained.
+cong : {A B : Set} (f : A → B) {x y : A} → x ≡ y → f x ≡ f y
+cong f refl = refl
+
+sym : {A : Set} {x y : A} → x ≡ y → y ≡ x
+sym refl = refl
+
+trans : {A : Set} {x y z : A} → x ≡ y → y ≡ z → x ≡ z
+trans refl q = q
+
+cong₂ : {A B C : Set} (f : A → B → C)
+  {x x′ : A} {y y′ : B} →
+  x ≡ x′ → y ≡ y′ → f x y ≡ f x′ y′
+cong₂ f refl refl = refl
+
+-- Minimal negation connective over an empty type; no library import needed.
+data Void : Set where
+
+¬_ : Set → Set
+¬ A = A → Void
 open import Agda.Builtin.Coinduction public
-open import Agda.Builtin.Sigma public
-open import Agda.Builtin.Unit public
-open import Agda.Builtin.String
-open import Agda.Builtin.Reflection public
+
+-- Small product alias over the builtin dependent pair.
+infixr 4 _×_
+_×_ : Set → Set → Set
+A × B = Σ A (λ _ → B)
 
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
@@ -239,11 +262,17 @@ module Metatheory where
   ... | someNat k | ._ | refl = refl
   ... | noneNat   | ._ | refl = congIfBool (eq (suc h) (leRefl (suc h)))
 
+  intLess : Int → Int → Bool
+  intLess (Agda.Builtin.Int.pos n) (Agda.Builtin.Int.pos m) = n < m
+  intLess (Agda.Builtin.Int.negsuc n) (Agda.Builtin.Int.negsuc m) = m < n
+  intLess (Agda.Builtin.Int.negsuc _) (Agda.Builtin.Int.pos _) = true
+  intLess (Agda.Builtin.Int.pos _) (Agda.Builtin.Int.negsuc _) = false
+
   bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
   bellmanSelectAff zero    _ = zero
   bellmanSelectAff (suc h) f =
     let bestRest = bellmanSelectAff h f
-    in if f bestRest < f (suc h) then suc h else bestRest
+    in if intLess (f bestRest) (f (suc h)) then suc h else bestRest
 
   data Polarity : Set where
     pos : Polarity
@@ -457,6 +486,35 @@ module FiniteListComputation where
 open FiniteListComputation public
 
 ------------------------------------------------------------------------
+-- LENGTH-INDEXED VECTORS
+--
+-- A small local vector keeps cochains genuinely length-indexed without
+-- importing a standard library or backend prelude.
+------------------------------------------------------------------------
+
+infixr 5 _∷ᵥ_
+
+data Vec (A : Set) : Nat → Set where
+  vnil  : Vec A zero
+  _∷ᵥ_  : {n : Nat} → A → Vec A n → Vec A (suc n)
+
+replicateVec : {A : Set} → (n : Nat) → A → Vec A n
+replicateVec zero x = vnil
+replicateVec (suc n) x = x ∷ᵥ replicateVec n x
+
+tabulateVec : {A : Set} → (n : Nat) → (Nat → A) → Vec A n
+tabulateVec zero f = vnil
+tabulateVec (suc n) f =
+  f zero ∷ᵥ tabulateVec n (λ i → f (suc i))
+
+lookupVecOr : {A : Set} → A → (i : Nat) → {n : Nat} → Vec A n → A
+lookupVecOr fallback zero {n = zero} vnil = fallback
+lookupVecOr fallback zero {n = suc n} (x ∷ᵥ xs) = x
+lookupVecOr fallback (suc i) {n = zero} vnil = fallback
+lookupVecOr fallback (suc i) {n = suc n} (x ∷ᵥ xs) =
+  lookupVecOr fallback i xs
+
+------------------------------------------------------------------------
 -- CONATURALS: CONSTRUCTIVE COINDUCTIVE TIME HORIZONS
 ------------------------------------------------------------------------
 
@@ -514,7 +572,7 @@ data ConatStream (A : Set) : Set where
 
 observeStream : {A : Set} → ConatStream A → Maybe (A × ConatStream A)
 observeStream emptyConatStream = nothing
-observeStream (consConatStream value rest) = just (pair value (♭ rest))
+observeStream (consConatStream value rest) = just (value , ♭ rest)
 
 iterateConat : {A : Set} → (A → A) → Conat → A → ConatStream A
 iterateConat step horizon state with observeConat horizon
@@ -533,7 +591,7 @@ foldConatPrefix : {A R : Set} → (A → R → R) → R → Nat → ConatStream 
 foldConatPrefix step initial zero stream = initial
 foldConatPrefix step initial (suc n) stream with observeStream stream
 ... | nothing = initial
-... | just (pair value rest) =
+... | just (value , rest) =
       step value (foldConatPrefix step initial n rest)
 
 ------------------------------------------------------------------------
@@ -737,9 +795,12 @@ module RationalSED (Q : RationalRingInterface) where
       ct x y z : Rational
   open Rational4Vector public
 
+  minkowskiDot : Rational4Vector → Rational4Vector → Rational
+  minkowskiDot u v =
+    (((ct u *ℚ ct v) -ℚ (x u *ℚ x v)) -ℚ (y u *ℚ y v)) -ℚ (z u *ℚ z v)
+
   minkowskiQuadrance : Rational4Vector → Rational
-  minkowskiQuadrance u =
-    (((ct u *ℚ ct u) -ℚ (x u *ℚ x u)) -ℚ (y u *ℚ y u)) -ℚ (z u *ℚ z u)
+  minkowskiQuadrance u = minkowskiDot u u
 
   _+₄_ : Rational4Vector → Rational4Vector → Rational4Vector
   r4 t₁ x₁ y₁ z₁ +₄ r4 t₂ x₂ y₂ z₂ =
@@ -1337,6 +1398,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   pointQuadrance₂ p q = quadrance₂ (difference₂ p q)
 
   record SpaceVector₃ : Set where
+    no-eta-equality; pattern
     constructor spaceVector₃
     field
       vx₃ vy₃ vz₃ : Rational
@@ -1372,6 +1434,99 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   pointQuadrance₃ : Point₃ → Point₃ → Rational
   pointQuadrance₃ p q = quadrance₃ (difference₃ p q)
 
+  ----------------------------------------------------------------------
+  -- Rational electromagnetic 3-fields and relativistic Lorentz force.
+  -- Units use c = 1.  The state carries electric and magnetic vectors;
+  -- every component is rational and every norm is a quadrance.
+  ----------------------------------------------------------------------
+
+  record RationalEMField : Set where
+    no-eta-equality; pattern
+    constructor emField
+    field
+      electricPart magneticPart : SpaceVector₃
+  open RationalEMField public
+
+  _+₃_ : SpaceVector₃ → SpaceVector₃ → SpaceVector₃
+  spaceVector₃ ax ay az +₃ spaceVector₃ bx by bz =
+    spaceVector₃ (ax +ℚ bx) (ay +ℚ by) (az +ℚ bz)
+
+  scale₃ : Rational → SpaceVector₃ → SpaceVector₃
+  scale₃ r (spaceVector₃ ax ay az) =
+    spaceVector₃ (r *ℚ ax) (r *ℚ ay) (r *ℚ az)
+
+  zeroVector₃ : SpaceVector₃
+  zeroVector₃ = spaceVector₃ 0ℚ 0ℚ 0ℚ
+
+  zeroEMField : RationalEMField
+  zeroEMField = emField zeroVector₃ zeroVector₃
+
+  _+EM_ : RationalEMField → RationalEMField → RationalEMField
+  emField e₁ b₁ +EM emField e₂ b₂ = emField (e₁ +₃ e₂) (b₁ +₃ b₂)
+
+  scaleEM : Rational → RationalEMField → RationalEMField
+  scaleEM r (emField e b) = emField (scale₃ r e) (scale₃ r b)
+
+  scaleFourVector₄ :
+    Rational → Relativity.Rational4Vector → Relativity.Rational4Vector
+  scaleFourVector₄ r (Relativity.r4 t x y z) =
+    Relativity.r4 (r *ℚ t) (r *ℚ x) (r *ℚ y) (r *ℚ z)
+
+  electromagneticQuadrance : RationalEMField → Rational
+  electromagneticQuadrance F =
+    quadrance₃ (electricPart F) -ℚ quadrance₃ (magneticPart F)
+
+  electromagneticPseudoscalar : RationalEMField → Rational
+  electromagneticPseudoscalar F =
+    dot₃ (electricPart F) (magneticPart F)
+
+  spatialFourVelocity₃ :
+    Relativity.Rational4Vector → SpaceVector₃
+  spatialFourVelocity₃ u =
+    spaceVector₃ (Relativity.x u) (Relativity.y u) (Relativity.z u)
+
+  lorentzFourForce :
+    Rational → RationalEMField → Relativity.Rational4Vector →
+    Relativity.Rational4Vector
+  lorentzFourForce charge F u =
+    let velocity = spatialFourVelocity₃ u
+        E = electricPart F
+        B = magneticPart F
+        vCrossB = cross₃ velocity B
+    in Relativity.r4
+         (charge *ℚ dot₃ E velocity)
+         (charge *ℚ
+           ((Relativity.ct u *ℚ vx₃ E) +ℚ vx₃ vCrossB))
+         (charge *ℚ
+           ((Relativity.ct u *ℚ vy₃ E) +ℚ vy₃ vCrossB))
+         (charge *ℚ
+           ((Relativity.ct u *ℚ vz₃ E) +ℚ vz₃ vCrossB))
+
+  ----------------------------------------------------------------------
+  -- Lorentz frame data for the electromagnetic two-point law.
+  -- The event action is the already-certified rational Cayley boost.
+  -- The field action is explicit semantic data with its two quadratic
+  -- Maxwell invariants certified.  This isolates tensor-convention choices.
+  ----------------------------------------------------------------------
+
+  record CertifiedRationalSEDFrame : Set₁ where
+    field
+      boost : Relativity.CertifiedCayleyPlaneBoost
+      transformField : RationalEMField → RationalEMField
+      preservesFieldQuadrance : (F : RationalEMField) →
+        electromagneticQuadrance (transformField F) ≡
+        electromagneticQuadrance F
+      preservesFieldPseudoscalar : (F : RationalEMField) →
+        electromagneticPseudoscalar (transformField F) ≡
+        electromagneticPseudoscalar F
+  open CertifiedRationalSEDFrame public
+
+  transformEvent₄ :
+    CertifiedRationalSEDFrame → Relativity.Rational4Vector →
+    Relativity.Rational4Vector
+  transformEvent₄ L =
+    Relativity.applyCayleyPlaneBoost (boost L)
+
   Nonzero : Rational → Set
   Nonzero r = ¬ (r ≡ 0ℚ)
 
@@ -1401,6 +1556,65 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       (quadrance₃ (cross₃ u v))
       (quadrance₃ u *ℚ quadrance₃ v)
       denominator-proof
+
+  ----------------------------------------------------------------------
+  -- Spacetime quadrance and spread.
+  --
+  -- The Minkowski Gram determinant is the signed analogue of the
+  -- Euclidean cross-product quadrance.  Its quotient by Q(u)Q(v) is
+  -- defined only for non-null directions.  In Lorentzian signature this
+  -- spread is signed; it is not assumed to lie in [0,1].
+  ----------------------------------------------------------------------
+
+  minkowskiQuadrance₄ : Relativity.Rational4Vector → Rational
+  minkowskiQuadrance₄ = Relativity.minkowskiQuadrance
+
+  minkowskiDot₄ :
+    Relativity.Rational4Vector → Relativity.Rational4Vector → Rational
+  minkowskiDot₄ = Relativity.minkowskiDot
+
+  minkowskiGramDeterminant₄ :
+    Relativity.Rational4Vector → Relativity.Rational4Vector → Rational
+  minkowskiGramDeterminant₄ u v =
+    (minkowskiQuadrance₄ u *ℚ minkowskiQuadrance₄ v) -ℚ
+    (minkowskiDot₄ u v *ℚ minkowskiDot₄ u v)
+
+  rationalMinkowskiSpread₄ :
+    (u v : Relativity.Rational4Vector) →
+    Nonzero (minkowskiQuadrance₄ u *ℚ minkowskiQuadrance₄ v) →
+    RationalFraction
+  rationalMinkowskiSpread₄ u v denominator-proof =
+    fraction
+      (minkowskiGramDeterminant₄ u v)
+      (minkowskiQuadrance₄ u *ℚ minkowskiQuadrance₄ v)
+      denominator-proof
+
+  ----------------------------------------------------------------------
+  -- Spread polynomials.  These are polynomial recurrences over the
+  -- rational ring, not calls to sine, cosine, inverse functions, or roots.
+  -- Under the usual real interpretation, S_n(sin² θ)=sin²(nθ).
+  ----------------------------------------------------------------------
+
+  twoRational : Rational
+  twoRational = 1ℚ +ℚ 1ℚ
+
+  spreadPolynomial : Nat → Rational → Rational
+  spreadPolynomial zero s = 0ℚ
+  spreadPolynomial (suc zero) s = s
+  spreadPolynomial (suc (suc n)) s =
+    ((twoRational *ℚ s) +ℚ
+      ((twoRational *ℚ (1ℚ -ℚ (twoRational *ℚ s))) *ℚ
+        spreadPolynomial (suc n) s)) -ℚ
+    spreadPolynomial n s
+
+  spreadPolynomial-step :
+    (n : Nat) (s : Rational) →
+    spreadPolynomial (suc (suc n)) s ≡
+      ((twoRational *ℚ s) +ℚ
+        ((twoRational *ℚ (1ℚ -ℚ (twoRational *ℚ s))) *ℚ
+          spreadPolynomial (suc n) s)) -ℚ
+      spreadPolynomial n s
+  spreadPolynomial-step n s = refl
 
   record Line₂ : Set where
     constructor line₂
@@ -1636,6 +1850,46 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       multiplyPositive : {x y : Rational} →
         Positive x → Positive y → Positive (x *ℚ y)
   open RationalPositivity public
+
+  -- A rational two-point field covariance, with homogeneity and Lorentz
+  -- covariance stated as assumptions.  This is the missing symmetry law;
+  -- it is not generated by a finite mode list or by the omega-cubed law.
+  record RationalSEDVacuumCovariance
+    (P : RationalPositivity) : Set₂ where
+    field
+      zpfHbarScale : Rational
+      zpfHbarScalePositive : Positive P zpfHbarScale
+      covarianceKernel :
+        Relativity.Rational4Vector →
+        Relativity.Rational4Vector →
+        RationalEMField → RationalEMField → Rational
+      translationInvariant :
+        (x y offset : Relativity.Rational4Vector) →
+        (F G : RationalEMField) →
+        covarianceKernel
+          (Relativity._+₄_ x offset) (Relativity._+₄_ y offset) F G ≡
+        covarianceKernel x y F G
+      lorentzCovariant :
+        (L : CertifiedRationalSEDFrame) →
+        (x y : Relativity.Rational4Vector) →
+        (F G : RationalEMField) →
+        covarianceKernel
+          (transformEvent₄ L x) (transformEvent₄ L y)
+          (transformField L F) (transformField L G) ≡
+        covarianceKernel x y F G
+      zeroPointModeEnergy : Rational → Rational
+      zeroPointModeEnergyLaw : (omega : Rational) →
+        ((1ℚ +ℚ 1ℚ) *ℚ zeroPointModeEnergy omega) ≡
+        (zpfHbarScale *ℚ omega)
+      zpfSpectrumScale : Rational
+      zpfSpectrumScalePositive : Positive P zpfSpectrumScale
+      zeroPointSpectralDensity : Rational → Rational
+      zeroPointOmegaCubedLaw : (omega : Rational) →
+        zeroPointSpectralDensity omega ≡
+        (zpfSpectrumScale *ℚ
+          (omega *ℚ (omega *ℚ omega)))
+  open RationalSEDVacuumCovariance public
+
 
   -- Future-directed timelike vectors use the chosen exact positive cone.
   -- The algebraic Cayley certificate in the core preserves quadrance; this
@@ -1958,6 +2212,116 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   open MaxwellMidpointStep public
 
   ----------------------------------------------------------------------
+  -- Relativistic point charges.
+  --
+  -- The proper-time update is the discrete Lorentz equation in c = 1
+  -- units.  The field split names the zero-point background, the field
+  -- sourced by the other charges, any applied field, and the regularized
+  -- self-field.  A self-field prescription is explicit input: a point
+  -- charge's unregularized field is singular on its own worldline.
+  ----------------------------------------------------------------------
+
+  record RelativisticPointCharge
+    (P : RationalPositivity) : Set₁ where
+    field
+      electricCharge restMass properTimeStep : Rational
+      restMassPositive : Positive P restMass
+      properTimeStepPositive : Positive P properTimeStep
+      -- The first Nat index selects one stochastic vacuum realization.
+      worldline : Nat → Nat → Relativity.Rational4Vector
+      fourVelocity : Nat → Nat → Relativity.Rational4Vector
+      fourMomentum : Nat → Nat → Relativity.Rational4Vector
+      vacuumFieldAtParticle : Nat → Nat → RationalEMField
+      sourcedFieldAtParticle : Nat → Nat → RationalEMField
+      appliedFieldAtParticle : Nat → Nat → RationalEMField
+      regularizedSelfFieldAtParticle : Nat → Nat → RationalEMField
+      totalFieldAtParticle : Nat → Nat → RationalEMField
+      fieldDecomposition : (sample time : Nat) →
+        totalFieldAtParticle sample time ≡
+          (((vacuumFieldAtParticle sample time +EM
+            sourcedFieldAtParticle sample time) +EM
+            appliedFieldAtParticle sample time) +EM
+            regularizedSelfFieldAtParticle sample time)
+      futureUnitVelocity : (sample time : Nat) →
+        Positive P (Relativity.ct (fourVelocity sample time)) ×
+        (Relativity.minkowskiQuadrance (fourVelocity sample time) ≡ 1ℚ)
+      momentumMassLaw : (sample time : Nat) →
+        fourMomentum sample time ≡
+          scaleFourVector₄ restMass (fourVelocity sample time)
+      worldlineAdvance : (sample time : Nat) →
+        worldline sample (suc time) ≡
+          (Relativity._+₄_ (worldline sample time)
+            (scaleFourVector₄ properTimeStep (fourVelocity sample time)))
+      lorentzDynamics : (sample time : Nat) →
+        (Relativity._-₄_
+          (fourMomentum sample (suc time))
+          (fourMomentum sample time)) ≡
+          scaleFourVector₄ properTimeStep
+            (lorentzFourForce electricCharge
+              (totalFieldAtParticle sample time)
+              (fourVelocity sample time))
+  open RelativisticPointCharge public
+
+  ----------------------------------------------------------------------
+  -- Finite charged-matter / Maxwell coupling.
+  --
+  -- Charge and current cochains are finite depositions of the point
+  -- charges for each sample and time. The Maxwell update, sampled field,
+  -- and particle Lorentz equation all share that same realization.
+  ----------------------------------------------------------------------
+
+  record FiniteChargedMatterMaxwellWorld
+    (P : RationalPositivity)
+    (H : MetricHodgeComplex P)
+    (dt : Rational)
+    (samples particleCount : Nat) : Set₃ where
+    field
+      pointChargeAt : Nat → Nat → RelativisticPointCharge P
+      chargeShape : Nat → Nat → Nat → Nat → Rational
+      currentShape : Nat → Nat → Nat → Nat → Rational
+      vertexShape : Nat → Relativity.Rational4Vector → Rational
+      edgeShape : Nat → Relativity.Rational4Vector → Rational
+      edgeTangent : Nat → SpaceVector₃
+      chargeShapeLaw : (sample particle time vertex : Nat) →
+        chargeShape sample particle time vertex ≡
+        vertexShape vertex
+          (worldline (pointChargeAt sample particle) sample time)
+      currentShapeLaw : (sample particle time edge : Nat) →
+        currentShape sample particle time edge ≡
+        (edgeShape edge
+          (worldline (pointChargeAt sample particle) sample time) *ℚ
+         dot₃
+          (spatialFourVelocity₃
+            (fourVelocity (pointChargeAt sample particle) sample time))
+          (edgeTangent edge))
+      depositedChargeDensity : Nat → Nat → Cochain (n₀ (complex H))
+      depositedCurrentDensity : Nat → Nat → Cochain (n₁ (complex H))
+      chargeDepositionLaw : (sample time cell : Nat) →
+        lookupVecOr 0ℚ cell (depositedChargeDensity sample time) ≡
+        sumFinite particleCount
+          (λ i → electricCharge (pointChargeAt sample i) *ℚ
+            chargeShape sample i time cell)
+      currentDepositionLaw : (sample time edge : Nat) →
+        lookupVecOr 0ℚ edge (depositedCurrentDensity sample time) ≡
+        sumFinite particleCount
+          (λ i → electricCharge (pointChargeAt sample i) *ℚ
+            currentShape sample i time edge)
+      maxwellState : Nat → Nat → MaxwellState H
+      stateChargeMatchesParticles : (sample time : Nat) →
+        chargeDensity (maxwellState sample time) ≡
+        depositedChargeDensity sample time
+      sourcedFieldSampler :
+        MaxwellState H → Nat → RationalEMField
+      sampledFieldMatchesParticle : (sample particle time : Nat) →
+        sourcedFieldAtParticle (pointChargeAt sample particle) sample time ≡
+        sourcedFieldSampler (maxwellState sample time) particle
+      maxwellEvolution : (sample time : Nat) →
+        MaxwellMidpointStep H dt
+          (depositedCurrentDensity sample time)
+          (maxwellState sample time) (maxwellState sample (suc time))
+  open FiniteChargedMatterMaxwellWorld public
+
+  ----------------------------------------------------------------------
   -- 4. FINITE RATIONAL STOCHASTIC ELECTRODYNAMICS: AXIOM INPUT
   --
   -- Standard SED core assumptions (Boyer):
@@ -2201,7 +2565,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
     (t u : Nat) (m n : Nat) (e b : Bool) →
     (shift : Nat) →
     observeStream (covarianceOrbitFromShift V t u m n e b shift) ≡
-    just (pair (covarianceAtShift V t u m n e b shift)
+    just (covarianceAtShift V t u m n e b shift ,
       (covarianceOrbitFromShift V t u m n e b
         (advanceCovarianceShift (timeAction V) shift)))
   covarianceOrbitFromShift-head V t u m n e b shift = refl
@@ -2499,7 +2863,153 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   open FiniteSEDVacuumMaxwellWorld public
 
   ----------------------------------------------------------------------
-  -- 7. DERIVED CERTIFICATE BUNDLE OVER THE COMPLETE FINITE WORLD
+  -- Rational SED core axiom bundle.
+  --
+  -- SED-1: the charged matter world is coupled to Maxwell evolution with
+  -- source cochains deposited from point charges.
+  -- SED-2: every point charge satisfies the relativistic Lorentz equation,
+  -- including an explicit regularized self-field prescription.
+  -- SED-3: the vacuum supplies the zero-point mode energy and omega-cubed
+  -- spectrum, plus a Lorentz-covariant two-point field kernel.
+  --
+  -- These are the physical inputs of the finite rational model.  The
+  -- algebraic trigonometry and conservation theorems do not derive the
+  -- random vacuum or the Lorentz-force law from ring theory.
+  ----------------------------------------------------------------------
+
+  record FiniteRationalSEDCoreAxioms
+    (P : RationalPositivity)
+    (samples times modes : Nat)
+    (dt : Rational)
+    (particleCount : Nat) : Set₃ where
+    field
+      vacuumWorld :
+        FiniteSEDVacuumMaxwellWorld P samples times modes
+      lorentzInvariantVacuum :
+        RationalSEDVacuumCovariance P
+      chargedMatterWorld :
+        FiniteChargedMatterMaxwellWorld
+          P (hodgeMaxwell vacuumWorld) dt samples particleCount
+      vacuumHbarScaleAgreement :
+        zpfHbarScale lorentzInvariantVacuum ≡
+        hbarScale (zpfVacuum vacuumWorld)
+      vacuumSpectrumScaleAgreement :
+        zpfSpectrumScale lorentzInvariantVacuum ≡
+        densityScale (zpfVacuum vacuumWorld)
+      finiteModeEnergyAgreement : (t m : Nat) →
+        ( (1ℚ +ℚ 1ℚ) *ℚ
+          zeroPointModeEnergy lorentzInvariantVacuum
+            (modeFrequency (zpfVacuum vacuumWorld) m)) ≡
+        (stochasticCovariance (ensemble (zpfVacuum vacuumWorld))
+          t t m m true true +ℚ
+         stochasticCovariance (ensemble (zpfVacuum vacuumWorld))
+          t t m m false false)
+      finiteModeSpectrumAgreement : (m : Nat) →
+        zeroPointSpectralDensity lorentzInvariantVacuum
+          (modeFrequency (zpfVacuum vacuumWorld) m) ≡
+        spectralDensity (zpfVacuum vacuumWorld) m
+  open FiniteRationalSEDCoreAxioms public
+
+  ----------------------------------------------------------------------
+  -- Rational tail-stability theorem for recurrent state dynamics.
+  --
+  -- A shared input stream is represented by a time-indexed transition.
+  -- A uniform contraction factor rho < 1 makes two trajectories driven by
+  -- that same stream forget their initial-state discrepancy geometrically.
+  -- This is incremental/tail stability, not boundedness of one trajectory.
+  ----------------------------------------------------------------------
+
+  rationalPower : Rational → Nat → Rational
+  rationalPower rho zero = 1ℚ
+  rationalPower rho (suc n) = rho *ℚ rationalPower rho n
+
+  record RationalTailLaws
+    (P : RationalPositivity) : Set₂ where
+    infix 4 _≤ℚ_ _<ℚ_
+    field
+      _≤ℚ_ : Rational → Rational → Set
+      _<ℚ_ : Rational → Rational → Set
+      orderTrans : {a b c : Rational} →
+        _≤ℚ_ a b → _≤ℚ_ b c → _≤ℚ_ a c
+      orderFromEquality : {a b : Rational} →
+        a ≡ b → _≤ℚ_ a b
+      orderTransportRight : {a b c : Rational} →
+        _≤ℚ_ a b → b ≡ c → _≤ℚ_ a c
+      scaleLeftMonotone : {r a b : Rational} →
+        Nonnegative P r → _≤ℚ_ a b →
+        _≤ℚ_ (r *ℚ a) (r *ℚ b)
+      -- Archimedean geometric decay: this is the exact rational fact
+      -- needed to turn rho<1 into a uniform tail threshold.
+      geometricTail :
+        (rho initial epsilon : Rational) →
+        Nonnegative P rho →
+        _<ℚ_ rho 1ℚ →
+        Nonnegative P initial →
+        Positive P epsilon →
+        Σ Nat (λ N → (n : Nat) → Metatheory.LeNat N n →
+          _≤ℚ_ (rationalPower rho n *ℚ initial) epsilon)
+  open RationalTailLaws public
+
+  record ContractiveRNN
+    (P : RationalPositivity)
+    (L : RationalTailLaws P) : Set₃ where
+    field
+      State : Set
+      transition : Nat → State → State
+      stateQuadrance : State → State → Rational
+      contractionRate : Rational
+      rateNonnegative : Nonnegative P contractionRate
+      rateBelowOne : RationalTailLaws._<ℚ_ L contractionRate 1ℚ
+      initialQuadranceNonnegative : (x y : State) →
+        Nonnegative P (stateQuadrance x y)
+      uniformOneStepContraction : (t : Nat) (x y : State) →
+        RationalTailLaws._≤ℚ_ L
+          (stateQuadrance (transition t x) (transition t y))
+          (contractionRate *ℚ stateQuadrance x y)
+
+    iterateRNN : Nat → State → State
+    iterateRNN zero x = x
+    iterateRNN (suc n) x = transition n (iterateRNN n x)
+
+    @0 iterateQuadranceBound :
+      (n : Nat) (x y : State) →
+      RationalTailLaws._≤ℚ_ L
+        (stateQuadrance (iterateRNN n x) (iterateRNN n y))
+        (rationalPower contractionRate n *ℚ stateQuadrance x y)
+    iterateQuadranceBound zero x y =
+      RationalTailLaws.orderFromEquality L (sym (*ℚ-oneˡ (stateQuadrance x y)))
+    iterateQuadranceBound (suc n) x y =
+      RationalTailLaws.orderTrans L
+        (uniformOneStepContraction n (iterateRNN n x) (iterateRNN n y))
+        (RationalTailLaws.orderTransportRight L
+          (RationalTailLaws.scaleLeftMonotone L rateNonnegative
+            (iterateQuadranceBound n x y))
+          (sym
+            (*ℚ-assoc contractionRate
+              (rationalPower contractionRate n)
+              (stateQuadrance x y))))
+
+    -- For any positive tolerance, all sufficiently late paired states
+    -- have quadrance at most epsilon.
+    @0 tailStable :
+      (x y : State) (epsilon : Rational) →
+      Positive P epsilon →
+      Σ Nat (λ N → (n : Nat) → Metatheory.LeNat N n →
+        RationalTailLaws._≤ℚ_ L
+          (stateQuadrance (iterateRNN n x) (iterateRNN n y))
+          epsilon)
+    tailStable x y epsilon epsilonPositive
+      with RationalTailLaws.geometricTail L contractionRate (stateQuadrance x y) epsilon
+        rateNonnegative rateBelowOne
+        (initialQuadranceNonnegative x y) epsilonPositive
+    ... | N , small = N , λ n nAfterN →
+      RationalTailLaws.orderTrans L
+        (iterateQuadranceBound n x y)
+        (small n nAfterN)
+  open ContractiveRNN public
+
+  ----------------------------------------------------------------------
+  -- 8. DERIVED CERTIFICATE BUNDLE OVER THE COMPLETE FINITE WORLD
   --
   -- This is deliberately downstream of the axiom input. It packages
   -- finite consequences and world-specific certificates; it is not part
