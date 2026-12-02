@@ -559,6 +559,17 @@ expectedSarsa4 qOne epsilonQ q0 q1 q2 q3 =
                 explorePart = epsilon * uniform
             in hsQuot (exploitPart + explorePart) denominator)))))
 
+meanAdvantage4 : Int -> Int -> Int -> Int -> Int
+meanAdvantage4 q0 q1 q2 q3 = hsQuot (q0 + q1 + q2 + q3) 4
+
+-- Dueling value decomposition: E_pi[A(s',a)] - mean_a A(s',a).
+-- The baseline is computed from the same four advantages, preventing a
+-- caller-supplied mean from drifting out of sync with the action scores.
+expectedDuelingAdvantage4 : Int -> Int -> Int -> Int -> Int -> Int -> Int
+expectedDuelingAdvantage4 qOne epsilonQ q0 q1 q2 q3 =
+  expectedSarsa4 qOne epsilonQ q0 q1 q2 q3 -
+    meanAdvantage4 q0 q1 q2 q3
+
 -- AdaMax-style running peak. The current gradient participates in the
 -- same step's normalization, rather than a stale caller-supplied reciprocal.
 streamingPeakStep : Int -> Int -> Int -> Int -> Int
@@ -745,7 +756,7 @@ stepModelRaw
   split8 sE (\ sE0 sE1 sE2 sE3 sE4 sE5 sE6 sE7 ->
   split5
     (if (qmulAff sE2 vwa hIqn0 + (qmulAff sE3 awa hIqn1 - advM) + hsShiftR (qmulAff sE0 hOut1 (qmulAff sE1 eIn eOut)) noisySh)
-        < (r3 + hsShiftR lpi munchSh + qmulAff sE4 gammaQ (vNext + qmulAff sE5 piB (aNext - mNext)))
+        < (r3 + hsShiftR lpi munchSh + qmulAff sE4 gammaQ (vNext + qmulAff sE5 piB aNext))
      then tau else (0 - omTau))
     (\ dk0 dk1 dk2 dk3 dk4 ->
   split3 (qmulAff sE7 (qmulAff sE6 dk0 (vwb + awb)) q1g) (\ dH0 dH1 dH2 ->
@@ -808,10 +819,9 @@ stepModelWithPolicyCore :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model -> Model
 stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
-  -- q0..q3 are next-state dueling advantages. Expected SARSA returns
-  -- their epsilon-greedy expected advantage, not an argmax action index.
-  -- mNext is the corresponding dueling mean-advantage baseline.
-  let aNext = expectedSarsa4 (qOne h) (ts5Pct h) q0 q1 q2 q3
+  -- q0..q3 are next-state dueling advantages. Center the epsilon-greedy
+  -- expected advantage with the mean computed from this same action set.
+  let aNext = expectedDuelingAdvantage4 (qOne h) (ts5Pct h) q0 q1 q2 q3
       kSafe = boundedMarkovListAff (b0 ∷ b1 ∷ b2 ∷ b3 ∷ [])
   in mappendEndo memptyEndo
        (\ cur -> stepModelRaw h cur l2Coupled x0 x1 eIn eOut r3 lpi advM (piB + kSafe) vNext aNext mNext tau omTau cosT invMad invVel)
