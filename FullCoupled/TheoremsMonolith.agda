@@ -265,11 +265,17 @@ module Metatheory where
   ... | someNat k | ._ | refl = refl
   ... | noneNat   | ._ | refl = congIfBool (eq (suc h) (leRefl (suc h)))
 
+  intLess : Int → Int → Bool
+  intLess (Agda.Builtin.Int.pos n) (Agda.Builtin.Int.pos m) = n < m
+  intLess (Agda.Builtin.Int.negsuc n) (Agda.Builtin.Int.negsuc m) = m < n
+  intLess (Agda.Builtin.Int.negsuc _) (Agda.Builtin.Int.pos _) = true
+  intLess (Agda.Builtin.Int.pos _) (Agda.Builtin.Int.negsuc _) = false
+
   bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
   bellmanSelectAff zero    _ = zero
   bellmanSelectAff (suc h) f =
     let bestRest = bellmanSelectAff h f
-    in if f bestRest < f (suc h) then suc h else bestRest
+    in if intLess (f bestRest) (f (suc h)) then suc h else bestRest
 
   data Polarity : Set where
     pos : Polarity
