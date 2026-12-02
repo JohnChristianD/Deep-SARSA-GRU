@@ -573,8 +573,10 @@ magStreamStepAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   @0 (optCtx ⊢ :- (○ (↓ (↑ 𝟙)))) ->
   (Int × Int)
--- Both optimizer modes normalize with the velocity produced by this same
--- gradient step. The coupled L2 branch remains pure and is evaluated lazily.
+-- Both optimizer modes normalize with velocity from the combined data gradient.
+-- Decoupled decay is applied to the retained weight; coupled L2 enters the
+-- gradient before normalization. Both expressions are pure; Haskell extraction
+-- shares each let-bound result lazily.
 magStreamStepAff s0 s1 s2 s3 _ betaQ _ l2KeepQ False w v grad0 x0 grad1 x1 lr epsilon sh _ =
   split2 s1 (\ s1a s1b ->
     split2 s1a (\ s1a0 s1a1 ->
