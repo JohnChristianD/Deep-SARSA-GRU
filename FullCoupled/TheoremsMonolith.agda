@@ -1793,8 +1793,8 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   record RationalSEDVacuumCovariance
     (P : RationalPositivity) : Set₂ where
     field
-      hbarScale : Rational
-      hbarScalePositive : Positive P hbarScale
+      zpfHbarScale : Rational
+      zpfHbarScalePositive : Positive P zpfHbarScale
       covarianceKernel :
         Relativity.Rational4Vector →
         Relativity.Rational4Vector →
@@ -1803,7 +1803,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
         (x y offset : Relativity.Rational4Vector) →
         (F G : RationalEMField) →
         covarianceKernel
-          (x Relativity.+₄ offset) (y Relativity.+₄ offset) F G ≡
+          (Relativity._+₄_ x offset) (Relativity._+₄_ y offset) F G ≡
         covarianceKernel x y F G
       lorentzCovariant :
         (L : CertifiedRationalSEDFrame) →
@@ -1816,13 +1816,13 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       zeroPointModeEnergy : Rational → Rational
       zeroPointModeEnergyLaw : (omega : Rational) →
         ((1ℚ +ℚ 1ℚ) *ℚ zeroPointModeEnergy omega) ≡
-        (hbarScale *ℚ omega)
-      spectrumScale : Rational
-      spectrumScalePositive : Positive P spectrumScale
+        (zpfHbarScale *ℚ omega)
+      zpfSpectrumScale : Rational
+      zpfSpectrumScalePositive : Positive P zpfSpectrumScale
       zeroPointSpectralDensity : Rational → Rational
       zeroPointOmegaCubedLaw : (omega : Rational) →
         zeroPointSpectralDensity omega ≡
-        (spectrumScale *ℚ
+        (zpfSpectrumScale *ℚ
           (omega *ℚ (omega *ℚ omega)))
   open RationalSEDVacuumCovariance public
 
@@ -2182,10 +2182,10 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
         fourMomentum t ≡ scaleFourVector₄ restMass (fourVelocity t)
       worldlineAdvance : (t : Nat) →
         worldline (suc t) ≡
-          (worldline t Relativity.+₄
-            scaleFourVector₄ properTimeStep (fourVelocity t))
+          (Relativity._+₄_ (worldline t)
+            (scaleFourVector₄ properTimeStep (fourVelocity t)))
       lorentzDynamics : (t : Nat) →
-        (fourMomentum (suc t) Relativity.-₄ fourMomentum t) ≡
+        (Relativity._-₄_ (fourMomentum (suc t)) (fourMomentum t)) ≡
           scaleFourVector₄ properTimeStep
             (lorentzFourForce electricCharge (totalFieldAtParticle t)
               (fourVelocity t))
