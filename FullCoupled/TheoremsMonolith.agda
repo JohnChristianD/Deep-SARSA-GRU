@@ -2929,7 +2929,6 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   rationalPower rho zero = 1ℚ
   rationalPower rho (suc n) = rho *ℚ rationalPower rho n
 
-  infix 4 _≤ℚ_ _<ℚ_
   record RationalTailLaws
     (P : RationalPositivity) : Set₂ where
     field
@@ -2990,9 +2989,9 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       recurrentOperatorBounded :
         (x y : Rational) →
         RationalTailLaws._≤ℚ_ L
-          ((recurrentOperator *ℚ (x -ℚ y)) *
+          ((recurrentOperator *ℚ (x -ℚ y)) *ℚ
            (recurrentOperator *ℚ (x -ℚ y)))
-          ((recurrentOperatorBound *ℚ recurrentOperatorBound) *
+          ((recurrentOperatorBound *ℚ recurrentOperatorBound) *ℚ
            ((x -ℚ y) *ℚ (x -ℚ y)))
 
       reLUNonexpansive : (x y : Rational) →
@@ -3023,7 +3022,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       contractionRate : Rational
       contractionRateFormula :
         contractionRate ≡
-          ((forgetGate +ℚ (inputGate *ℚ recurrentOperatorBound)) *
+          ((forgetGate +ℚ (inputGate *ℚ recurrentOperatorBound)) *ℚ
            (forgetGate +ℚ (inputGate *ℚ recurrentOperatorBound)))
       contractionRateNonnegative : Nonnegative P contractionRate
       contractionRateBelowOne :
