@@ -990,20 +990,34 @@ module ReflectionAudit where
     ∀ (b0 b1 b2 b3 : Bool) ->
     boundedMarkovListAff (b0 ∷ b1 ∷ b2 ∷ b3 ∷ [])
     ≡ maybeNatToInt (boundedAffineMarkov 3 (nthBool4 b0 b1 b2 b3))
-  boundedMarkov4Bridge True  _     _     _     = boundedMarkovGoStep 0 True _
-  boundedMarkov4Bridge False True  _     _     =
-    eqTrans (boundedMarkovGoStep 0 False _) (boundedMarkovGoStep 1 True _)
-  boundedMarkov4Bridge False False True  _     =
-    eqTrans (boundedMarkovGoStep 0 False _)
-      (eqTrans (boundedMarkovGoStep 1 False _) (boundedMarkovGoStep 2 True _))
-  boundedMarkov4Bridge False False False True  =
-    eqTrans (boundedMarkovGoStep 0 False _)
-      (eqTrans (boundedMarkovGoStep 1 False _)
-        (eqTrans (boundedMarkovGoStep 2 False _) (boundedMarkovGoStep 3 True _)))
+  boundedMarkov4Bridge True b1 b2 b3 =
+    boundedMarkovGoStep 0 True (b1 ∷ b2 ∷ b3 ∷ [])
+  boundedMarkov4Bridge False True b2 b3 =
+    eqTrans
+      (boundedMarkovGoStep 0 False (True ∷ b2 ∷ b3 ∷ []))
+      (boundedMarkovGoStep 1 True (b2 ∷ b3 ∷ []))
+  boundedMarkov4Bridge False False True b3 =
+    eqTrans
+      (boundedMarkovGoStep 0 False (False ∷ True ∷ b3 ∷ []))
+      (eqTrans
+        (boundedMarkovGoStep 1 False (True ∷ b3 ∷ []))
+        (boundedMarkovGoStep 2 True (b3 ∷ [])))
+  boundedMarkov4Bridge False False False True =
+    eqTrans
+      (boundedMarkovGoStep 0 False (False ∷ False ∷ True ∷ []))
+      (eqTrans
+        (boundedMarkovGoStep 1 False (False ∷ True ∷ []))
+        (eqTrans
+          (boundedMarkovGoStep 2 False (True ∷ []))
+          (boundedMarkovGoStep 3 True [])))
   boundedMarkov4Bridge False False False False =
-    eqTrans (boundedMarkovGoStep 0 False _)
-      (eqTrans (boundedMarkovGoStep 1 False _)
-        (eqTrans (boundedMarkovGoStep 2 False _) (boundedMarkovGoStep 3 False [])))
+    eqTrans
+      (boundedMarkovGoStep 0 False (False ∷ False ∷ False ∷ []))
+      (eqTrans
+        (boundedMarkovGoStep 1 False (False ∷ False ∷ []))
+        (eqTrans
+          (boundedMarkovGoStep 2 False (False ∷ []))
+          (boundedMarkovGoStep 3 False [])))
 
   @0 bellmanPairStepSpec :
     ∀ (sc idx bestIdx bestScore : Int) ->
