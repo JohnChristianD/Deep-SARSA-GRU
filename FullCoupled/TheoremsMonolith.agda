@@ -27,7 +27,6 @@ open import Agda.Builtin.Sigma public
 open import Agda.Builtin.Equality public
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Coinduction public
-open import Agda.Builtin.Sigma public
 
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
