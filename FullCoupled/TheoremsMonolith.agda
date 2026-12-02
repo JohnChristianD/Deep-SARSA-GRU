@@ -2163,76 +2163,83 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       electricCharge restMass properTimeStep : Rational
       restMassPositive : Positive P restMass
       properTimeStepPositive : Positive P properTimeStep
-      worldline : Nat → Relativity.Rational4Vector
-      fourVelocity : Nat → Relativity.Rational4Vector
-      fourMomentum : Nat → Relativity.Rational4Vector
-      vacuumFieldAtParticle : Nat → RationalEMField
-      sourcedFieldAtParticle : Nat → RationalEMField
-      appliedFieldAtParticle : Nat → RationalEMField
-      regularizedSelfFieldAtParticle : Nat → RationalEMField
-      totalFieldAtParticle : Nat → RationalEMField
-      fieldDecomposition : (t : Nat) →
-        totalFieldAtParticle t ≡
-          (((vacuumFieldAtParticle t +EM sourcedFieldAtParticle t) +EM
-            appliedFieldAtParticle t) +EM regularizedSelfFieldAtParticle t)
-      futureUnitVelocity : (t : Nat) →
-        Positive P (Relativity.ct (fourVelocity t)) ×
-        (Relativity.minkowskiQuadrance (fourVelocity t) ≡ 1ℚ)
-      momentumMassLaw : (t : Nat) →
-        fourMomentum t ≡ scaleFourVector₄ restMass (fourVelocity t)
-      worldlineAdvance : (t : Nat) →
-        worldline (suc t) ≡
-          (Relativity._+₄_ (worldline t)
-            (scaleFourVector₄ properTimeStep (fourVelocity t)))
-      lorentzDynamics : (t : Nat) →
-        (Relativity._-₄_ (fourMomentum (suc t)) (fourMomentum t)) ≡
+      -- The first Nat index selects one stochastic vacuum realization.
+      worldline : Nat → Nat → Relativity.Rational4Vector
+      fourVelocity : Nat → Nat → Relativity.Rational4Vector
+      fourMomentum : Nat → Nat → Relativity.Rational4Vector
+      vacuumFieldAtParticle : Nat → Nat → RationalEMField
+      sourcedFieldAtParticle : Nat → Nat → RationalEMField
+      appliedFieldAtParticle : Nat → Nat → RationalEMField
+      regularizedSelfFieldAtParticle : Nat → Nat → RationalEMField
+      totalFieldAtParticle : Nat → Nat → RationalEMField
+      fieldDecomposition : (sample time : Nat) →
+        totalFieldAtParticle sample time ≡
+          (((vacuumFieldAtParticle sample time +
+            sourcedFieldAtParticle sample time) +EM
+            appliedFieldAtParticle sample time) +EM
+            regularizedSelfFieldAtParticle sample time)
+      futureUnitVelocity : (sample time : Nat) →
+        Positive P (Relativity.ct (fourVelocity sample time)) ×
+        (Relativity.minkowskiQuadrance (fourVelocity sample time) ≡ 1ℚ)
+      momentumMassLaw : (sample time : Nat) →
+        fourMomentum sample time ≡
+          scaleFourVector₄ restMass (fourVelocity sample time)
+      worldlineAdvance : (sample time : Nat) →
+        worldline sample (suc time) ≡
+          (Relativity._+₄_ (worldline sample time)
+            (scaleFourVector₄ properTimeStep (fourVelocity sample time)))
+      lorentzDynamics : (sample time : Nat) →
+        (Relativity._-₄_
+          (fourMomentum sample (suc time))
+          (fourMomentum sample time)) ≡
           scaleFourVector₄ properTimeStep
-            (lorentzFourForce electricCharge (totalFieldAtParticle t)
-              (fourVelocity t))
+            (lorentzFourForce electricCharge
+              (totalFieldAtParticle sample time)
+              (fourVelocity sample time))
   open RelativisticPointCharge public
 
   ----------------------------------------------------------------------
   -- Finite charged-matter / Maxwell coupling.
   --
   -- Charge and current cochains are finite depositions of the point
-  -- charges.  The deposition shapes are explicit mesh data; continuity
-  -- and the Maxwell midpoint equations are checked against the same
-  -- deposited source.  This is the sourceful sector missing from the
-  -- source-free vacuum world below.
+  -- charges for each sample and time. The Maxwell update, sampled field,
+  -- and particle Lorentz equation all share that same realization.
   ----------------------------------------------------------------------
 
   record FiniteChargedMatterMaxwellWorld
     (P : RationalPositivity)
     (H : MetricHodgeComplex P)
     (dt : Rational)
-    (particleCount : Nat) : Set₃ where
+    (samples particleCount : Nat) : Set₃ where
     field
-      pointChargeAt : Nat → RelativisticPointCharge P
-      chargeShape : Nat → Nat → Nat → Rational
-      currentShape : Nat → Nat → Nat → Rational
-      depositedChargeDensity : Nat → Cochain (n₀ (complex H))
-      depositedCurrentDensity : Nat → Cochain (n₁ (complex H))
-      chargeDepositionLaw : (t cell : Nat) →
-        lookupVecOr 0ℚ cell (depositedChargeDensity t) ≡
+      pointChargeAt : Nat → Nat → RelativisticPointCharge P
+      chargeShape : Nat → Nat → Nat → Nat → Rational
+      currentShape : Nat → Nat → Nat → Nat → Rational
+      depositedChargeDensity : Nat → Nat → Cochain (n₀ (complex H))
+      depositedCurrentDensity : Nat → Nat → Cochain (n₁ (complex H))
+      chargeDepositionLaw : (sample time cell : Nat) →
+        lookupVecOr 0ℚ cell (depositedChargeDensity sample time) ≡
         sumFinite particleCount
-          (λ i → electricCharge (pointChargeAt i) *
-            chargeShape i t cell)
-      currentDepositionLaw : (t edge : Nat) →
-        lookupVecOr 0ℚ edge (depositedCurrentDensity t) ≡
+          (λ i → electricCharge (pointChargeAt sample i) *
+            chargeShape sample i time cell)
+      currentDepositionLaw : (sample time edge : Nat) →
+        lookupVecOr 0ℚ edge (depositedCurrentDensity sample time) ≡
         sumFinite particleCount
-          (λ i → electricCharge (pointChargeAt i) *
-            currentShape i t edge)
-      maxwellState : Nat → MaxwellState H
-      stateChargeMatchesParticles : (t : Nat) →
-        chargeDensity (maxwellState t) ≡ depositedChargeDensity t
+          (λ i → electricCharge (pointChargeAt sample i) *
+            currentShape sample i time edge)
+      maxwellState : Nat → Nat → MaxwellState H
+      stateChargeMatchesParticles : (sample time : Nat) →
+        chargeDensity (maxwellState sample time) ≡
+        depositedChargeDensity sample time
       sourcedFieldSampler :
         MaxwellState H → Nat → RationalEMField
-      sampledFieldMatchesParticle : (i t : Nat) →
-        sourcedFieldAtParticle (pointChargeAt i) t ≡
-        sourcedFieldSampler (maxwellState t) i
-      maxwellEvolution : (t : Nat) →
-        MaxwellMidpointStep H dt (depositedCurrentDensity t)
-          (maxwellState t) (maxwellState (suc t))
+      sampledFieldMatchesParticle : (sample particle time : Nat) →
+        sourcedFieldAtParticle (pointChargeAt sample particle) sample time ≡
+        sourcedFieldSampler (maxwellState sample time) particle
+      maxwellEvolution : (sample time : Nat) →
+        MaxwellMidpointStep H dt
+          (depositedCurrentDensity sample time)
+          (maxwellState sample time) (maxwellState sample (suc time))
   open FiniteChargedMatterMaxwellWorld public
 
   ----------------------------------------------------------------------
@@ -2803,7 +2810,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
         RationalSEDVacuumCovariance P
       chargedMatterWorld :
         FiniteChargedMatterMaxwellWorld
-          P (hodgeMaxwell vacuumWorld) dt particleCount
+          P (hodgeMaxwell vacuumWorld) dt samples particleCount
       vacuumHbarScaleAgreement :
         zpfHbarScale lorentzInvariantVacuum ≡
         hbarScale (zpfVacuum vacuumWorld)
