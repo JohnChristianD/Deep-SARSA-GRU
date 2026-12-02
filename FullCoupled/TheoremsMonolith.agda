@@ -10,7 +10,7 @@
 --without-K
 #-}
 
-module TheoremsMonolith where
+module FullCoupled.TheoremsMonolith where
 
 
 open import Agda.Builtin.Nat public
