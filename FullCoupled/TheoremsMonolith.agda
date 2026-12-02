@@ -50,13 +50,10 @@ data Void : Set where
 ¬ A = A → Void
 open import Agda.Builtin.Coinduction public
 
--- Small self-contained product used by coinductive observations and pairs.
+-- Small product alias over the builtin dependent pair.
 infixr 4 _×_
-record _×_ (A B : Set) : Set where
-  constructor pair
-  field
-    first : A
-    second : B
+_×_ : Set → Set → Set
+A × B = Σ A (λ _ → B)
 
 {-# FOREIGN AGDA2HS
 import qualified Data.Bits as Bits
@@ -76,7 +73,7 @@ postulate
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
 
-  @0 dupIntSpec : ∀ x -> dupInt x ≡ pair x x
+  @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
 
 {-# COMPILE AGDA2HS hsShiftR  existing-class #-}
 {-# COMPILE AGDA2HS hsShiftL  existing-class #-}
@@ -575,7 +572,7 @@ data ConatStream (A : Set) : Set where
 
 observeStream : {A : Set} → ConatStream A → Maybe (A × ConatStream A)
 observeStream emptyConatStream = nothing
-observeStream (consConatStream value rest) = just (pair value (♭ rest))
+observeStream (consConatStream value rest) = just (value , ♭ rest)
 
 iterateConat : {A : Set} → (A → A) → Conat → A → ConatStream A
 iterateConat step horizon state with observeConat horizon
@@ -594,7 +591,7 @@ foldConatPrefix : {A R : Set} → (A → R → R) → R → Nat → ConatStream 
 foldConatPrefix step initial zero stream = initial
 foldConatPrefix step initial (suc n) stream with observeStream stream
 ... | nothing = initial
-... | just (pair value rest) =
+... | just (value , rest) =
       step value (foldConatPrefix step initial n rest)
 
 ------------------------------------------------------------------------
@@ -2566,7 +2563,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
     (t u : Nat) (m n : Nat) (e b : Bool) →
     (shift : Nat) →
     observeStream (covarianceOrbitFromShift V t u m n e b shift) ≡
-    just (pair (covarianceAtShift V t u m n e b shift)
+    just (covarianceAtShift V t u m n e b shift ,
       (covarianceOrbitFromShift V t u m n e b
         (advanceCovarianceShift (timeAction V) shift)))
   covarianceOrbitFromShift-head V t u m n e b shift = refl
