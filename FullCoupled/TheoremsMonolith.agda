@@ -2925,6 +2925,31 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   -- actual parameter-bound certificate.
   ----------------------------------------------------------------------
 
+  infix 4 _≤ℚ_ _<ℚ_
+  record RationalTailLaws
+    (P : RationalPositivity) : Set₂ where
+    field
+      _≤ℚ_ : Rational → Rational → Set
+      _<ℚ_ : Rational → Rational → Set
+      orderTrans : {a b c : Rational} →
+        _≤ℚ_ a b → _≤ℚ_ b c → _≤ℚ_ a c
+      orderFromEquality : {a b : Rational} →
+        a ≡ b → _≤ℚ_ a b
+      orderTransportRight : {a b c : Rational} →
+        _≤ℚ_ a b → b ≡ c → _≤ℚ_ a c
+      scaleLeftMonotone : {r a b : Rational} →
+        Nonnegative P r → _≤ℚ_ a b →
+        _≤ℚ_ (r *ℚ a) (r *ℚ b)
+      geometricTail :
+        (rho initial epsilon : Rational) →
+        Nonnegative P rho →
+        _<ℚ_ rho 1ℚ →
+        Nonnegative P initial →
+        Positive P epsilon →
+        Σ Nat (λ N → (n : Nat) → Metatheory.LeNat N n →
+          _≤ℚ_ (rationalPower rho n *ℚ initial) epsilon)
+  open RationalTailLaws public
+
   rationalPower : Rational → Nat → Rational
   rationalPower rho zero = 1ℚ
   rationalPower rho (suc n) = rho *ℚ rationalPower rho n
