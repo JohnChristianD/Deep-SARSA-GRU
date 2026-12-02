@@ -36,6 +36,12 @@ cong₂ : {A B C : Set} (f : A → B → C)
   {x x′ : A} {y y′ : B} →
   x ≡ x′ → y ≡ y′ → f x y ≡ f x′ y′
 cong₂ f refl refl = refl
+
+-- Minimal negation connective over an empty type; no library import needed.
+data Void : Set where
+
+¬_ : Set → Set
+¬ A = A → Void
 open import Agda.Builtin.Coinduction public
 
 -- Small self-contained product used by coinductive observations and pairs.
