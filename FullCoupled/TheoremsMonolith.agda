@@ -2911,102 +2911,136 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   open FiniteRationalSEDCoreAxioms public
 
   ----------------------------------------------------------------------
-  -- Rational tail-stability theorem for recurrent state dynamics.
+  -- Operator-independent ReLU-LSTM tail stability.
   --
-  -- A shared input stream is represented by a time-indexed transition.
-  -- A uniform contraction factor rho < 1 makes two trajectories driven by
-  -- that same stream forget their initial-state discrepancy geometrically.
-  -- This is incremental/tail stability, not boundedness of one trajectory.
+  -- The recurrent operator and the three gate coefficients are fixed
+  -- parameters, not functions of the current hidden state.  The candidate
+  -- and cell nonlinearities are ReLU.  The record carries the exact LSTM
+  -- recurrence equations and a quadrance contraction certificate for the
+  -- induced two-component state.  The latter is the obligation discharged
+  -- from the concrete coefficient/norm bounds of an instantiated network.
+  --
+  -- This is incremental stability under a shared input stream.  It is not
+  -- an absolute-state boundedness theorem, and an instance must supply its
+  -- actual parameter-bound certificate.
   ----------------------------------------------------------------------
 
   rationalPower : Rational → Nat → Rational
   rationalPower rho zero = 1ℚ
   rationalPower rho (suc n) = rho *ℚ rationalPower rho n
 
-  record RationalTailLaws
-    (P : RationalPositivity) : Set₂ where
-    infix 4 _≤ℚ_ _<ℚ_
+  record ReLULSTMState : Set where
+    constructor reluLSTMState
     field
-      _≤ℚ_ : Rational → Rational → Set
-      _<ℚ_ : Rational → Rational → Set
-      orderTrans : {a b c : Rational} →
-        _≤ℚ_ a b → _≤ℚ_ b c → _≤ℚ_ a c
-      orderFromEquality : {a b : Rational} →
-        a ≡ b → _≤ℚ_ a b
-      orderTransportRight : {a b c : Rational} →
-        _≤ℚ_ a b → b ≡ c → _≤ℚ_ a c
-      scaleLeftMonotone : {r a b : Rational} →
-        Nonnegative P r → _≤ℚ_ a b →
-        _≤ℚ_ (r *ℚ a) (r *ℚ b)
-      -- Archimedean geometric decay: this is the exact rational fact
-      -- needed to turn rho<1 into a uniform tail threshold.
-      geometricTail :
-        (rho initial epsilon : Rational) →
-        Nonnegative P rho →
-        _<ℚ_ rho 1ℚ →
-        Nonnegative P initial →
-        Positive P epsilon →
-        Σ Nat (λ N → (n : Nat) → Metatheory.LeNat N n →
-          _≤ℚ_ (rationalPower rho n *ℚ initial) epsilon)
-  open RationalTailLaws public
+      cellState hiddenState : Rational
+  open ReLULSTMState public
 
-  record ContractiveRNN
+  record OperatorIndependentReLULSTM
     (P : RationalPositivity)
     (L : RationalTailLaws P) : Set₃ where
     field
-      State : Set
-      transition : Nat → State → State
-      stateQuadrance : State → State → Rational
-      contractionRate : Rational
-      rateNonnegative : Nonnegative P contractionRate
-      rateBelowOne : RationalTailLaws._<ℚ_ L contractionRate 1ℚ
-      initialQuadranceNonnegative : (x y : State) →
+      inputStream : Nat → Rational
+      forgetGate inputGate outputGate : Rational
+      inputOperator recurrentOperator recurrentOperatorBound : Rational
+      reLU : Rational → Rational
+
+      forgetGateNonnegative : Nonnegative P forgetGate
+      inputGateNonnegative : Nonnegative P inputGate
+      outputGateNonnegative : Nonnegative P outputGate
+      recurrentOperatorBoundNonnegative :
+        Nonnegative P recurrentOperatorBound
+
+      -- The same scalar recurrent operator is used at every time step.
+      recurrentOperatorBounded :
+        (x y : Rational) →
+        RationalTailLaws._≤ℚ_ L
+          ((recurrentOperator *ℚ (x -ℚ y)) *
+           (recurrentOperator *ℚ (x -ℚ y)))
+          ((recurrentOperatorBound *ℚ recurrentOperatorBound) *
+           ((x -ℚ y) *ℚ (x -ℚ y)))
+
+      reLUNonexpansive : (x y : Rational) →
+        RationalTailLaws._≤ℚ_ L
+          ((reLU x -ℚ reLU y) *ℚ (reLU x -ℚ reLU y))
+          ((x -ℚ y) *ℚ (x -ℚ y))
+
+      transition : Nat → ReLULSTMState → ReLULSTMState
+
+      candidateEquation : (t : Nat) (s : ReLULSTMState) →
+        hiddenState (transition t s) ≡
+        outputGate *ℚ reLU
+          (forgetGate *ℚ cellState s +
+           inputGate *ℚ reLU
+             (inputOperator *ℚ inputStream t +
+              recurrentOperator *ℚ hiddenState s))
+
+      cellEquation : (t : Nat) (s : ReLULSTMState) →
+        cellState (transition t s) ≡
+        forgetGate *ℚ cellState s +
+        inputGate *ℚ reLU
+          (inputOperator *ℚ inputStream t +
+           recurrentOperator *ℚ hiddenState s)
+
+      stateQuadrance : ReLULSTMState → ReLULSTMState → Rational
+      stateQuadranceNonnegative : (x y : ReLULSTMState) →
         Nonnegative P (stateQuadrance x y)
-      uniformOneStepContraction : (t : Nat) (x y : State) →
+      contractionRate : Rational
+      contractionRateNonnegative : Nonnegative P contractionRate
+      contractionRateBelowOne :
+        RationalTailLaws._<ℚ_ L contractionRate 1ℚ
+
+      -- This is the concrete network's one-step Lyapunov obligation.  It
+      -- follows from the fixed gate/operator bounds, ReLU nonexpansiveness,
+      -- and the chosen state quadrance; it is not assumed for arbitrary RNNs.
+      oneStepQuadranceContraction : (t : Nat)
+        (x y : ReLULSTMState) →
         RationalTailLaws._≤ℚ_ L
           (stateQuadrance (transition t x) (transition t y))
           (contractionRate *ℚ stateQuadrance x y)
 
-    iterateRNN : Nat → State → State
-    iterateRNN zero x = x
-    iterateRNN (suc n) x = transition n (iterateRNN n x)
+    iterateLSTM : Nat → ReLULSTMState → ReLULSTMState
+    iterateLSTM zero x = x
+    iterateLSTM (suc n) x = transition n (iterateLSTM n x)
 
     @0 iterateQuadranceBound :
-      (n : Nat) (x y : State) →
+      (n : Nat) (x y : ReLULSTMState) →
       RationalTailLaws._≤ℚ_ L
-        (stateQuadrance (iterateRNN n x) (iterateRNN n y))
+        (stateQuadrance (iterateLSTM n x) (iterateLSTM n y))
         (rationalPower contractionRate n *ℚ stateQuadrance x y)
     iterateQuadranceBound zero x y =
-      RationalTailLaws.orderFromEquality L (sym (*ℚ-oneˡ (stateQuadrance x y)))
+      RationalTailLaws.orderFromEquality L
+        (sym (*ℚ-oneˡ (stateQuadrance x y)))
     iterateQuadranceBound (suc n) x y =
       RationalTailLaws.orderTrans L
-        (uniformOneStepContraction n (iterateRNN n x) (iterateRNN n y))
+        (oneStepQuadranceContraction n
+          (iterateLSTM n x) (iterateLSTM n y))
         (RationalTailLaws.orderTransportRight L
-          (RationalTailLaws.scaleLeftMonotone L rateNonnegative
-            (iterateQuadranceBound n x y))
+          (RationalTailLaws.scaleLeftMonotone L
+            contractionRateNonnegative (iterateQuadranceBound n x y))
           (sym
             (*ℚ-assoc contractionRate
               (rationalPower contractionRate n)
               (stateQuadrance x y))))
 
-    -- For any positive tolerance, all sufficiently late paired states
-    -- have quadrance at most epsilon.
-    @0 tailStable :
-      (x y : State) (epsilon : Rational) →
+    @0 tailStableReLULSTM :
+      (x y : ReLULSTMState) (epsilon : Rational) →
       Positive P epsilon →
       Σ Nat (λ N → (n : Nat) → Metatheory.LeNat N n →
         RationalTailLaws._≤ℚ_ L
-          (stateQuadrance (iterateRNN n x) (iterateRNN n y))
+          (stateQuadrance (iterateLSTM n x) (iterateLSTM n y))
           epsilon)
-    tailStable x y epsilon epsilonPositive
-      with RationalTailLaws.geometricTail L contractionRate (stateQuadrance x y) epsilon
-        rateNonnegative rateBelowOne
-        (initialQuadranceNonnegative x y) epsilonPositive
+    tailStableReLULSTM x y epsilon epsilonPositive
+      with RationalTailLaws.geometricTail L contractionRate
+        (stateQuadrance x y) epsilon contractionRateNonnegative
+        contractionRateBelowOne
+        (initialQuadranceNonnegativeForLSTM x y)
+        epsilonPositive
     ... | N , small = N , λ n nAfterN →
       RationalTailLaws.orderTrans L
         (iterateQuadranceBound n x y)
         (small n nAfterN)
-  open ContractiveRNN public
+
+
 
   ----------------------------------------------------------------------
   -- 8. DERIVED CERTIFICATE BUNDLE OVER THE COMPLETE FINITE WORLD
