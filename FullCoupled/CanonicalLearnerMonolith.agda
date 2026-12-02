@@ -576,29 +576,29 @@ magStreamStepAff :
 -- Both optimizer modes normalize with the velocity produced by this same
 -- gradient step. The coupled L2 branch remains pure and is evaluated lazily.
 magStreamStepAff s0 s1 s2 s3 _ betaQ _ l2KeepQ False w v grad0 x0 grad1 x1 lr epsilon sh _ =
-  split2 s1 (\\ s1a s1b ->
-    split2 s1a (\\ s1a0 s1a1 ->
+  split2 s1 (\ s1a s1b ->
+    split2 s1a (\ s1a0 s1a1 ->
       let g = qmulAff s1a0 grad0 x0 + qmulAff s1a1 grad1 x1
-      in split2 g (\\ gForAbs gForUpdate ->
+      in split2 g (\ gForAbs gForUpdate ->
         let absG = absAff gForAbs
             betaV = qmulAff s1b betaQ v
             velocityNext = hsMaxInt betaV absG
-        in split2 velocityNext (\\ velocityForDenominator velocityForState ->
+        in split2 velocityNext (\ velocityForDenominator velocityForState ->
           let denominator = hsMaxInt (velocityForDenominator + epsilon) 1
               normalized = hsQuot (hsShiftL gForUpdate s0) denominator
               update = qmulAff s2 lr normalized
               retained = qmulAff s3 w l2KeepQ
           in (retained + update , velocityForState)))))
 magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr epsilon sh _ =
-  split2 s1 (\\ s1a s1b ->
-    split2 s1a (\\ s1a0 s1a1 ->
-      split2 w (\\ wForDecay wForUpdate ->
+  split2 s1 (\ s1a s1b ->
+    split2 s1a (\ s1a0 s1a1 ->
+      split2 w (\ wForDecay wForUpdate ->
         let g = qmulAff s1a0 grad0 x0 + qmulAff s1a1 grad1 x1 - qmulAff s4 l2DecayQ wForDecay
-        in split2 g (\\ gForAbs gForUpdate ->
+        in split2 g (\ gForAbs gForUpdate ->
           let absG = absAff gForAbs
               betaV = qmulAff s1b betaQ v
               velocityNext = hsMaxInt betaV absG
-          in split2 velocityNext (\\ velocityForDenominator velocityForState ->
+          in split2 velocityNext (\ velocityForDenominator velocityForState ->
             let denominator = hsMaxInt (velocityForDenominator + epsilon) 1
                 normalized = hsQuot (hsShiftL gForUpdate s0) denominator
                 update = qmulAff s2 lr normalized
