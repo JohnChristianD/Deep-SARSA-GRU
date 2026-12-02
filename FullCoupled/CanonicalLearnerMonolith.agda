@@ -521,7 +521,7 @@ champHyper = MkHyper 67108864 26 24 31 3 5 66437775 67107840 262144 1048576 3355
 
 absAff : Int -> Int -> Int
 absAff signInput magnitude =
-  hsSelectInt (signInput < 0) (0 - magnitude) magnitude
+  hsSelectInt (signInput < 0) (0 - 1) 1 * magnitude
 
 monusAff : Int -> Int -> Int -> Int -> Int
 monusAff a0 a1 b0 b1 =
