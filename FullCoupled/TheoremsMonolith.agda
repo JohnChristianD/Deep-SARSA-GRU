@@ -119,9 +119,8 @@ withAffPair (MkAffPair x y) k = k x y
 -- PART II. DEMARCATED METATHEORY MODULE (ERASED / COMPILE-TIME ONLY)
 --   1. Depth-Stratified Set0 Codes (Consistent w/ Axiom K & Affine Logic)
 --   2. Positive Intensional Synthetic CT + SMN + Constructive Nat-DC
---   3. TypeTopology Bounded Affine Markov + Uniform Continuity + Bellman Sel
---   4. Trebor-Huang agda-linear Extended to Affine Zeilberger + El Bridge
---   5. Inductive Intuitionistic Tail-Stability Witness over dcNat Trajectories
+--   3. Trebor-Huang agda-linear Extended to Affine Zeilberger + El Bridge
+--   4. Inductive Intuitionistic Tail-Stability Witness over dcNat Trajectories
 -- ============================================================================
 
 module Metatheory where
@@ -226,53 +225,6 @@ module Metatheory where
   inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
     eqSubst inv (eqSym (eqStep n))
       (stepOk (seqFn n) (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
-
-  data MaybeNat : Set where
-    noneNat : MaybeNat
-    someNat : Nat -> MaybeNat
-
-  data LeNat : Nat -> Nat -> Set where
-    zLe : ∀ {n} -> LeNat zero n
-    sLe : ∀ {m n} -> LeNat m n -> LeNat (suc m) (suc n)
-
-  @0 leStep : ∀ {k n} -> LeNat k n -> LeNat k (suc n)
-  leStep zLe     = zLe
-  leStep (sLe p) = sLe (leStep p)
-
-  @0 leRefl : ∀ n -> LeNat n n
-  leRefl zero    = zLe
-  leRefl (suc n) = sLe (leRefl n)
-
-  boundedAffineMarkov : Nat -> (Nat -> Bool) -> MaybeNat
-  boundedAffineMarkov zero    p = if p zero then someNat zero else noneNat
-  boundedAffineMarkov (suc h) p with boundedAffineMarkov h p
-  ... | someNat k = someNat k
-  ... | noneNat   = if p (suc h) then someNat (suc h) else noneNat
-
-  @0 congIfBool : ∀ {a : Set} {b1 b2 : Bool} {x y : a} -> b1 ≡ b2 -> (if b1 then x else y) ≡ (if b2 then x else y)
-  congIfBool refl = refl
-
-  @0 boundedMarkovUnifCont :
-    ∀ (h : Nat) (p q : Nat -> Bool) ->
-    (∀ (k : Nat) -> LeNat k h -> p k ≡ q k) ->
-    boundedAffineMarkov h p ≡ boundedAffineMarkov h q
-  boundedMarkovUnifCont zero p q eq = congIfBool (eq zero zLe)
-  boundedMarkovUnifCont (suc h) p q eq
-    with boundedAffineMarkov h p | boundedAffineMarkov h q | boundedMarkovUnifCont h p q (\ k le -> eq k (leStep le))
-  ... | someNat k | ._ | refl = refl
-  ... | noneNat   | ._ | refl = congIfBool (eq (suc h) (leRefl (suc h)))
-
-  intLess : Int → Int → Bool
-  intLess (Agda.Builtin.Int.pos n) (Agda.Builtin.Int.pos m) = n < m
-  intLess (Agda.Builtin.Int.negsuc n) (Agda.Builtin.Int.negsuc m) = m < n
-  intLess (Agda.Builtin.Int.negsuc _) (Agda.Builtin.Int.pos _) = true
-  intLess (Agda.Builtin.Int.pos _) (Agda.Builtin.Int.negsuc _) = false
-
-  bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
-  bellmanSelectAff zero    _ = zero
-  bellmanSelectAff (suc h) f =
-    let bestRest = bellmanSelectAff h f
-    in if intLess (f bestRest) (f (suc h)) then suc h else bestRest
 
   data Polarity : Set where
     pos : Polarity
@@ -405,19 +357,6 @@ module Metatheory where
   interpT (○ a) = interpTy a
   interpT (● a) = interpTy a
 
-  @0 tensorN : Nat -> 𝕋 pos
-  tensorN zero    = 𝟙
-  tensorN (suc n) = 𝟙 ⊗ tensorN n
-
-  @0 modelLinTy : 𝕋 pos
-  modelLinTy = tensorN 17
-
-  @0 modelElTy : Ty
-  modelElTy = interpPos modelLinTy
-
-  @0 stepElCode : Ty
-  stepElCode = tAll (tArr (tArr (tVar dZero) (tVar dZero)) (tArr modelElTy modelElTy))
-
   @0 optCtx : Ctx
   @0 optCtx = (ε ∷ᶜ (○ (↓ (↑ 𝟙)) , ■)) ∷ᶜ (● (↑ 𝟙) , □)
 
@@ -426,6 +365,8 @@ module Metatheory where
 
   @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
   optCert = var optIx
+
+open Metatheory public
 
 ------------------------------------------------------------------------
 -- FINITE LIST COMPUTATION
@@ -2919,97 +2860,8 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   -- This is incremental/tail stability, not boundedness of one trajectory.
   ----------------------------------------------------------------------
 
-  rationalPower : Rational → Nat → Rational
-  rationalPower rho zero = 1ℚ
-  rationalPower rho (suc n) = rho *ℚ rationalPower rho n
-
-  record RationalTailLaws
-    (P : RationalPositivity) : Set₂ where
-    infix 4 _≤ℚ_ _<ℚ_
-    field
-      _≤ℚ_ : Rational → Rational → Set
-      _<ℚ_ : Rational → Rational → Set
-      orderTrans : {a b c : Rational} →
-        _≤ℚ_ a b → _≤ℚ_ b c → _≤ℚ_ a c
-      orderFromEquality : {a b : Rational} →
-        a ≡ b → _≤ℚ_ a b
-      orderTransportRight : {a b c : Rational} →
-        _≤ℚ_ a b → b ≡ c → _≤ℚ_ a c
-      scaleLeftMonotone : {r a b : Rational} →
-        Nonnegative P r → _≤ℚ_ a b →
-        _≤ℚ_ (r *ℚ a) (r *ℚ b)
-      -- Archimedean geometric decay: this is the exact rational fact
-      -- needed to turn rho<1 into a uniform tail threshold.
-      geometricTail :
-        (rho initial epsilon : Rational) →
-        Nonnegative P rho →
-        _<ℚ_ rho 1ℚ →
-        Nonnegative P initial →
-        Positive P epsilon →
-        Σ Nat (λ N → (n : Nat) → Metatheory.LeNat N n →
-          _≤ℚ_ (rationalPower rho n *ℚ initial) epsilon)
-  open RationalTailLaws public
-
-  record ContractiveRNN
-    (P : RationalPositivity)
-    (L : RationalTailLaws P) : Set₃ where
-    field
-      State : Set
-      transition : Nat → State → State
-      stateQuadrance : State → State → Rational
-      contractionRate : Rational
-      rateNonnegative : Nonnegative P contractionRate
-      rateBelowOne : RationalTailLaws._<ℚ_ L contractionRate 1ℚ
-      initialQuadranceNonnegative : (x y : State) →
-        Nonnegative P (stateQuadrance x y)
-      uniformOneStepContraction : (t : Nat) (x y : State) →
-        RationalTailLaws._≤ℚ_ L
-          (stateQuadrance (transition t x) (transition t y))
-          (contractionRate *ℚ stateQuadrance x y)
-
-    iterateRNN : Nat → State → State
-    iterateRNN zero x = x
-    iterateRNN (suc n) x = transition n (iterateRNN n x)
-
-    @0 iterateQuadranceBound :
-      (n : Nat) (x y : State) →
-      RationalTailLaws._≤ℚ_ L
-        (stateQuadrance (iterateRNN n x) (iterateRNN n y))
-        (rationalPower contractionRate n *ℚ stateQuadrance x y)
-    iterateQuadranceBound zero x y =
-      RationalTailLaws.orderFromEquality L (sym (*ℚ-oneˡ (stateQuadrance x y)))
-    iterateQuadranceBound (suc n) x y =
-      RationalTailLaws.orderTrans L
-        (uniformOneStepContraction n (iterateRNN n x) (iterateRNN n y))
-        (RationalTailLaws.orderTransportRight L
-          (RationalTailLaws.scaleLeftMonotone L rateNonnegative
-            (iterateQuadranceBound n x y))
-          (sym
-            (*ℚ-assoc contractionRate
-              (rationalPower contractionRate n)
-              (stateQuadrance x y))))
-
-    -- For any positive tolerance, all sufficiently late paired states
-    -- have quadrance at most epsilon.
-    @0 tailStable :
-      (x y : State) (epsilon : Rational) →
-      Positive P epsilon →
-      Σ Nat (λ N → (n : Nat) → Metatheory.LeNat N n →
-        RationalTailLaws._≤ℚ_ L
-          (stateQuadrance (iterateRNN n x) (iterateRNN n y))
-          epsilon)
-    tailStable x y epsilon epsilonPositive
-      with RationalTailLaws.geometricTail L contractionRate (stateQuadrance x y) epsilon
-        rateNonnegative rateBelowOne
-        (initialQuadranceNonnegative x y) epsilonPositive
-    ... | N , small = N , λ n nAfterN →
-      RationalTailLaws.orderTrans L
-        (iterateQuadranceBound n x y)
-        (small n nAfterN)
-  open ContractiveRNN public
-
   ----------------------------------------------------------------------
-  -- 8. DERIVED CERTIFICATE BUNDLE OVER THE COMPLETE FINITE WORLD
+  -- 7. DERIVED CERTIFICATE BUNDLE OVER THE COMPLETE FINITE WORLD
   --
   -- This is deliberately downstream of the axiom input. It packages
   -- finite consequences and world-specific certificates; it is not part

@@ -48,6 +48,9 @@ postulate
   hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
+  hsSelectInt : Bool -> Int -> Int -> Int
+  hsAbsInt : Int -> Int
+  hsMaxInt : Int -> Int -> Int
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
 
@@ -58,6 +61,9 @@ postulate
 {-# COMPILE AGDA2HS hsBangApp existing-class #-}
 {-# COMPILE AGDA2HS hsSeq     existing-class #-}
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
+{-# COMPILE AGDA2HS hsSelectInt existing-class #-}
+{-# COMPILE AGDA2HS hsAbsInt existing-class #-}
+{-# COMPILE AGDA2HS hsMaxInt existing-class #-}
 
 {-# FOREIGN AGDA2HS
 hsShiftR :: Int -> Int -> Int
@@ -74,6 +80,16 @@ hsSeq :: a -> b -> b
 hsSeq = RawPrelude.seq
 dupInt :: Int -> (Int, Int)
 dupInt x = (x, x)
+hsSelectInt :: Bool -> Int -> Int -> Int
+hsSelectInt b yes no =
+  let mask = negate (fromEnum b)
+  in (Bits..|.) ((Bits..&.) yes mask) ((Bits..&.) no (Bits.complement mask))
+hsAbsInt :: Int -> Int
+hsAbsInt x =
+  let mask = Bits.shiftR x (Bits.finiteBitSize x - 1)
+  in Bits.xor x mask - mask
+hsMaxInt :: Int -> Int -> Int
+hsMaxInt a b = hsSelectInt (a < b) b a
 #-}
 
 record AffPair (a b : Set) : Set where
@@ -509,18 +525,20 @@ open Hyper public
 {-# COMPILE AGDA2HS Hyper #-}
 
 champHyper : Hyper
-champHyper = MkHyper 67108864 26 24 11 3 5 66437775 67107840 262144 1048576 3355443 66109128 5 2 4
+champHyper = MkHyper 67108864 26 24 31 3 5 66437775 67107840 262144 1048576 3355443 66109128 5 2 4
 
 {-# COMPILE AGDA2HS champHyper #-}
 
-absAff : Int -> Int -> Int
-absAff x0 x1 = (if x0 < 0 then (0 - 1) else 1) * x1
+absAff : Int -> Int
+absAff = hsAbsInt
 
 monusAff : Int -> Int -> Int -> Int -> Int
-monusAff a0 a1 b0 b1 = if b0 < a0 then a1 - b1 else 0
+monusAff a0 a1 b0 b1 =
+  hsSelectInt (b0 < a0) (a1 - b1) 0
 
 reluAff : Int -> Int -> Int
-reluAff x0 x1 = monusAff x0 x1 0 0
+reluAff signInput magnitude =
+  hsSelectInt (0 < signInput) magnitude 0
 
 qmulAff : Int -> Int -> Int -> Int
 qmulAff sh a b = hsShiftR (a * b) sh
@@ -533,15 +551,17 @@ whbfPairAff x0a x1a x0b x1b = (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
 
 qm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4Aff q1a q1b q1c q1d q1e x0 x1 x2 x3 x4 x5 x6 =
-  let d0 = (if x0 < q1a then x1 else q1b) - q1c
-      d1 = (if x2 < q1d then x3 else q1e) - 67108864
+  let d0 = hsSelectInt (x0 < q1a) x1 q1b - q1c
+      d1 = hsSelectInt (x2 < q1d) x3 q1e - 67108864
       sq = hsShiftR (d0 * d1) 27
   in split3 x4 (\ x4a x4b x4c ->
        split2 x5 (\ x5a x5b ->
-         let useSq = if 0 < x4a then 0 < x5a else True
-             sign  = if 0 < x4b then (0 - 1) else 1
-             bias  = if 0 < x4c then (if 0 < x5b then 67108864 else x6) else 0
-         in bias + sign * (if useSq then sq else 0)))
+         let useSq = (x4a <= 0) || (0 < x5a)
+             sign  = hsSelectInt (0 < x4b) (0 - 1) 1
+             bias1 = hsSelectInt (0 < x5b) 67108864 x6
+             bias  = hsSelectInt (0 < x4c) bias1 0
+             squareTerm = hsSelectInt useSq sq 0
+         in bias + sign * squareTerm))
 
 qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
@@ -553,30 +573,34 @@ magStreamStepAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   @0 (optCtx ⊢ :- (○ (↓ (↑ 𝟙)))) ->
   (Int × Int)
-magStreamStepAff s0 s1 s2 s3 _ betaQ _ l2KeepQ False w v grad0 x0 grad1 x1 lr inv30 sh _ =
+-- Both optimizer modes normalize with the velocity produced by this same
+-- gradient step. The coupled L2 branch remains pure and is evaluated lazily.
+magStreamStepAff s0 s1 s2 s3 _ betaQ _ l2KeepQ False w v grad0 x0 grad1 x1 lr epsilon sh _ =
   split2 s1 (\ s1a s1b ->
-    split2 (qmulAff s0 grad0 x0) (\ u0a u0b ->
-      split2 (absAff u0a u0b) (\ au0 au1 ->
-        split2 (qmulAff s1b betaQ v) (\ vb0 vb1 ->
-          let u1  = qmulAff s1a grad1 x1
-              upd = qmulAff s2 lr (bdivAff u1 inv30 sh)
-              wd  = qmulAff s3 w l2KeepQ
-              wn  = wd + upd
-              vn  = if vb0 < au0 then au1 else vb1
-          in (wn , vn)))))
-magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr inv30 sh _ =
+    let g = qmulAff s1a grad1 x1
+    in split2 g (\ gForAbs gForUpdate ->
+      let absG = absAff gForAbs
+          betaV = qmulAff s1b betaQ v
+          velocityNext = hsMaxInt betaV absG
+      in split2 velocityNext (\ velocityForDenominator velocityForState ->
+        let denominator = hsMaxInt (velocityForDenominator + epsilon) 1
+            normalized = hsQuot (hsShiftL gForUpdate s0) denominator
+            update = qmulAff s2 lr normalized
+            retained = qmulAff s3 w l2KeepQ
+        in (retained + update , velocityForState))))
+magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr epsilon sh _ =
   split2 s1 (\ s1a s1b ->
-    split3 w (\ w0 w1 w2 ->
-      split2 l2DecayQ (\ d0 d1 ->
-        let u0 = qmulAff s0 grad0 x0 - qmulAff s3 d0 w0
-            u1 = qmulAff s1a grad1 x1 - qmulAff s4 d1 w1
-        in split2 u0 (\ u0a u0b ->
-             split2 (absAff u0a u0b) (\ au0 au1 ->
-               split2 (qmulAff s1b betaQ v) (\ vb0 vb1 ->
-                 let upd = qmulAff s2 lr (bdivAff u1 inv30 sh)
-                     wn  = w2 + upd
-                     vn  = if vb0 < au0 then au1 else vb1
-                 in (wn , vn)))))))
+    split2 w (\ wForDecay wForUpdate ->
+      let g = qmulAff s1a grad1 x1 - qmulAff s4 l2DecayQ wForDecay
+      in split2 g (\ gForAbs gForUpdate ->
+        let absG = absAff gForAbs
+            betaV = qmulAff s1b betaQ v
+            velocityNext = hsMaxInt betaV absG
+        in split2 velocityNext (\ velocityForDenominator velocityForState ->
+          let denominator = hsMaxInt (velocityForDenominator + epsilon) 1
+              normalized = hsQuot (hsShiftL gForUpdate s0) denominator
+              update = qmulAff s2 lr normalized
+          in (wForUpdate + update , velocityForState)))))
 
 {-# COMPILE AGDA2HS absAff #-}
 {-# COMPILE AGDA2HS monusAff #-}
@@ -594,28 +618,7 @@ data Model : Set where
     Int -> Int -> Int -> Int -> Int -> Int ->
     Model
 
-data Fuel : Set where
-  FZero : Fuel
-  FSuc  : Fuel -> Fuel
-
 {-# COMPILE AGDA2HS Model #-}
-{-# COMPILE AGDA2HS Fuel #-}
-
-dupFuel : Fuel -> AffPair Fuel Fuel
-dupFuel FZero    = MkAffPair FZero FZero
-dupFuel (FSuc n) = withAffPair (dupFuel n) (\ a b -> MkAffPair (FSuc a) (FSuc b))
-
-addFuel : Fuel -> Fuel -> Fuel
-addFuel FZero    m = m
-addFuel (FSuc n) m = FSuc (addFuel n m)
-
-mulFuel : Fuel -> Fuel -> Fuel
-mulFuel FZero    _ = FZero
-mulFuel (FSuc n) m = withAffPair (dupFuel m) (\ m0 m1 -> addFuel m0 (mulFuel n m1))
-
-powFuel : Int -> Fuel -> Int
-powFuel _ FZero    = 1
-powFuel b (FSuc e) = split2 b (\ b0 b1 -> b0 * powFuel b1 e)
 
 @0 modelToEl : ∀ {e} -> Model -> El (dN 18) e modelElTy
 modelToEl (MkModel a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17) =
@@ -647,16 +650,16 @@ qm4GeLUSame q1 s v7 =
       qm4GeLUAff q1a q1b q1c q1d q1e s a b c d e f g))
 
 magStep4 : Int -> Int -> Int -> Int -> Bool -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> (Int × Int)
-magStep4 s5 b l2d l2k lc w v g0 x0 g1 x1 lr iv =
+magStep4 s5 b l2d l2k lc w v g0 x0 g1 x1 lr epsilon =
   split5 s5 (\ sa sb sc sd se ->
-    magStreamStepAff sa sb sc sd se b l2d l2k lc w v g0 x0 g1 x1 lr iv 28 optCert)
+    magStreamStepAff sa sb sc sd se b l2d l2k lc w v g0 x0 g1 x1 lr epsilon 28 optCert)
 
 stepModelRaw :
   Hyper -> Model -> Bool ->
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model
 stepModelRaw
-  (MkHyper q1 sh _ _ _ lrSh betaQ l2KeepQ _ _ _ gammaQ munchSh _ noisySh)
+  (MkHyper q1 sh _ nQuant horizon lrSh betaQ l2KeepQ epsQ lnEps ts5Pct gammaQ munchSh tempSh noisySh)
   (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c _)
   l2Coupled
   x0 x1 eIn eOut r3 lpi advM piB vNext aNext mNext tau omTau cosT invMad invVel =
@@ -668,7 +671,7 @@ stepModelRaw
   split2 l2KeepQ (\ l2kA l2kB ->
   split8 l2kA (\ l0 l1 l2 l3 l4 l5 l6 l7 ->
   split8 (q1h - l2kB) (\ d0 d1 d2 d3 d4 d5 d6 d7 ->
-  split8 invVel (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 iv7 ->
+  split8 epsQ (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 iv7 ->
   split3 (hsShiftR q1a lrSh) (\ lrA lrB lr2raw ->
   split6 (hsShiftR lr2raw 1) (\ lr2a lr2b lr2c lr2d lr2e lr2f ->
   split2 x0 (\ x0a x0b ->
@@ -771,10 +774,6 @@ stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lp
        (\ cur -> stepModelRaw h cur l2Coupled x0 x1 eIn eOut r3 lpi advM (piB + kSafe) vNext aNext mNext tau omTau cosT invMad invVel)
        m
 
-{-# COMPILE AGDA2HS dupFuel #-}
-{-# COMPILE AGDA2HS addFuel #-}
-{-# COMPILE AGDA2HS mulFuel #-}
-{-# COMPILE AGDA2HS powFuel #-}
 {-# COMPILE AGDA2HS initModel #-}
 {-# COMPILE AGDA2HS qm4Same #-}
 {-# COMPILE AGDA2HS qm4GeLUSame #-}
@@ -1142,10 +1141,6 @@ learnerSuiteAffProof = checkAffineSuite
   ∷ quote splitBool4
   ∷ quote splitBool8
   ∷ quote magStreamStepAff
-  ∷ quote dupFuel
-  ∷ quote addFuel
-  ∷ quote mulFuel
-  ∷ quote powFuel
   ∷ quote initModel
   ∷ quote qm4Same
   ∷ quote qm4GeLUSame
