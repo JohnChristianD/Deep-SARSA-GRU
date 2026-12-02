@@ -13,7 +13,7 @@ module FullCoupled.CanonicalLearnerMonolith where
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Reflection public
   using
-    ( Name; primQNameEquality
+    ( Name; primQNameEquality; primShowQName
     ; Visibility; visible
     ; Relevance; relevant
     ; ArgInfo; arg-info; Arg; arg
@@ -937,7 +937,12 @@ module ReflectionAudit where
     where
       caseDef : Definition -> TC (List Occur)
       caseDef (function cs) with auditTopClauses cs
-      ... | (_    , False) = typeError (strErr "Affine violation: @ω binder used >1 time or forbidden dupInt!" ∷ [])
+      ... | (_    , False) =
+        typeError
+          ( strErr "Affine violation in "
+          ∷ strErr (primShowQName fn)
+          ∷ strErr ": @ω binder used >1 time or forbidden dupInt!"
+          ∷ [] )
       ... | (occs , True)  = returnTC occs
       caseDef (data-type _ _)   = typeError (strErr "Expected function definition for affine check" ∷ [])
       caseDef (record-type _ _) = typeError (strErr "Expected function definition for affine check" ∷ [])
