@@ -934,6 +934,16 @@ module ReflectionAudit where
         (o2 , ok2) = auditTopClauses allowDup (c2 ∷ cs)
     in (appOccs o1 o2 , ok1 && ok2)
 
+  isScalarSplit : Name -> Bool
+  isScalarSplit fn =
+    primQNameEquality fn (quote split2) ||
+    primQNameEquality fn (quote split3) ||
+    primQNameEquality fn (quote split4) ||
+    primQNameEquality fn (quote split5) ||
+    primQNameEquality fn (quote split6) ||
+    primQNameEquality fn (quote split7) ||
+    primQNameEquality fn (quote split8)
+
   appendNames : List Name -> List Name -> List Name
   appendNames [] ys = ys
   appendNames (x ∷ xs) ys = x ∷ appendNames xs ys
@@ -1006,7 +1016,7 @@ module ReflectionAudit where
       caseDef : Definition -> TC (List Occur)
       caseDef (function cs) =
         let (occs , affineOK) =
-              auditTopClauses (primQNameEquality fn (quote split2)) cs
+              auditTopClauses (isScalarSplit fn) cs
             closed = refsCovered manifest (refsClauses cs)
         in if not affineOK then
              typeError
