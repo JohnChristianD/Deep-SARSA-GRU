@@ -48,6 +48,10 @@ postulate
   hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
+  hsSelectInt : Bool -> Int -> Int -> Int
+  hsAbsInt    : Int -> Int
+  hsMinInt    : Int -> Int -> Int
+  hsMaxInt    : Int -> Int -> Int
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
 
@@ -58,6 +62,10 @@ postulate
 {-# COMPILE AGDA2HS hsBangApp existing-class #-}
 {-# COMPILE AGDA2HS hsSeq     existing-class #-}
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
+{-# COMPILE AGDA2HS hsSelectInt existing-class #-}
+{-# COMPILE AGDA2HS hsAbsInt    existing-class #-}
+{-# COMPILE AGDA2HS hsMinInt    existing-class #-}
+{-# COMPILE AGDA2HS hsMaxInt    existing-class #-}
 
 {-# FOREIGN AGDA2HS
 hsShiftR :: Int -> Int -> Int
@@ -74,6 +82,16 @@ hsSeq :: a -> b -> b
 hsSeq = RawPrelude.seq
 dupInt :: Int -> (Int, Int)
 dupInt x = (x, x)
+hsSelectInt :: Bool -> Int -> Int -> Int
+hsSelectInt b yes no =
+  let mask = negate (fromEnum b)
+  in (Bits..|.) ((Bits..&.) yes mask) ((Bits..&.) no (Bits.complement mask))
+hsAbsInt :: Int -> Int
+hsAbsInt = abs
+hsMinInt :: Int -> Int -> Int
+hsMinInt = min
+hsMaxInt :: Int -> Int -> Int
+hsMaxInt = max
 #-}
 
 record AffPair (a b : Set) : Set where
@@ -513,14 +531,44 @@ champHyper = MkHyper 67108864 26 24 11 3 5 66437775 67107840 262144 1048576 3355
 
 {-# COMPILE AGDA2HS champHyper #-}
 
+-- Constant-cost four-action Quantmoid4 policy readout. Centered scores are
+-- mapped to positive integer weights, then normalized as an expected Q value.
+quantmoid4max : Int -> Int -> Int -> Int -> Int -> Int -> Int
+quantmoid4max qOne qShift q0 q1 q2 q3 =
+  split4 qOne (\ qa qb qc qd ->
+  split4 qShift (\ sa sb sc sd ->
+  split3 q0 (\ q0m q0d q0w ->
+  split3 q1 (\ q1m q1d q1w ->
+  split3 q2 (\ q2m q2d q2w ->
+  split3 q3 (\ q3m q3d q3w ->
+    let top = hsMaxInt q0m (hsMaxInt q1m (hsMaxInt q2m q3m))
+    in split4 top (\ m0 m1 m2 m3 ->
+      let w0 = quantmoid4Aff qa sa (q0d - m0)
+          w1 = quantmoid4Aff qb sb (q1d - m1)
+          w2 = quantmoid4Aff qc sc (q2d - m2)
+          w3 = quantmoid4Aff qd sd (q3d - m3)
+      in split2 w0 (\ w0n w0d ->
+         split2 w1 (\ w1n w1d ->
+         split2 w2 (\ w2n w2d ->
+         split2 w3 (\ w3n w3d ->
+           hsQuot
+             (w0n * q0w + w1n * q1w + w2n * q2w + w3n * q3w)
+             (hsMaxInt 1 (w0d + w1d + w2d + w3d))))))))))))
+
+duelingExpectedSarsa4 : Int -> Int -> Int -> Int -> Int -> Int -> Int
+duelingExpectedSarsa4 = quantmoid4max
+
 absAff : Int -> Int -> Int
-absAff x0 x1 = (if x0 < 0 then (0 - 1) else 1) * x1
+absAff signInput magnitude =
+  hsSelectInt (signInput < 0) (0 - magnitude) magnitude
 
 monusAff : Int -> Int -> Int -> Int -> Int
-monusAff a0 a1 b0 b1 = if b0 < a0 then a1 - b1 else 0
+monusAff a0 a1 b0 b1 =
+  hsSelectInt (b0 < a0) (a1 - b1) 0
 
 reluAff : Int -> Int -> Int
-reluAff x0 x1 = monusAff x0 x1 0 0
+reluAff signInput magnitude =
+  hsSelectInt (0 < signInput) magnitude 0
 
 qmulAff : Int -> Int -> Int -> Int
 qmulAff sh a b = hsShiftR (a * b) sh
@@ -529,23 +577,77 @@ bdivAff : Int -> Int -> Int -> Int
 bdivAff num inv30 sh = hsShiftR (num * inv30) sh
 
 whbfPairAff : Int -> Int -> Int -> Int -> (Int × Int)
-whbfPairAff x0a x1a x0b x1b = (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
+whbfPairAff x0a x1a x0b x1b =
+  (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
 
-qm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-qm4Aff q1a q1b q1c q1d q1e x0 x1 x2 x3 x4 x5 x6 =
-  let d0 = (if x0 < q1a then x1 else q1b) - q1c
-      d1 = (if x2 < q1d then x3 else q1e) - 67108864
-      sq = hsShiftR (d0 * d1) 27
-  in split3 x4 (\ x4a x4b x4c ->
-       split2 x5 (\ x5a x5b ->
-         let useSq = if 0 < x4a then 0 < x5a else True
-             sign  = if 0 < x4b then (0 - 1) else 1
-             bias  = if 0 < x4c then (if 0 < x5b then 67108864 else x6) else 0
-         in bias + sign * (if useSq then sq else 0)))
+-- Integer Quantmoid4: clipped quadratic sigmoid(4x), returning Q-format.
+-- Sign selection is a bit-mask blend rather than an Agda branch.
+quantmoid4Aff : Int -> Int -> Int -> Int
+quantmoid4Aff qOne qShift x =
+  split2 x (\ signInput magnitudeInput ->
+    let clipped = hsMinInt 127
+          (hsShiftR (hsAbsInt magnitudeInput * 127) qShift)
+        v = clipped - 127
+        vv = hsShiftR (v * v) 8
+        positiveValue = 126 - vv
+        y = hsSelectInt (0 < signInput) positiveValue vv
+    in hsQuot (y * qOne) 127)
 
-qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
-qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
-  qmulAff sh x0 (qm4Aff q1a q1b q1c q1d q1e x1 x2 x3 x4 x5 x6 0)
+-- Compatibility aliases share the single Quantmoid4 definition.
+qm4Aff : Int -> Int -> Int -> Int
+qm4Aff = quantmoid4Aff
+
+qm4GeLUAff : Int -> Int -> Int
+qm4GeLUAff = quantmoid4Aff
+
+integerMedian4 : Int -> Int -> Int -> Int -> Int
+integerMedian4 a b c d =
+  split2 a (\ a0 a1 ->
+  split2 b (\ b0 b1 ->
+  split2 c (\ c0 c1 ->
+  split2 d (\ d0 d1 ->
+    let lowerAB = hsMinInt a0 b0
+        upperAB = hsMaxInt a1 b1
+        lowerCD = hsMinInt c0 d0
+        upperCD = hsMaxInt c1 d1
+        middleLow = hsMaxInt lowerAB lowerCD
+        middleHigh = hsMinInt upperAB upperCD
+    in hsShiftR (middleLow + middleHigh) 1))))
+
+integerMad4 : Int -> Int -> Int -> Int -> Int
+integerMad4 a b c d =
+  split2 a (\ a0 a1 ->
+  split2 b (\ b0 b1 ->
+  split2 c (\ c0 c1 ->
+  split2 d (\ d0 d1 ->
+    let center = integerMedian4 a0 b0 c0 d0
+    in split4 center (\ m0 m1 m2 m3 ->
+         integerMedian4
+           (hsAbsInt (a1 - m0))
+           (hsAbsInt (b1 - m1))
+           (hsAbsInt (c1 - m2))
+           (hsAbsInt (d1 - m3)))))))
+
+integerMadNormalize4 : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
+integerMadNormalize4 qShift epsilon a b c d value =
+  split2 a (\ a0 a1 ->
+  split2 b (\ b0 b1 ->
+  split2 c (\ c0 c1 ->
+  split2 d (\ d0 d1 ->
+    let center = integerMedian4 a0 b0 c0 d0
+        deviation = integerMad4 a1 b1 c1 d1
+    in hsQuot (hsShiftL (value - center) qShift)
+              (hsMaxInt 1 (deviation + epsilon)))))
+
+maeLossInt : Int -> Int -> Int
+maeLossInt prediction target = hsAbsInt (prediction - target)
+
+quantileValue31 : Int -> Int -> Int -> Int -> Int -> Int
+quantileValue31 qOne qShift center spread index =
+  split2 qOne (\ qTau qCenter ->
+    let tau = hsQuot ((2 * index + 1) * qTau) 62
+        centeredTau = (2 * tau) - qCenter
+    in center + qmulAff qShift spread centeredTau)
 
 magStreamStepAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
