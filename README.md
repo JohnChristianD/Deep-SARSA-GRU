@@ -122,3 +122,10 @@ Exact division-free Fortune ($`d=2`$) vs. flat bonus $`+b`$ ($`T \mapsto T - b`$
 ```math
 s\bigl(s w_3 - (w_3-w_2)c_3(s, T-b) - (w_2-w_1)c_2(s, T-b) - (w_1-w_0)c_1(s, T-b)\bigr) < s^2 w_3 - (w_3-w_2)c_3(s,T)^2 - (w_2-w_1)c_2(s,T)^2 - (w_1-w_0)c_1(s,T)^2
 ```
+
+
+---
+
+## Integer CRN design contract
+
+The canonical Agda learner is the sole authority for executable stochastic semantics. Philox counter generation and every distribution transform must live in the Agda implementation and be extracted from it. No Haskell-side RNG implementation or test harness is part of the learner implementation. Production CRN integration remains outstanding until typed key/counter state and all required stochastic transforms are implemented and checked in Agda.

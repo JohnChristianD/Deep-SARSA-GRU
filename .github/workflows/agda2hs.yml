@@ -43,6 +43,9 @@ jobs:
       - name: Prepare compiler outputs
         run: mkdir -p build/agda2hs build/ghc
 
+      - name: Enforce README-only documentation
+        run: nix flake check -L
+
       - name: Typecheck safe theorem module with Agda2HS
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
