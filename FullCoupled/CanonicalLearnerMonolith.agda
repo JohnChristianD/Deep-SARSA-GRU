@@ -618,6 +618,43 @@ quantmoid4Q26 x =
 spreadCosQ26 : Int -> Int
 spreadCosQ26 spread = q26One - hsShiftL spread 1
 
+
+-- [2/2] Padé exp after x/4 range reduction; two squarings recover exp(x).
+-- The input is clamped to [-4,4], keeping the denominator positive and the
+-- fixed-point intermediates bounded. This is an approximation, not exp.
+clampQ26 : Int -> Int
+clampQ26 x =
+  split2 x (\ x0 x1 ->
+    if x0 < (0 - 268435456) then 0 - 268435456
+    else if 268435456 < x1 then 268435456
+    else x1)
+
+padeExpQ26 : Int -> Int
+padeExpQ26 x =
+  split2 (clampQ26 x) (\ clamped _ ->
+    let reduced = hsShiftR clamped 2
+        square = qmulAff 26 reduced reduced
+        linear = qmulAff 26 402653184 reduced
+    in split2 square (\ squareNumerator squareDenominator ->
+         split2 linear (\ linearNumerator linearDenominator ->
+           let numerator = 805306368 + linearNumerator + squareNumerator
+               denominator = (805306368 - linearDenominator) + squareDenominator
+               base = qmulAff 26 numerator (reciprocalQ26 denominator)
+               square1 = qmulAff 26 base base
+           in qmulAff 26 square1 square1)))
+
+-- NoisyNet parameter-space transform: theta = mu + sigma * epsilon.
+-- epsilon is supplied by the caller's centered Gaussian source.
+noisyParameterQ26 : Int -> Int -> Int -> Int
+noisyParameterQ26 mean sigma gaussian =
+  mean + qmulAff 26 sigma gaussian
+
+-- Learned log-normal time factor exp(mu + sigma*z), using the Padé/Newton
+-- approximation above. mu and sigma remain ordinary learned Q26 parameters.
+lognormalTimeQ26 : Int -> Int -> Int -> Int
+lognormalTimeQ26 mu sigma gaussian =
+  padeExpQ26 (noisyParameterQ26 mu sigma gaussian)
+
 -- Pairwise integer MAD normalization with the configured epsilon floor.
 integerMadNormPairQ26 : Int -> Int -> Int -> (Int × Int)
 integerMadNormPairQ26 epsilon x y =
@@ -751,6 +788,10 @@ magStreamStepAff shift _ _ _ epsilon betaQ l2DecayQ _ True w v grad0 x0 grad1 x1
 {-# COMPILE AGDA2HS reciprocalQ26 #-}
 {-# COMPILE AGDA2HS quantmoid4Q26 #-}
 {-# COMPILE AGDA2HS spreadCosQ26 #-}
+{-# COMPILE AGDA2HS clampQ26 #-}
+{-# COMPILE AGDA2HS padeExpQ26 #-}
+{-# COMPILE AGDA2HS noisyParameterQ26 #-}
+{-# COMPILE AGDA2HS lognormalTimeQ26 #-}
 {-# COMPILE AGDA2HS integerMadNormPairQ26 #-}
 {-# COMPILE AGDA2HS quantileMaeGradientQ26 #-}
 {-# COMPILE AGDA2HS duelingExpectedAdvantage4 #-}
@@ -1305,6 +1346,10 @@ learnerSuiteAffProof = checkAffineSuite
   ∷ quote reciprocalQ26
   ∷ quote quantmoid4Q26
   ∷ quote spreadCosQ26
+  ∷ quote clampQ26
+  ∷ quote padeExpQ26
+  ∷ quote noisyParameterQ26
+  ∷ quote lognormalTimeQ26
   ∷ quote integerMadNormPairQ26
   ∷ quote quantileMaeGradientQ26
   ∷ quote duelingExpectedAdvantage4
