@@ -514,6 +514,25 @@ champHyper = MkHyper 67108864 26 24 31 3 5 66437775 67107840 262144 1048576 3355
 {-# COMPILE AGDA2HS champHyper #-}
 
 
+
+absAff : Int -> Int -> Int
+absAff x0 x1 = (if x0 < 0 then (0 - 1) else 1) * x1
+
+monusAff : Int -> Int -> Int -> Int -> Int
+monusAff a0 a1 b0 b1 = if b0 < a0 then a1 - b1 else 0
+
+reluAff : Int -> Int -> Int
+reluAff x0 x1 = monusAff x0 x1 0 0
+
+qmulAff : Int -> Int -> Int -> Int
+qmulAff sh a b = hsShiftR (a * b) sh
+
+bdivAff : Int -> Int -> Int -> Int
+bdivAff num inv30 sh = hsShiftR (num * inv30) sh
+
+whbfPairAff : Int -> Int -> Int -> Int -> (Int × Int)
+whbfPairAff x0a x1a x0b x1b = (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
+
 ------------------------------------------------------------------------
 -- INTEGER-ONLY NEURAL KERNELS
 --
@@ -675,23 +694,6 @@ recurrentInputQ26 shift inputWeight recurrentWeight input previousHidden =
   qmulAff shift inputWeight input +
   qmulAff shift recurrentWeight previousHidden
 
-absAff : Int -> Int -> Int
-absAff x0 x1 = (if x0 < 0 then (0 - 1) else 1) * x1
-
-monusAff : Int -> Int -> Int -> Int -> Int
-monusAff a0 a1 b0 b1 = if b0 < a0 then a1 - b1 else 0
-
-reluAff : Int -> Int -> Int
-reluAff x0 x1 = monusAff x0 x1 0 0
-
-qmulAff : Int -> Int -> Int -> Int
-qmulAff sh a b = hsShiftR (a * b) sh
-
-bdivAff : Int -> Int -> Int -> Int
-bdivAff num inv30 sh = hsShiftR (num * inv30) sh
-
-whbfPairAff : Int -> Int -> Int -> Int -> (Int × Int)
-whbfPairAff x0a x1a x0b x1b = (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
 
 qm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int
 qm4Aff _ _ _ _ _ x0 _ _ _ _ _ _ = quantmoid4Q26 x0
@@ -706,31 +708,31 @@ magStreamStepAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   @0 (optCtx ⊢ :- (○ (↓ (↑ 𝟙)))) ->
   (Int × Int)
-magStreamStepAff s0 s1 s2 s3 _ betaQ _ l2KeepQ False w v grad0 x0 grad1 x1 lr inv30 sh _ =
-  split2 s1 (\ s1a s1b ->
-    split2 (qmulAff s0 grad0 x0) (\ u0a u0b ->
-      split2 (absAff u0a u0b) (\ au0 au1 ->
-        split2 (qmulAff s1b betaQ v) (\ vb0 vb1 ->
-          let u1  = qmulAff s1a grad1 x1
-              upd = qmulAff s2 lr (bdivAff u1 inv30 sh)
-              wd  = qmulAff s3 w l2KeepQ
-              wn  = wd + upd
-              vn  = if vb0 < au0 then au1 else vb1
-          in (wn , vn)))))
-magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr inv30 sh _ =
-  split2 s1 (\ s1a s1b ->
-    split3 w (\ w0 w1 w2 ->
-      split2 l2DecayQ (\ d0 d1 ->
-        let u0 = qmulAff s0 grad0 x0 - qmulAff s3 d0 w0
-            u1 = qmulAff s1a grad1 x1 - qmulAff s4 d1 w1
-        in split2 u0 (\ u0a u0b ->
-             split2 (absAff u0a u0b) (\ au0 au1 ->
-               split2 (qmulAff s1b betaQ v) (\ vb0 vb1 ->
-                 let upd = qmulAff s2 lr (bdivAff u1 inv30 sh)
-                     wn  = w2 + upd
-                     vn  = if vb0 < au0 then au1 else vb1
-                 in (wn , vn)))))))
-
+magStreamStepAff shift _ _ _ epsilon betaQ _ l2KeepQ False w v grad0 x0 grad1 x1 lr _ _ _ =
+  let gradient = qmulAff shift grad0 x0 + qmulAff shift grad1 x1
+  in split2 gradient (\ gradientMagnitude gradientUpdate ->
+       let magnitude = absIntAff gradientMagnitude
+           decayedMoment = qmulAff shift betaQ v
+           nextMoment = maxIntAff decayedMoment magnitude
+       in split2 nextMoment (\ momentForDenominator momentForState ->
+            let inverse = reciprocalQ26 (momentForDenominator + epsilon)
+                normalizedGradient = qmulAff shift gradientUpdate inverse
+                update = qmulAff shift lr normalizedGradient
+                decayedWeight = qmulAff shift w l2KeepQ
+            in (decayedWeight + update , momentForState)))
+magStreamStepAff shift _ _ _ epsilon betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr _ _ _ =
+  split2 w (\ weightForDecay weightForUpdate ->
+    let rawGradient = qmulAff shift grad0 x0 + qmulAff shift grad1 x1
+        gradient = rawGradient - qmulAff shift l2DecayQ weightForDecay
+    in split2 gradient (\ gradientMagnitude gradientUpdate ->
+         let magnitude = absIntAff gradientMagnitude
+             decayedMoment = qmulAff shift betaQ v
+             nextMoment = maxIntAff decayedMoment magnitude
+         in split2 nextMoment (\ momentForDenominator momentForState ->
+              let inverse = reciprocalQ26 (momentForDenominator + epsilon)
+                  normalizedGradient = qmulAff shift gradientUpdate inverse
+                  update = qmulAff shift lr normalizedGradient
+              in (weightForUpdate + update , momentForState)))
 {-# COMPILE AGDA2HS absAff #-}
 {-# COMPILE AGDA2HS monusAff #-}
 {-# COMPILE AGDA2HS reluAff #-}
@@ -807,10 +809,10 @@ qm4Same q1 v6 =
 qm4GeLUSame : Int -> Int -> Int -> Int
 qm4GeLUSame _ sh v7 = qmulAff sh v7 (quantmoid4Q26 v7)
 
-magStep4 : Int -> Int -> Int -> Int -> Bool -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> (Int × Int)
-magStep4 s5 b l2d l2k lc w v g0 x0 g1 x1 lr iv =
-  split5 s5 (\ sa sb sc sd se ->
-    magStreamStepAff sa sb sc sd se b l2d l2k lc w v g0 x0 g1 x1 lr iv 28 optCert)
+magStep4 : Int -> Int -> Int -> Int -> Int -> Bool -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> (Int × Int)
+magStep4 s5 epsilon b l2d l2k lc w v g0 x0 g1 x1 lr iv =
+  split4 s5 (\ sa sb sc sd ->
+    magStreamStepAff sa sb sc sd epsilon b l2d l2k lc w v g0 x0 g1 x1 lr iv 28 optCert)
 
 stepModelRaw :
   Hyper -> Model -> Bool ->
@@ -870,14 +872,14 @@ stepModelRaw
   split2 sF (\ sF0 sF1 ->
   split5 (if 0 < cLin2 then qmulAff sF0 dH0 ogb else 0) (\ dC0 dC1 dC2 dC3 dC4 ->
   split6 (qmulAff sF1 dC0 igb) (\ dRn0 dRn1 dRn2 dRn3 dRn4 dRn5 ->
-  withPair (magStep4 sm0 b0 d0 l0 lc0 vwc  vwv  dk1  hIqn2 dk2  hIqn3 lrA  iv0) (\ vwn  vwvn  ->
-  withPair (magStep4 sm1 b1 d1 l1 lc1 awc  awv  dk3  hIqn4 dk4  hIqn5 lrB  iv1) (\ awn  awvn  ->
-  withPair (magStep4 sm2 b2 d2 l2 lc2 wic  wiv  dRn0 f0e   dRn1 f0f   lr2a iv2) (\ win  wivn  ->
-  withPair (magStep4 sm3 b3 d3 l3 lc3 k0c  kv0  dRn2 wx0b  dRn3 wx0c  lr2b iv3) (\ k0n  kv0n  ->
-  withPair (magStep4 sm4 b4 d4 l4 lc4 k1c  kv1  dRn4 f1b   dRn5 f1c   lr2c iv4) (\ k1n  kv1n  ->
-  withPair (magStep4 sm5 b5 d5 l5 lc5 wigb wigv dC1  rnb   dC2  rnc   lr2d iv5) (\ wign wigvn ->
-  withPair (magStep4 sm6 b6 d6 l6 lc6 wfgb wfgv dC3  cb    dC4  cc    lr2e iv6) (\ wfgn wfgvn ->
-  withPair (magStep4 sm7 b7 d7 l7 lc7 wogb wogv dH1  cNxt1 dH2  cNxt2 lr2f iv7) (\ wogn wogvn ->
+  withPair (magStep4 sm0 epsQ b0 d0 l0 lc0 vwc  vwv  dk1  hIqn2 dk2  hIqn3 lrA  iv0) (\ vwn  vwvn  ->
+  withPair (magStep4 sm1 epsQ b1 d1 l1 lc1 awc  awv  dk3  hIqn4 dk4  hIqn5 lrB  iv1) (\ awn  awvn  ->
+  withPair (magStep4 sm2 epsQ b2 d2 l2 lc2 wic  wiv  dRn0 f0e   dRn1 f0f   lr2a iv2) (\ win  wivn  ->
+  withPair (magStep4 sm3 epsQ b3 d3 l3 lc3 k0c  kv0  dRn2 wx0b  dRn3 wx0c  lr2b iv3) (\ k0n  kv0n  ->
+  withPair (magStep4 sm4 epsQ b4 d4 l4 lc4 k1c  kv1  dRn4 f1b   dRn5 f1c   lr2c iv4) (\ k1n  kv1n  ->
+  withPair (magStep4 sm5 epsQ b5 d5 l5 lc5 wigb wigv dC1  rnb   dC2  rnc   lr2d iv5) (\ wign wigvn ->
+  withPair (magStep4 sm6 epsQ b6 d6 l6 lc6 wfgb wfgv dC3  cb    dC4  cc    lr2e iv6) (\ wfgn wfgvn ->
+  withPair (magStep4 sm7 epsQ b7 d7 l7 lc7 wogb wogv dH1  cNxt1 dH2  cNxt2 lr2f iv7) (\ wogn wogvn ->
     hsSeq hNxtB
       (MkModel
         k0n  kv0n  k1n  kv1n
