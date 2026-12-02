@@ -2953,18 +2953,17 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   record ContractiveRNN
     (P : RationalPositivity)
     (L : RationalTailLaws P) : Set₃ where
-    open RationalTailLaws L
     field
       State : Set
       transition : Nat → State → State
       stateQuadrance : State → State → Rational
       contractionRate : Rational
       rateNonnegative : Nonnegative P contractionRate
-      rateBelowOne : _<ℚ_ contractionRate 1ℚ
+      rateBelowOne : RationalTailLaws._<ℚ_ L contractionRate 1ℚ
       initialQuadranceNonnegative : (x y : State) →
         Nonnegative P (stateQuadrance x y)
       uniformOneStepContraction : (t : Nat) (x y : State) →
-        _≤ℚ_
+        RationalTailLaws._≤ℚ_ L
           (stateQuadrance (transition t x) (transition t y))
           (contractionRate *ℚ stateQuadrance x y)
 
@@ -2974,16 +2973,16 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
 
     @0 iterateQuadranceBound :
       (n : Nat) (x y : State) →
-      _≤ℚ_
+      RationalTailLaws._≤ℚ_ L
         (stateQuadrance (iterateRNN n x) (iterateRNN n y))
         (rationalPower contractionRate n *ℚ stateQuadrance x y)
     iterateQuadranceBound zero x y =
-      orderFromEquality (sym (*ℚ-oneˡ (stateQuadrance x y)))
+      RationalTailLaws.orderFromEquality L (sym (*ℚ-oneˡ (stateQuadrance x y)))
     iterateQuadranceBound (suc n) x y =
-      orderTrans
+      RationalTailLaws.orderTrans L
         (uniformOneStepContraction n (iterateRNN n x) (iterateRNN n y))
-        (orderTransportRight
-          (scaleLeftMonotone rateNonnegative
+        (RationalTailLaws.orderTransportRight L
+          (RationalTailLaws.scaleLeftMonotone L rateNonnegative
             (iterateQuadranceBound n x y))
           (sym
             (*ℚ-assoc contractionRate
@@ -2996,11 +2995,11 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       (x y : State) (epsilon : Rational) →
       Positive P epsilon →
       Σ Nat (λ N → (n : Nat) → Metatheory.LeNat N n →
-        _≤ℚ_
+        RationalTailLaws._≤ℚ_ L
           (stateQuadrance (iterateRNN n x) (iterateRNN n y))
           epsilon)
     tailStable x y epsilon epsilonPositive
-      with geometricTail contractionRate (stateQuadrance x y) epsilon
+      with RationalTailLaws.geometricTail L contractionRate (stateQuadrance x y) epsilon
         rateNonnegative rateBelowOne
         (initialQuadranceNonnegative x y) epsilonPositive
     ... | N , small = N , λ n nAfterN →
