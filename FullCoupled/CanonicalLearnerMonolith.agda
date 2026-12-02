@@ -13,7 +13,7 @@ module FullCoupled.CanonicalLearnerMonolith where
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Reflection public
   using
-    ( Name; primQNameEquality
+    ( Name; primQNameEquality; primShowQName
     ; Visibility; visible
     ; Relevance; relevant
     ; ArgInfo; arg-info; Arg; arg
@@ -82,6 +82,8 @@ record AffPair (a b : Set) : Set where
   field
     affFst : a
     affSnd : b
+
+open AffPair public
 
 withAffPair : ∀ {a b c : Set} -> AffPair a b -> (a -> b -> c) -> c
 withAffPair (MkAffPair x y) k = k x y
@@ -402,7 +404,7 @@ open Metatheory public
 --   * Strictly Affine Linear Splitting & Endomorphism Monoid
 --   * V80 #01 HyperParameters & 18-Field State (IQN 3-step ESARSA, lamda = 0)
 --   * StreamingOptimizer L2 De/Coupling (coupled inside max_v vs decoupled)
---   * Bounded Markov & Bellman Selection + Exact Diagnostic Fortune/PF2e/Bertrand
+--   * Bounded Markov & Bellman Selection
 -- ============================================================================
 
 withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
@@ -451,16 +453,12 @@ splitBool2 False k = k False False
 splitBool2 True  k = k True True
 
 splitBool4 : ∀ {a : Set} -> Bool -> (Bool -> Bool -> Bool -> Bool -> a) -> a
-splitBool4 b k =
-  splitBool2 b (\ b01 b23 ->
-    splitBool2 b01 (\ b0 b1 ->
-      splitBool2 b23 (\ b2 b3 -> k b0 b1 b2 b3)))
+splitBool4 False k = k False False False False
+splitBool4 True  k = k True True True True
 
 splitBool8 : ∀ {a : Set} -> Bool -> (Bool -> Bool -> Bool -> Bool -> Bool -> Bool -> Bool -> Bool -> a) -> a
-splitBool8 b k =
-  splitBool2 b (\ b03 b47 ->
-    splitBool4 b03 (\ b0 b1 b2 b3 ->
-      splitBool4 b47 (\ b4 b5 b6 b7 -> k b0 b1 b2 b3 b4 b5 b6 b7)))
+splitBool8 False k = k False False False False False False False False
+splitBool8 True  k = k True True True True True True True True
 
 memptyEndo : ∀ {a : Set} -> a -> a
 memptyEndo = id
@@ -597,27 +595,27 @@ data Model : Set where
     Model
 
 data Fuel : Set where
-  fZero : Fuel
-  fSuc  : Fuel -> Fuel
+  FZero : Fuel
+  FSuc  : Fuel -> Fuel
 
 {-# COMPILE AGDA2HS Model #-}
 {-# COMPILE AGDA2HS Fuel #-}
 
 dupFuel : Fuel -> AffPair Fuel Fuel
-dupFuel fZero    = MkAffPair fZero fZero
-dupFuel (fSuc n) = withAffPair (dupFuel n) (\ a b -> MkAffPair (fSuc a) (fSuc b))
+dupFuel FZero    = MkAffPair FZero FZero
+dupFuel (FSuc n) = withAffPair (dupFuel n) (\ a b -> MkAffPair (FSuc a) (FSuc b))
 
 addFuel : Fuel -> Fuel -> Fuel
-addFuel fZero    m = m
-addFuel (fSuc n) m = fSuc (addFuel n m)
+addFuel FZero    m = m
+addFuel (FSuc n) m = FSuc (addFuel n m)
 
 mulFuel : Fuel -> Fuel -> Fuel
-mulFuel fZero    _ = fZero
-mulFuel (fSuc n) m = withAffPair (dupFuel m) (\ m0 m1 -> addFuel m0 (mulFuel n m1))
+mulFuel FZero    _ = FZero
+mulFuel (FSuc n) m = withAffPair (dupFuel m) (\ m0 m1 -> addFuel m0 (mulFuel n m1))
 
 powFuel : Int -> Fuel -> Int
-powFuel _ fZero    = 1
-powFuel b (fSuc e) = split2 b (\ b0 b1 -> b0 * powFuel b1 e)
+powFuel _ FZero    = 1
+powFuel b (FSuc e) = split2 b (\ b0 b1 -> b0 * powFuel b1 e)
 
 @0 modelToEl : ∀ {e} -> Model -> El (dN 18) e modelElTy
 modelToEl (MkModel a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17) =
@@ -773,166 +771,6 @@ stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lp
        (\ cur -> stepModelRaw h cur l2Coupled x0 x1 eIn eOut r3 lpi advM (piB + kSafe) vNext aNext mNext tau omTau cosT invMad invVel)
        m
 
--- Diagnostic-only exact algebraic Fortune / PF2e / Bertrand solvers
-intEqAff : Int -> Int -> Int -> Int -> Bool
-intEqAff a0 a1 b0 b1 = if a0 < b0 then False else not (b1 < a1)
-
-fortune2dExactPair : Int -> AffPair Int Int
-fortune2dExactPair s =
-  split3 s (\ sa sb sc ->
-    MkAffPair (sb * (4 * sc + 3) - 1) (6 * sa))
-
-fortune2dHalfRoundedBranchless : Int -> AffPair Int Int
-fortune2dHalfRoundedBranchless s =
-  split4 s (\ sa sb sc sd ->
-    let p = hsRem sa 2
-    in MkAffPair (2 * sb * sc + 1 - 3 * p) (6 * sd))
-
-stirlingStepList : Int -> Int -> List Int -> List Int
-stirlingStepList _ prev [] = prev ∷ []
-stirlingStepList j prev (cur ∷ rest) =
-  split2 j (\ j0 j1 ->
-    split2 cur (\ cur0 cur1 ->
-      (j0 * cur0 + prev) ∷ stirlingStepList (j1 + 1) cur1 rest))
-
-stirlingFromPrev : List Int -> List Int
-stirlingFromPrev []        = 0 ∷ []
-stirlingFromPrev (r0 ∷ rs) = 0 ∷ stirlingStepList 1 r0 rs
-
-stirlingRow : Fuel -> List Int
-stirlingRow fZero    = 1 ∷ []
-stirlingRow (fSuc m) = stirlingFromPrev (stirlingRow m)
-
-stirlingTail : List Int -> List Int
-stirlingTail []       = []
-stirlingTail (_ ∷ xs) = xs
-
-gapSumGo : Int -> Int -> Int -> List Int -> Int
-gapSumGo _ _ _ [] = 0
-gapSumGo k fall s (stK ∷ stRest) =
-  split4 k (\ k0 k1 k2 k3 ->
-    split2 fall (\ f0 f1 ->
-      split2 s (\ s0 s1 ->
-        let term     = k0 * hsQuot f0 (k1 + 1) * stK
-            nextFall = f1 * (s0 - k2)
-        in term + gapSumGo (k3 + 1) nextFall s1 stRest)))
-
-fortuneGapExact : Fuel -> Int -> AffPair Int Int
-fortuneGapExact fZero    _ = MkAffPair 0 1
-fortuneGapExact (fSuc m) s =
-  split4 s (\ s0 s1 s2 s3 ->
-    withAffPair (dupFuel m) (\ m0 m1 ->
-      let stTail = stirlingTail (stirlingRow (fSuc m0))
-          num    = gapSumGo 1 ((s0 + 1) * s1) s2 stTail
-          den    = powFuel s3 (fSuc m1)
-      in MkAffPair num den))
-
-bertrandMinExact : Fuel -> Int -> AffPair Int Int
-bertrandMinExact nAgents sSides =
-  split2 sSides (\ s0 s1 ->
-    withAffPair (fortuneGapExact nAgents s0) (\ maxNum den ->
-      split2 den (\ d0 d1 ->
-        MkAffPair ((s1 + 1) * d0 - maxNum) d1)))
-
-clampAff : Int -> Int -> Int -> Int
-clampAff lo hi x =
-  split2 lo (\ lo0 lo1 ->
-    split2 hi (\ hi0 hi1 ->
-      split3 x (\ x0 x1 x2 ->
-        if x0 < lo0 then lo1 else (if hi0 < x1 then hi1 else x2))))
-
-pf2eRawDeg : Int -> Int -> Int
-pf2eRawDeg x t =
-  split3 x (\ x0 x1 x2 ->
-    split3 t (\ t0 t1 t2 ->
-      if (t0 + 9) < x0 then 3 else (if (t1 - 1) < x1 then 2 else (if (t2 - 10) < x2 then 1 else 0))))
-
-pf2eCountLe : Int -> Int -> Int -> Int -> Int
-pf2eCountLe s t bound g =
-  split2 s (\ s0 s1 ->
-    split2 t (\ t0 t1 ->
-      split2 g (\ g0 g1 ->
-        split2 (pf2eRawDeg 1 t0) (\ r1a r1b ->
-          split2 (g0 + 1) (\ h0 h1 ->
-            split2 (pf2eRawDeg s1 t1) (\ rsa rsb ->
-              split2 g1 (\ g1a g1b ->
-                (clampAff 0 s0 bound)
-                  + (if intEqAff r1a r1b h0 h1 then 1 else 0)
-                  - (if intEqAff rsa rsb g1a g1b then 1 else 0))))))))
-
-pf2eCountAt1 : Int -> Int -> Int
-pf2eCountAt1 t g =
-  let r0 = pf2eRawDeg 1 t
-  in split2 r0 (\ r0a r0b ->
-       let d0 = if 0 < r0a then r0b - 1 else 0
-       in split2 d0 (\ d0a d0b ->
-            let df = if d0a < 3 then d0b + 1 else 3
-            in if g < df then 0 else 1))
-
-pf2eCountLeExact : Int -> Int -> Int -> Int -> Int
-pf2eCountLeExact s t bound g =
-  split3 s (\ s0 s1 _ ->
-    split3 t (\ t0 t1 _ ->
-      split2 g (\ g0 g1 ->
-        if s0 < 2 then pf2eCountAt1 t0 g0 else pf2eCountLe s1 t1 bound g1)))
-
-pf2eFortune2Num : Int -> Int -> Int -> Int -> Int -> Int -> Int
-pf2eFortune2Num s t w0 w1 w2 w3 =
-  split5 s (\ s0 s1 s2 s3 s4 ->
-    split6 t (\ t0 t1 t2 t3 t4 t5 ->
-      split2 w1 (\ w1a w1b ->
-        split2 w2 (\ w2a w2b ->
-          split2 w3 (\ w3a w3b ->
-            split2 (pf2eCountLeExact s0 t0 (t1 - 10) 0) (\ c1a c1b ->
-              split2 (pf2eCountLeExact s1 t2 (t3 - 1) 1) (\ c2a c2b ->
-                split2 (pf2eCountLeExact s2 t4 (t5 + 9) 2) (\ c3a c3b ->
-                  (s3 * s4 * w3a)
-                    - (((w3b - w2a) * c3a * c3b)
-                    + ((w2b - w1a) * c2a * c2b)
-                    + ((w1b - w0) * c1a * c1b))))))))))
-
-pf2eFortuneFuel : Fuel -> Int -> Int -> Int -> Int -> Int -> Int -> AffPair Int Int
-pf2eFortuneFuel mDice s t w0 w1 w2 w3 =
-  withAffPair (dupFuel mDice) (\ m0 mf ->
-    withAffPair (dupFuel mf) (\ m1 m2 ->
-      withAffPair (dupFuel m2) (\ m2a m3 ->
-        split4 s (\ s0 s1 s2 s3 ->
-          split6 t (\ t0 t1 t2 t3 t4 t5 ->
-            split2 w1 (\ w1a w1b ->
-              split2 w2 (\ w2a w2b ->
-                split2 w3 (\ w3a w3b ->
-                  let c0 = powFuel (pf2eCountLeExact s0 t0 (t1 - 10) 0) m0
-                      c1 = powFuel (pf2eCountLeExact s1 t2 (t3 - 1) 1) m1
-                      c2 = powFuel (pf2eCountLeExact s2 t4 (t5 + 9) 2) m2a
-                      sm = powFuel s3 m3
-                  in split2 sm (\ sm0 sm1 ->
-                       MkAffPair
-                         (sm0 * w3a - ((w3b - w2a) * c2 + (w2b - w1a) * c1 + (w1b - w0) * c0))
-                         sm1)))))))))
-
-pf2eSingleNumScaled : Int -> Int -> Int -> Int -> Int -> Int -> Int
-pf2eSingleNumScaled s t w0 w1 w2 w3 =
-  split5 s (\ s0 s1 s2 s3 s4 ->
-    split6 t (\ t0 t1 t2 t3 t4 t5 ->
-      split2 w1 (\ w1a w1b ->
-        split2 w2 (\ w2a w2b ->
-          split2 w3 (\ w3a w3b ->
-            let d1 = pf2eCountLeExact s0 t0 (t1 - 10) 0
-                d2 = pf2eCountLeExact s1 t2 (t3 - 1) 1
-                d3 = pf2eCountLeExact s2 t4 (t5 + 9) 2
-            in s3 * ((s4 * w3a) - (((w3b - w2a) * d3) + ((w2b - w1a) * d2) + ((w1b - w0) * d1))))))))
-
-pf2eFortuneBeatsBonus : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Bool
-pf2eFortuneBeatsBonus s t b w0 w1 w2 w3 =
-  split2 s (\ s0 s1 ->
-    split2 t (\ t0 t1 ->
-      split2 w0 (\ w0a w0b ->
-        split2 w1 (\ w1a w1b ->
-          split2 w2 (\ w2a w2b ->
-            split2 w3 (\ w3a w3b ->
-              pf2eSingleNumScaled s1 (t1 - b) w0b w1b w2b w3b
-                < pf2eFortune2Num s0 t0 w0a w1a w2a w3a))))))
-
 {-# COMPILE AGDA2HS dupFuel #-}
 {-# COMPILE AGDA2HS addFuel #-}
 {-# COMPILE AGDA2HS mulFuel #-}
@@ -950,25 +788,6 @@ pf2eFortuneBeatsBonus s t b w0 w1 w2 w3 =
 {-# COMPILE AGDA2HS rolloutListAff #-}
 {-# COMPILE AGDA2HS rollout3Aff #-}
 {-# COMPILE AGDA2HS stepModelWithPolicyCore #-}
-{-# COMPILE AGDA2HS intEqAff #-}
-{-# COMPILE AGDA2HS fortune2dExactPair #-}
-{-# COMPILE AGDA2HS fortune2dHalfRoundedBranchless #-}
-{-# COMPILE AGDA2HS stirlingStepList #-}
-{-# COMPILE AGDA2HS stirlingFromPrev #-}
-{-# COMPILE AGDA2HS stirlingRow #-}
-{-# COMPILE AGDA2HS stirlingTail #-}
-{-# COMPILE AGDA2HS gapSumGo #-}
-{-# COMPILE AGDA2HS fortuneGapExact #-}
-{-# COMPILE AGDA2HS bertrandMinExact #-}
-{-# COMPILE AGDA2HS clampAff #-}
-{-# COMPILE AGDA2HS pf2eRawDeg #-}
-{-# COMPILE AGDA2HS pf2eCountLe #-}
-{-# COMPILE AGDA2HS pf2eCountAt1 #-}
-{-# COMPILE AGDA2HS pf2eCountLeExact #-}
-{-# COMPILE AGDA2HS pf2eFortune2Num #-}
-{-# COMPILE AGDA2HS pf2eFortuneFuel #-}
-{-# COMPILE AGDA2HS pf2eSingleNumScaled #-}
-{-# COMPILE AGDA2HS pf2eFortuneBeatsBonus #-}
 
 -- ============================================================================
 -- PART IV. DEMARCATED REFLECTION CHECKER, SEMANTIC BRIDGES & COUPLED ENTRYPOINT
@@ -1116,7 +935,12 @@ module ReflectionAudit where
     where
       caseDef : Definition -> TC (List Occur)
       caseDef (function cs) with auditTopClauses cs
-      ... | (_    , False) = typeError (strErr "Affine violation: @ω binder used >1 time or forbidden dupInt!" ∷ [])
+      ... | (_    , False) =
+        typeError
+          ( strErr "Affine violation in "
+          ∷ strErr (primShowQName fn)
+          ∷ strErr ": @ω binder used >1 time or forbidden dupInt!"
+          ∷ [] )
       ... | (occs , True)  = returnTC occs
       caseDef (data-type _ _)   = typeError (strErr "Expected function definition for affine check" ∷ [])
       caseDef (record-type _ _) = typeError (strErr "Expected function definition for affine check" ∷ [])
@@ -1168,20 +992,34 @@ module ReflectionAudit where
     ∀ (b0 b1 b2 b3 : Bool) ->
     boundedMarkovListAff (b0 ∷ b1 ∷ b2 ∷ b3 ∷ [])
     ≡ maybeNatToInt (boundedAffineMarkov 3 (nthBool4 b0 b1 b2 b3))
-  boundedMarkov4Bridge True  _     _     _     = boundedMarkovGoStep 0 True _
-  boundedMarkov4Bridge False True  _     _     =
-    eqTrans (boundedMarkovGoStep 0 False _) (boundedMarkovGoStep 1 True _)
-  boundedMarkov4Bridge False False True  _     =
-    eqTrans (boundedMarkovGoStep 0 False _)
-      (eqTrans (boundedMarkovGoStep 1 False _) (boundedMarkovGoStep 2 True _))
-  boundedMarkov4Bridge False False False True  =
-    eqTrans (boundedMarkovGoStep 0 False _)
-      (eqTrans (boundedMarkovGoStep 1 False _)
-        (eqTrans (boundedMarkovGoStep 2 False _) (boundedMarkovGoStep 3 True _)))
+  boundedMarkov4Bridge True b1 b2 b3 =
+    boundedMarkovGoStep 0 True (b1 ∷ b2 ∷ b3 ∷ [])
+  boundedMarkov4Bridge False True b2 b3 =
+    eqTrans
+      (boundedMarkovGoStep 0 False (True ∷ b2 ∷ b3 ∷ []))
+      (boundedMarkovGoStep 1 True (b2 ∷ b3 ∷ []))
+  boundedMarkov4Bridge False False True b3 =
+    eqTrans
+      (boundedMarkovGoStep 0 False (False ∷ True ∷ b3 ∷ []))
+      (eqTrans
+        (boundedMarkovGoStep 1 False (True ∷ b3 ∷ []))
+        (boundedMarkovGoStep 2 True (b3 ∷ [])))
+  boundedMarkov4Bridge False False False True =
+    eqTrans
+      (boundedMarkovGoStep 0 False (False ∷ False ∷ True ∷ []))
+      (eqTrans
+        (boundedMarkovGoStep 1 False (False ∷ True ∷ []))
+        (eqTrans
+          (boundedMarkovGoStep 2 False (True ∷ []))
+          (boundedMarkovGoStep 3 True [])))
   boundedMarkov4Bridge False False False False =
-    eqTrans (boundedMarkovGoStep 0 False _)
-      (eqTrans (boundedMarkovGoStep 1 False _)
-        (eqTrans (boundedMarkovGoStep 2 False _) (boundedMarkovGoStep 3 False [])))
+    eqTrans
+      (boundedMarkovGoStep 0 False (False ∷ False ∷ False ∷ []))
+      (eqTrans
+        (boundedMarkovGoStep 1 False (False ∷ False ∷ []))
+        (eqTrans
+          (boundedMarkovGoStep 2 False (False ∷ []))
+          (boundedMarkovGoStep 3 False [])))
 
   @0 bellmanPairStepSpec :
     ∀ (sc idx bestIdx bestScore : Int) ->
@@ -1237,9 +1075,9 @@ module ReflectionAudit where
     Bool -> Bool -> Bool -> Bool ->
     Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
     El (dN 21) nil stepElCode
-  stepModelElBridge h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel _ _ mEl =
-    modelToEl
-      (stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel (elToModel mEl))
+  stepModelElBridge h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel a _ mEl =
+    modelToEl {e = cons a nil}
+      (stepModelWithPolicyCore h l2Coupled q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel (elToModel {e = cons a nil} mEl))
 
   record ConnectedSemanticsWitness : Set where
     no-eta-equality
@@ -1322,25 +1160,6 @@ learnerSuiteAffProof = checkAffineSuite
   ∷ quote rollout3Aff
   ∷ quote stepModelWithPolicyCore
   ∷ quote stepModelWithPolicy
-  ∷ quote intEqAff
-  ∷ quote fortune2dExactPair
-  ∷ quote fortune2dHalfRoundedBranchless
-  ∷ quote stirlingStepList
-  ∷ quote stirlingFromPrev
-  ∷ quote stirlingRow
-  ∷ quote stirlingTail
-  ∷ quote gapSumGo
-  ∷ quote fortuneGapExact
-  ∷ quote bertrandMinExact
-  ∷ quote clampAff
-  ∷ quote pf2eRawDeg
-  ∷ quote pf2eCountLe
-  ∷ quote pf2eCountAt1
-  ∷ quote pf2eCountLeExact
-  ∷ quote pf2eFortune2Num
-  ∷ quote pf2eFortuneFuel
-  ∷ quote pf2eSingleNumScaled
-  ∷ quote pf2eFortuneBeatsBonus
   ∷ [] )
 
 @0 learnerSuiteWitness : ConnectedSemanticsWitness
