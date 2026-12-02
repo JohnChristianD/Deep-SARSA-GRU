@@ -76,7 +76,7 @@ postulate
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
 
-  @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
+  @0 dupIntSpec : ∀ x -> dupInt x ≡ pair x x
 
 {-# COMPILE AGDA2HS hsShiftR  existing-class #-}
 {-# COMPILE AGDA2HS hsShiftL  existing-class #-}
