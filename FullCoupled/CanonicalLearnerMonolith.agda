@@ -49,6 +49,7 @@ postulate
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
   hsSelectInt : Bool -> Int -> Int -> Int
+  hsAbsInt : Int -> Int
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
 
@@ -60,6 +61,7 @@ postulate
 {-# COMPILE AGDA2HS hsSeq     existing-class #-}
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
 {-# COMPILE AGDA2HS hsSelectInt existing-class #-}
+{-# COMPILE AGDA2HS hsAbsInt existing-class #-}
 
 {-# FOREIGN AGDA2HS
 hsShiftR :: Int -> Int -> Int
@@ -80,6 +82,10 @@ hsSelectInt :: Bool -> Int -> Int -> Int
 hsSelectInt b yes no =
   let mask = negate (fromEnum b)
   in (Bits..|.) ((Bits..&.) yes mask) ((Bits..&.) no (Bits.complement mask))
+hsAbsInt :: Int -> Int
+hsAbsInt x =
+  let mask = Bits.shiftR x (Bits.finiteBitSize x - 1)
+  in Bits.xor x mask - mask
 #-}
 
 record AffPair (a b : Set) : Set where
@@ -519,9 +525,8 @@ champHyper = MkHyper 67108864 26 24 31 3 5 66437775 67107840 262144 1048576 3355
 
 {-# COMPILE AGDA2HS champHyper #-}
 
-absAff : Int -> Int -> Int
-absAff signInput magnitude =
-  hsSelectInt (signInput < 0) (0 - 1) 1 * magnitude
+absAff : Int -> Int
+absAff = hsAbsInt
 
 monusAff : Int -> Int -> Int -> Int -> Int
 monusAff a0 a1 b0 b1 =
@@ -569,8 +574,8 @@ magStreamStepAff :
 magStreamStepAff s0 s1 s2 s3 _ betaQ _ l2KeepQ False w v grad0 x0 grad1 x1 lr epsilon sh _ =
   split2 s1 (\ s1a s1b ->
     let g = qmulAff s1a grad1 x1
-    in split3 g (\ gSign gMagnitude gForUpdate ->
-      let absG = absAff gSign gMagnitude
+    in split2 g (\ gForAbs gForUpdate ->
+      let absG = absAff gForAbs
           betaV = qmulAff s1b betaQ v
           velocityNext = hsSelectInt (betaV < absG) absG betaV
           rawDenominator = velocityNext + epsilon
@@ -584,8 +589,8 @@ magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr e
     split3 w (\ w0 w1 w2 ->
       split2 l2DecayQ (\ d0 d1 ->
         let g = qmulAff s1a grad1 x1 - qmulAff s4 d1 w1
-        in split3 g (\ gSign gMagnitude gForUpdate ->
-          let absG = absAff gSign gMagnitude
+        in split2 g (\ gForAbs gForUpdate ->
+          let absG = absAff gForAbs
               betaV = qmulAff s1b betaQ v
               velocityNext = hsSelectInt (betaV < absG) absG betaV
               rawDenominator = velocityNext + epsilon
