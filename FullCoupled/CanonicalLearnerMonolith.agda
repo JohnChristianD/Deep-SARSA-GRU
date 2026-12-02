@@ -925,4 +925,86 @@ macro
   checkAffineWitness : Name -> Term -> TC ReflUnit
   checkAffineWitness fn hole =
     checkSingleFn fn >>=TC \ occs ->
-      let cert : Exis
+      let cert : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+          cert = witness occs (synthTensorProof occs)
+      in quoteTC cert >>=TC unify hole
+
+  checkConnectedSuite : List Name -> Term -> TC ReflUnit
+  checkConnectedSuite fns hole =
+    checkManyFns fns >>=TC \ occs ->
+      let cert : ConnectedSemanticsWitness
+          cert = mkConnWitness
+                   occs
+                   (synthTensorProof occs)
+                   3
+                   (boundedMarkovUnifCont 3)
+                   stepModelElBridge
+                   canonCT
+      in quoteTC cert >>=TC unify hole
+
+@0 stepModelRawWitness : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+stepModelRawWitness = checkAffineWitness stepModelRaw
+
+@0 learnerSuiteWitness : ConnectedSemanticsWitness
+learnerSuiteWitness = checkConnectedSuite
+  ( quote absAff
+  ∷ quote monusAff
+  ∷ quote reluAff
+  ∷ quote qmulAff
+  ∷ quote bdivAff
+  ∷ quote whbfPairAff
+  ∷ quote qm4Aff
+  ∷ quote qm4GeLUAff
+  ∷ quote magStreamStepAff
+  ∷ quote initModel
+  ∷ quote qm4Same
+  ∷ quote qm4GeLUSame
+  ∷ quote magStep4
+  ∷ quote boundedMarkovGoAff
+  ∷ quote boundedMarkovListAff
+  ∷ quote bellmanPairStep
+  ∷ quote bellmanGoAff
+  ∷ quote bellmanSelectListAff
+  ∷ quote rolloutListAff
+  ∷ quote rollout3Aff
+  ∷ quote stepModelRaw
+  ∷ quote stepModelWithPolicy
+  ∷ quote intEqAff
+  ∷ quote fortune2dExactPair
+  ∷ quote fortune2dHalfRoundedPair
+  ∷ quote clampAff
+  ∷ quote pf2eRawDeg
+  ∷ quote pf2eCountLe
+  ∷ quote pf2eFortune2Num
+  ∷ quote pf2eSingleNumScaled
+  ∷ quote pf2eFortuneBeatsBonus
+  ∷ [] )
+
+stepModelConnected :
+  Hyper ->
+  Int -> Int -> Int -> Int ->
+  Bool -> Bool -> Bool -> Bool ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Model -> Model
+stepModelConnected h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
+  stepModelWithPolicy learnerSuiteWitness h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m
+
+{-# COMPILE AGDA2HS stepModelConnected #-}
+
+@0 stepTrajectoryDC :
+  (stepFn : Model -> Model) ->
+  (m0 : Model) ->
+  Exists (Nat -> Model) (\ seqFn -> AffPair (seqFn zero ≡ m0) (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)))
+stepTrajectoryDC stepFn m0 = dcNat (\ cur nxt -> nxt ≡ stepFn cur) m0 (\ cur -> witness (stepFn cur) refl)
+
+@0 connectedRolloutDC :
+  Hyper ->
+  Int -> Int -> Int -> Int ->
+  Bool -> Bool -> Bool -> Bool ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  (m0 : Model) ->
+  Exists (Nat -> Model)
+    (\ seqFn -> AffPair (seqFn zero ≡ m0)
+      (∀ n -> seqFn (suc n) ≡ stepModelConnected h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel (seqFn n)))
+connectedRolloutDC h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m0 =
+  stepTrajectoryDC (stepModelConnected h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel) m0
