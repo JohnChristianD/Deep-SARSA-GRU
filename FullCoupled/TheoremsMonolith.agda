@@ -737,9 +737,12 @@ module RationalSED (Q : RationalRingInterface) where
       ct x y z : Rational
   open Rational4Vector public
 
+  minkowskiDot : Rational4Vector → Rational4Vector → Rational
+  minkowskiDot u v =
+    (((ct u *ℚ ct v) -ℚ (x u *ℚ x v)) -ℚ (y u *ℚ y v)) -ℚ (z u *ℚ z v)
+
   minkowskiQuadrance : Rational4Vector → Rational
-  minkowskiQuadrance u =
-    (((ct u *ℚ ct u) -ℚ (x u *ℚ x u)) -ℚ (y u *ℚ y u)) -ℚ (z u *ℚ z u)
+  minkowskiQuadrance u = minkowskiDot u u
 
   _+₄_ : Rational4Vector → Rational4Vector → Rational4Vector
   r4 t₁ x₁ y₁ z₁ +₄ r4 t₂ x₂ y₂ z₂ =
@@ -1401,6 +1404,65 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
       (quadrance₃ (cross₃ u v))
       (quadrance₃ u *ℚ quadrance₃ v)
       denominator-proof
+
+  ----------------------------------------------------------------------
+  -- Spacetime quadrance and spread.
+  --
+  -- The Minkowski Gram determinant is the signed analogue of the
+  -- Euclidean cross-product quadrance.  Its quotient by Q(u)Q(v) is
+  -- defined only for non-null directions.  In Lorentzian signature this
+  -- spread is signed; it is not assumed to lie in [0,1].
+  ----------------------------------------------------------------------
+
+  minkowskiQuadrance₄ : Relativity.Rational4Vector → Rational
+  minkowskiQuadrance₄ = Relativity.minkowskiQuadrance
+
+  minkowskiDot₄ :
+    Relativity.Rational4Vector → Relativity.Rational4Vector → Rational
+  minkowskiDot₄ = Relativity.minkowskiDot
+
+  minkowskiGramDeterminant₄ :
+    Relativity.Rational4Vector → Relativity.Rational4Vector → Rational
+  minkowskiGramDeterminant₄ u v =
+    (minkowskiQuadrance₄ u *ℚ minkowskiQuadrance₄ v) -ℚ
+    (minkowskiDot₄ u v *ℚ minkowskiDot₄ u v)
+
+  rationalMinkowskiSpread₄ :
+    (u v : Relativity.Rational4Vector) →
+    Nonzero (minkowskiQuadrance₄ u *ℚ minkowskiQuadrance₄ v) →
+    RationalFraction
+  rationalMinkowskiSpread₄ u v denominator-proof =
+    fraction
+      (minkowskiGramDeterminant₄ u v)
+      (minkowskiQuadrance₄ u *ℚ minkowskiQuadrance₄ v)
+      denominator-proof
+
+  ----------------------------------------------------------------------
+  -- Spread polynomials.  These are polynomial recurrences over the
+  -- rational ring, not calls to sine, cosine, inverse functions, or roots.
+  -- Under the usual real interpretation, S_n(sin² θ)=sin²(nθ).
+  ----------------------------------------------------------------------
+
+  twoRational : Rational
+  twoRational = 1ℚ +ℚ 1ℚ
+
+  spreadPolynomial : Nat → Rational → Rational
+  spreadPolynomial zero s = 0ℚ
+  spreadPolynomial (suc zero) s = s
+  spreadPolynomial (suc (suc n)) s =
+    ((twoRational *ℚ s) +
+      ((twoRational *ℚ (1ℚ -ℚ (twoRational *ℚ s))) *
+        spreadPolynomial (suc n) s)) -
+    spreadPolynomial n s
+
+  spreadPolynomial-step :
+    (n : Nat) (s : Rational) →
+    spreadPolynomial (suc (suc n)) s ≡
+      ((twoRational *ℚ s) +
+        ((twoRational *ℚ (1ℚ -ℚ (twoRational *ℚ s))) *
+          spreadPolynomial (suc n) s)) -
+      spreadPolynomial n s
+  spreadPolynomial-step n s = refl
 
   record Line₂ : Set where
     constructor line₂
