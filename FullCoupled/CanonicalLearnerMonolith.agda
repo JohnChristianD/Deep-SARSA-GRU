@@ -5,7 +5,6 @@
 --no-eta-equality
 --no-projection-like
 --exact-split
---no-auto-inline
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -192,7 +191,7 @@ boundedMarkovUnifCont zero p q eq = congIfBool (eq zero zLe)
 boundedMarkovUnifCont (suc h) p q eq
   with boundedAffineMarkov h p | boundedAffineMarkov h q | boundedMarkovUnifCont h p q (\ k le -> eq k (leStep le))
 ... | someNat k | ._ | refl = refl
-... | noneNat   | ._ | refl = congIfBool (eq (suc h) (leRefl (suc h)))
+... | noneNat   | ._ | refl = congIfBool (eq (suc h) (leStep (leRefl h)))
 
 -- TypeTopology-style finite-horizon Bellman backward induction selector (affine spec)
 bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
@@ -656,7 +655,7 @@ stepModelWithPolicy :
   Hyper ->
   Int -> Int -> Int -> Int ->
   Bool -> Bool -> Bool -> Bool ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model -> Model
 stepModelWithPolicy _ h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
   let aNext = bellmanSelectListAff (q0 ∷ q1 ∷ q2 ∷ q3 ∷ [])
@@ -929,24 +928,18 @@ macro
           cert = witness occs (synthTensorProof occs)
       in quoteTC cert >>=TC unify hole
 
-  checkConnectedSuite : List Name -> Term -> TC ReflUnit
-  checkConnectedSuite fns hole =
+  checkAffineSuite : List Name -> Term -> TC ReflUnit
+  checkAffineSuite fns hole =
     checkManyFns fns >>=TC \ occs ->
-      let cert : ConnectedSemanticsWitness
-          cert = mkConnWitness
-                   occs
-                   (synthTensorProof occs)
-                   3
-                   (boundedMarkovUnifCont 3)
-                   stepModelElBridge
-                   canonCT
+      let cert : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+          cert = witness occs (synthTensorProof occs)
       in quoteTC cert >>=TC unify hole
 
 @0 stepModelRawWitness : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 stepModelRawWitness = checkAffineWitness stepModelRaw
 
-@0 learnerSuiteWitness : ConnectedSemanticsWitness
-learnerSuiteWitness = checkConnectedSuite
+@0 learnerSuiteAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+learnerSuiteAffProof = checkAffineSuite
   ( quote absAff
   ∷ quote monusAff
   ∷ quote reluAff
@@ -980,11 +973,21 @@ learnerSuiteWitness = checkConnectedSuite
   ∷ quote pf2eFortuneBeatsBonus
   ∷ [] )
 
+@0 learnerSuiteWitness : ConnectedSemanticsWitness
+learnerSuiteWitness =
+  mkConnWitness
+    (Exists.val learnerSuiteAffProof)
+    (Exists.prf learnerSuiteAffProof)
+    3
+    (boundedMarkovUnifCont 3)
+    stepModelElBridge
+    canonCT
+
 stepModelConnected :
   Hyper ->
   Int -> Int -> Int -> Int ->
   Bool -> Bool -> Bool -> Bool ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model -> Model
 stepModelConnected h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m =
   stepModelWithPolicy learnerSuiteWitness h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel m
@@ -998,10 +1001,10 @@ stepModelConnected h q0 q1 q2 q3 b0 b1 b2 b3 x0 x1 eIn eOut r3 lpi advM piB vNex
 stepTrajectoryDC stepFn m0 = dcNat (\ cur nxt -> nxt ≡ stepFn cur) m0 (\ cur -> witness (stepFn cur) refl)
 
 @0 connectedRolloutDC :
-  Hyper ->
-  Int -> Int -> Int -> Int ->
-  Bool -> Bool -> Bool -> Bool ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  (h : Hyper) ->
+  (q0 q1 q2 q3 : Int) ->
+  (b0 b1 b2 b3 : Bool) ->
+  (x0 x1 eIn eOut r3 lpi advM piB vNext mNext tau omTau cosT invMad invVel : Int) ->
   (m0 : Model) ->
   Exists (Nat -> Model)
     (\ seqFn -> AffPair (seqFn zero ≡ m0)
