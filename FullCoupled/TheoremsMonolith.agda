@@ -2825,7 +2825,106 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
   open FiniteRationalSEDCoreAxioms public
 
   ----------------------------------------------------------------------
-  -- 7. DERIVED CERTIFICATE BUNDLE OVER THE COMPLETE FINITE WORLD
+  -- Rational tail-stability theorem for recurrent state dynamics.
+  --
+  -- A shared input stream is represented by a time-indexed transition.
+  -- A uniform contraction factor rho < 1 makes two trajectories driven by
+  -- that same stream forget their initial-state discrepancy geometrically.
+  -- This is incremental/tail stability, not boundedness of one trajectory.
+  ----------------------------------------------------------------------
+
+  rationalPower : Rational → Nat → Rational
+  rationalPower rho zero = 1ℚ
+  rationalPower rho (suc n) = rho *ℚ rationalPower rho n
+
+  record RationalTailLaws
+    (P : RationalPositivity) : Set₂ where
+    infix 4 _≤ℚ_ _<ℚ_
+    field
+      _≤ℚ_ : Rational → Rational → Set
+      _<ℚ_ : Rational → Rational → Set
+      orderTrans : {a b c : Rational} →
+        _≤ℚ_ a b → _≤ℚ_ b c → _≤ℚ_ a c
+      orderFromEquality : {a b : Rational} →
+        a ≡ b → _≤ℚ_ a b
+      orderTransportRight : {a b c : Rational} →
+        _≤ℚ_ a b → b ≡ c → _≤ℚ_ a c
+      scaleLeftMonotone : {r a b : Rational} →
+        Nonnegative P r → _≤ℚ_ a b →
+        _≤ℚ_ (r *ℚ a) (r *ℚ b)
+      -- Archimedean geometric decay: this is the exact rational fact
+      -- needed to turn rho<1 into a uniform tail threshold.
+      geometricTail :
+        (rho initial epsilon : Rational) →
+        Nonnegative P rho →
+        _<ℚ_ rho 1ℚ →
+        Nonnegative P initial →
+        Positive P epsilon →
+        Σ Nat (λ N → (n : Nat) → LeNat N n →
+          _≤ℚ_ (rationalPower rho n *ℚ initial) epsilon)
+  open RationalTailLaws public
+
+  record ContractiveRNN
+    (P : RationalPositivity)
+    (L : RationalTailLaws P) : Set₃ where
+    open RationalTailLaws L
+    field
+      State : Set
+      transition : Nat → State → State
+      stateQuadrance : State → State → Rational
+      contractionRate : Rational
+      rateNonnegative : Nonnegative P contractionRate
+      rateBelowOne : _<ℚ_ contractionRate 1ℚ
+      initialQuadranceNonnegative : (x y : State) →
+        Nonnegative P (stateQuadrance x y)
+      uniformOneStepContraction : (t : Nat) (x y : State) →
+        _≤ℚ_
+          (stateQuadrance (transition t x) (transition t y))
+          (contractionRate *ℚ stateQuadrance x y)
+
+    iterateRNN : Nat → State → State
+    iterateRNN zero x = x
+    iterateRNN (suc n) x = transition n (iterateRNN n x)
+
+    @0 iterateQuadranceBound :
+      (n : Nat) (x y : State) →
+      _≤ℚ_
+        (stateQuadrance (iterateRNN n x) (iterateRNN n y))
+        (rationalPower contractionRate n *ℚ stateQuadrance x y)
+    iterateQuadranceBound zero x y =
+      orderFromEquality (sym (*ℚ-oneˡ (stateQuadrance x y)))
+    iterateQuadranceBound (suc n) x y =
+      orderTrans
+        (uniformOneStepContraction n (iterateRNN n x) (iterateRNN n y))
+        (orderTransportRight
+          (scaleLeftMonotone rateNonnegative
+            (iterateQuadranceBound n x y))
+          (sym
+            (*ℚ-assoc contractionRate
+              (rationalPower contractionRate n)
+              (stateQuadrance x y))))
+
+    -- For any positive tolerance, all sufficiently late paired states
+    -- have quadrance at most epsilon.
+    @0 tailStable :
+      (x y : State) (epsilon : Rational) →
+      Positive P epsilon →
+      Σ Nat (λ N → (n : Nat) → LeNat N n →
+        _≤ℚ_
+          (stateQuadrance (iterateRNN n x) (iterateRNN n y))
+          epsilon)
+    tailStable x y epsilon epsilonPositive
+      with geometricTail contractionRate (stateQuadrance x y) epsilon
+        rateNonnegative rateBelowOne
+        (initialQuadranceNonnegative x y) epsilonPositive
+    ... | N , small = N , λ n nAfterN →
+      orderTrans
+        (iterateQuadranceBound n x y)
+        (small n nAfterN)
+  open ContractiveRNN public
+
+  ----------------------------------------------------------------------
+  -- 8. DERIVED CERTIFICATE BUNDLE OVER THE COMPLETE FINITE WORLD
   --
   -- This is deliberately downstream of the axiom input. It packages
   -- finite consequences and world-specific certificates; it is not part
