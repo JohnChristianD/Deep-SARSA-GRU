@@ -2941,7 +2941,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
         _<ℚ_ rho 1ℚ →
         Nonnegative P initial →
         Positive P epsilon →
-        Σ Nat (λ N → (n : Nat) → LeNat N n →
+        Σ Nat (λ N → (n : Nat) → Metatheory.LeNat N n →
           _≤ℚ_ (rationalPower rho n *ℚ initial) epsilon)
   open RationalTailLaws public
 
@@ -2990,7 +2990,7 @@ module RSEDPhysicalFoundations (Q : RationalRingInterface) where
     @0 tailStable :
       (x y : State) (epsilon : Rational) →
       Positive P epsilon →
-      Σ Nat (λ N → (n : Nat) → LeNat N n →
+      Σ Nat (λ N → (n : Nat) → Metatheory.LeNat N n →
         _≤ℚ_
           (stateQuadrance (iterateRNN n x) (iterateRNN n y))
           epsilon)
