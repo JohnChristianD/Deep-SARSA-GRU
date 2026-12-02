@@ -528,6 +528,47 @@ qmulAff sh a b = hsShiftR (a * b) sh
 bdivAff : Int -> Int -> Int -> Int
 bdivAff num inv30 sh = hsShiftR (num * inv30) sh
 
+-- Integer-only Expected SARSA and streaming peak normalization.
+-- Values use Q26 fixed point; qOne is 2^26.
+intMax : Int -> Int -> Int
+intMax x y = if x < y then y else x
+
+intMin : Int -> Int -> Int
+intMin x y = if x < y then x else y
+
+absInt : Int -> Int
+absInt x =
+  split2 x (\ xSign xValue ->
+    if xSign < 0 then 0 - xValue else xValue)
+
+-- Epsilon-greedy expectation over four action scores:
+-- (1-epsilon) * max(Q) + epsilon * mean(Q).
+expectedSarsa4 : Int -> Int -> Int -> Int -> Int -> Int -> Int
+expectedSarsa4 qOne epsilonQ q0 q1 q2 q3 =
+  split2 qOne (\ scaleRaw scaleDen ->
+    split2 q0 (\ q00 q01 ->
+      split2 q1 (\ q10 q11 ->
+        split2 q2 (\ q20 q21 ->
+          split2 q3 (\ q30 q31 ->
+            let scale = intMax 1 scaleRaw
+                epsilon = intMin scale (intMax 0 epsilonQ)
+                greedy = intMax (intMax q00 q10) (intMax q20 q30)
+                uniform = hsQuot (q01 + q11 + q21 + q31) 4
+                exploitPart = (scale - epsilon) * greedy
+                explorePart = epsilon * uniform
+            in hsQuot (exploitPart + explorePart) scaleDen)))))
+
+-- AdaMax-style running peak. The current gradient participates in the
+-- same step's normalization, rather than a stale caller-supplied reciprocal.
+streamingPeakStep : Int -> Int -> Int -> Int -> Int
+streamingPeakStep qShift betaQ previousPeak gradient =
+  intMax (qmulAff qShift betaQ previousPeak) (absInt gradient)
+
+-- Q26 normalized gradient g/(peak+epsilon), using integer quotient only.
+streamingNormalizeQ26 : Int -> Int -> Int -> Int
+streamingNormalizeQ26 epsilonQ gradient peak =
+  hsQuot (gradient * 67108864) (peak + intMax 1 epsilonQ)
+
 whbfPairAff : Int -> Int -> Int -> Int -> (Int × Int)
 whbfPairAff x0a x1a x0b x1b = (hsShiftR (x0a + x1a) 1 , hsShiftR (x0b - x1b) 1)
 
@@ -553,31 +594,26 @@ magStreamStepAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   @0 (optCtx ⊢ :- (○ (↓ (↑ 𝟙)))) ->
   (Int × Int)
-magStreamStepAff s0 s1 s2 s3 _ betaQ _ l2KeepQ False w v grad0 x0 grad1 x1 lr inv30 sh _ =
+magStreamStepAff s0 s1 s2 s3 _ betaQ _ l2KeepQ False w v _ _ grad1 x1 lr epsilonQ _ _ =
   split2 s1 (\ s1a s1b ->
-    split2 (qmulAff s0 grad0 x0) (\ u0a u0b ->
-      split2 (absAff u0a u0b) (\ au0 au1 ->
-        split2 (qmulAff s1b betaQ v) (\ vb0 vb1 ->
-          let u1  = qmulAff s1a grad1 x1
-              upd = qmulAff s2 lr (bdivAff u1 inv30 sh)
-              wd  = qmulAff s3 w l2KeepQ
-              wn  = wd + upd
-              vn  = if vb0 < au0 then au1 else vb1
-          in (wn , vn)))))
-magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v grad0 x0 grad1 x1 lr inv30 sh _ =
+    split2 (qmulAff s1a grad1 x1) (\ gradientForPeak gradientForUpdate ->
+      let peak = streamingPeakStep s1b betaQ v gradientForPeak
+      in split2 peak (\ peakForNorm peakForState ->
+           let normalized = streamingNormalizeQ26 epsilonQ gradientForUpdate peakForNorm
+               update = qmulAff s2 lr normalized
+               retained = qmulAff s3 w l2KeepQ
+           in (retained + update , peakForState))))
+magStreamStepAff s0 s1 s2 s3 s4 betaQ l2DecayQ _ True w v _ _ grad1 x1 lr epsilonQ _ _ =
   split2 s1 (\ s1a s1b ->
-    split3 w (\ w0 w1 w2 ->
-      split2 l2DecayQ (\ d0 d1 ->
-        let u0 = qmulAff s0 grad0 x0 - qmulAff s3 d0 w0
-            u1 = qmulAff s1a grad1 x1 - qmulAff s4 d1 w1
-        in split2 u0 (\ u0a u0b ->
-             split2 (absAff u0a u0b) (\ au0 au1 ->
-               split2 (qmulAff s1b betaQ v) (\ vb0 vb1 ->
-                 let upd = qmulAff s2 lr (bdivAff u1 inv30 sh)
-                     wn  = w2 + upd
-                     vn  = if vb0 < au0 then au1 else vb1
-                 in (wn , vn)))))))
-
+    split2 w (\ weightForDecay weightForUpdate ->
+      split2 l2DecayQ (\ _ decayQ ->
+        let gradient = qmulAff s1a grad1 x1 - qmulAff s4 decayQ weightForDecay
+        in split2 gradient (\ gradientForPeak gradientForUpdate ->
+             let peak = streamingPeakStep s1b betaQ v gradientForPeak
+             in split2 peak (\ peakForNorm peakForState ->
+                  let normalized = streamingNormalizeQ26 epsilonQ gradientForUpdate peakForNorm
+                      update = qmulAff s2 lr normalized
+                  in (weightForUpdate + update , peakForState))))))
 {-# COMPILE AGDA2HS absAff #-}
 {-# COMPILE AGDA2HS monusAff #-}
 {-# COMPILE AGDA2HS reluAff #-}
