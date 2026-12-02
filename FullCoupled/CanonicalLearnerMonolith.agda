@@ -976,6 +976,12 @@ pf2eFortuneBeatsBonus s t b w0 w1 w2 w3 =
 
 module ReflectionAudit where
 
+  private
+    instance
+      iIsStringRefl : IsString ReflString
+      iIsStringRefl .IsString.Constraint _ = ReflUnit
+      iIsStringRefl .IsString.fromString s = s
+
   infixl 1 _>>=TC_ _>>TC_
 
   _>>=TC_ : ∀ {a b : Set} -> TC a -> (a -> TC b) -> TC b
