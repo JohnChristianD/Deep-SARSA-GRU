@@ -160,6 +160,20 @@ jobs:
           NAMES
           diff -u build/trusted-primitives.expected build/trusted-primitives.actual
 
+          sed -n '/^  trustedType :/,/^  trustedInstance :/p' "$source" \
+            | grep -oE 'quote [^)]+' \
+            | sed -E 's/^quote //; s/[[:space:]]+$//' \
+            | sort -u > build/trusted-types.actual
+          printf '%s\n' Int > build/trusted-types.expected
+          diff -u build/trusted-types.expected build/trusted-types.actual
+
+          sed -n '/^  trustedInstance :/,/^  countName :/p' "$source" \
+            | grep -oE 'quote [^)]+' \
+            | sed -E 's/^quote //; s/[[:space:]]+$//' \
+            | sort -u > build/trusted-instances.actual
+          printf '%s\n' Haskell.Prelude.Num.iNumInt > build/trusted-instances.expected
+          diff -u build/trusted-instances.expected build/trusted-instances.actual
+
           if ! grep -Fq 'isCopyBoundary fn = primQNameEquality fn (quote split2)' "$source"; then
             echo "::error::The sole explicit scalar-copy boundary changed"
             exit 1
