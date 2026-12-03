@@ -184,6 +184,16 @@ jobs:
             exit 1
           fi
 
+          if grep -Fq 'BUILTIN REWRITE _↦_' "$source" || grep -q 'resize' "$source"; then
+            echo "::error::Heterogeneous universe-resizing rewrite axioms are forbidden"
+            exit 1
+          fi
+          if grep -B1 -Fq '  @0 El :' FullCoupled/TheoremsMonolith.agda \
+              | grep -q 'postulate'; then
+            echo "::error::Theorem interpretation El must be structurally defined"
+            exit 1
+          fi
+
           if grep -qx 'dupInt' build/trusted-ffi.actual; then
             echo "::error::dupInt must remain outside the general FFI trust list"
             exit 1
