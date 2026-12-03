@@ -149,7 +149,7 @@ jobs:
             | sed -E 's/^quote //; s/[[:space:]]+$//' \
             | sort -u > build/trusted-primitives.actual
           cat > build/trusted-primitives.expected <<'NAMES'
-          Haskell.Prim.Num.Num._-_
+          Haskell.Prelude.Num._-_
           _&&_
           _*_
           _+_
