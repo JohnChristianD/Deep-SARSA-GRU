@@ -140,7 +140,7 @@ jobs:
           hsShiftL
           hsShiftR
           NAMES
-          grep -oE 'COMPILE AGDA2HS [[:alnum:]_]+ existing-class' "$source" \
+          grep -oE 'COMPILE AGDA2HS [[:alnum:]_]+[[:space:]]+existing-class' "$source" \
             | awk '{print $3}' | sort -u > build/existing-class.actual
           diff -u build/trusted-ffi.expected-names build/existing-class.actual
 
