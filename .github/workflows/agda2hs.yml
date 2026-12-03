@@ -76,6 +76,8 @@ jobs:
 
       - name: Prove affine checker rejects contractions and manifest escapes
         shell: bash
+        env:
+          XDG_CACHE_HOME: ${{ github.workspace }}/.cache
         run: |
           set -euo pipefail
           mkdir -p build/affine-negative
@@ -150,7 +152,7 @@ jobs:
 
           for fixture in RejectDup RejectHiddenHelper RejectRawDupPrimitive RejectNestedDup RejectTransitiveHelper; do
             log="build/affine-negative/$fixture.log"
-            if nix develop -L .#agda-ci -c agda -i "$base_root" -i . -i build/affine-negative "build/affine-negative/$fixture.agda" >"$log" 2>&1; then
+            if nix develop -L .#agda-ci -c agda2hs --disable-backend -i "$base_root" -i . -i build/affine-negative "build/affine-negative/$fixture.agda" >"$log" 2>&1; then
               echo "::error::Affine reflection accepted negative fixture '$fixture'"
               cat "$log"
               exit 1
