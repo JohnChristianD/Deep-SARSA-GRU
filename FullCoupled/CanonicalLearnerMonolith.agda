@@ -88,315 +88,10 @@ hsComplementInt :: Int -> Int
 hsComplementInt = Bits.complement
 #-}
 
-record AffPair (a b : Set) : Set where
-  no-eta-equality; pattern
-  constructor MkAffPair
-  field
-    affFst : a
-    affSnd : b
+-- Shared proof theory lives in TheoremsMonolith. Reuse its structurally
+-- defined type interpretation and affine MALLP certificate.
+open import FullCoupled.TheoremsMonolith.Metatheory public
 
-open AffPair public
-
-withAffPair : ∀ {a b c : Set} -> AffPair a b -> (a -> b -> c) -> c
-withAffPair (MkAffPair x y) k = k x y
-
-{-# COMPILE AGDA2HS AffPair #-}
-{-# COMPILE AGDA2HS withAffPair #-}
-
--- ============================================================================
--- PART II. DEMARCATED METATHEORY MODULE (ERASED / COMPILE-TIME ONLY)
---   1. Depth-Stratified Set0 Codes (Consistent w/ Axiom K & Affine Logic)
---   2. Positive Intensional Synthetic CT + SMN + Constructive Nat-DC
---   3. TypeTopology Bounded Affine Markov + Uniform Continuity + Bellman Sel
---   4. Trebor-Huang agda-linear Extended to Affine Zeilberger + El Bridge
---   5. Inductive Intuitionistic Tail-Stability Witness over dcNat Trajectories
--- ============================================================================
-
-module Metatheory where
-
-  @0 eqSym : ∀ {a : Set} {x y : a} -> x ≡ y -> y ≡ x
-  eqSym refl = refl
-
-  @0 eqTrans : ∀ {a : Set} {x y z : a} -> x ≡ y -> y ≡ z -> x ≡ z
-  eqTrans refl q = q
-
-  @0 eqCong : ∀ {a b : Set} (f : a -> b) {x y : a} -> x ≡ y -> f x ≡ f y
-  eqCong _ refl = refl
-
-  @0 eqSubst : ∀ {a : Set} (p : a -> Set) {x y : a} -> x ≡ y -> p x -> p y
-  eqSubst _ refl px = px
-
-  data Depth : Set where
-    dZero : Depth
-    dSuc  : Depth -> Depth
-
-  @0 dN : Nat -> Depth
-  dN zero    = dZero
-  dN (suc n) = dSuc (dN n)
-
-  data Ty : Set where
-    tInt  : Ty
-    tVar  : Depth -> Ty
-    tArr  : Ty -> Ty -> Ty
-    tProd : Ty -> Ty -> Ty
-    tAll  : Ty -> Ty
-
-  data Env : Set where
-    nil  : Env
-    cons : Ty -> Env -> Env
-
-  lookupTy : Depth -> Env -> Ty
-  lookupTy _        nil          = tInt
-  lookupTy dZero    (cons h _)   = h
-  lookupTy (dSuc n) (cons _ rst) = lookupTy n rst
-
-  postulate
-    @0 El     : Depth -> Env -> Ty -> Set
-    @0 elZero : ∀ e c -> El dZero e c ≡ Int
-    @0 elInt  : ∀ d e -> El (dSuc d) e tInt ≡ Int
-    @0 elArr  : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
-    @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
-    @0 elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
-    @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
-  {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
-
-  data Bot : Set where
-
-  Not : Set -> Set
-  Not p = p -> Bot
-
-  DNeg : Set -> Set
-  DNeg p = Not (Not p)
-
-  record Exists (dom : Set) (pred : dom -> Set) : Set where
-    no-eta-equality
-    constructor witness
-    field
-      val : dom
-      prf : pred val
-
-  data StepRes : Set where
-    halt : Int -> StepRes
-    loop : StepRes
-
-  -- Positive intensional Synthetic CT (consistent in Intensional MLTT + Axiom K without FunExt/LEM)
-  postulate
-    @0 qStep    : Int -> Int -> Int -> StepRes
-    @0 qSmn     : Int -> Int -> Int
-    @0 qPair    : Int -> Int -> Int
-    @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
-    @0 canonCT  : ∀ (f : Int -> Int) ->
-                  Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x)))
-  {-# REWRITE qStepSmn #-}
-
-  dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
-          (∀ x -> Exists a (\ y -> r x y)) ->
-          Exists (Nat -> a) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r (seqFn n) (seqFn (suc n))))
-  dcNat r x0 step = witness seqFn (MkAffPair refl prfStep)
-    where
-      seqFn : Nat -> _
-      seqFn zero    = x0
-      seqFn (suc n) = Exists.val (step (seqFn n))
-
-      prfStep : ∀ n -> r (seqFn n) (seqFn (suc n))
-      prfStep n = Exists.prf (step (seqFn n))
-
-  @0 inductiveInvariantDC :
-    ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
-    inv x0 ->
-    (∀ x -> inv x -> inv (stepFn x)) ->
-    (seqFn : Nat -> a) ->
-    seqFn zero ≡ x0 ->
-    (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)) ->
-    ∀ n -> inv (seqFn n)
-  inductiveInvariantDC inv _ x0 initOk _ seqFn eq0 _ zero =
-    eqSubst inv (eqSym eq0) initOk
-  inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
-    eqSubst inv (eqSym (eqStep n))
-      (stepOk (seqFn n) (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
-
-  data MaybeNat : Set where
-    noneNat : MaybeNat
-    someNat : Nat -> MaybeNat
-
-  data LeNat : Nat -> Nat -> Set where
-    zLe : ∀ {n} -> LeNat zero n
-    sLe : ∀ {m n} -> LeNat m n -> LeNat (suc m) (suc n)
-
-  @0 leStep : ∀ {k n} -> LeNat k n -> LeNat k (suc n)
-  leStep zLe     = zLe
-  leStep (sLe p) = sLe (leStep p)
-
-  @0 leRefl : ∀ n -> LeNat n n
-  leRefl zero    = zLe
-  leRefl (suc n) = sLe (leRefl n)
-
-  boundedAffineMarkov : Nat -> (Nat -> Bool) -> MaybeNat
-  boundedAffineMarkov zero    p = if p zero then someNat zero else noneNat
-  boundedAffineMarkov (suc h) p with boundedAffineMarkov h p
-  ... | someNat k = someNat k
-  ... | noneNat   = if p (suc h) then someNat (suc h) else noneNat
-
-  @0 congIfBool : ∀ {a : Set} {b1 b2 : Bool} {x y : a} -> b1 ≡ b2 -> (if b1 then x else y) ≡ (if b2 then x else y)
-  congIfBool refl = refl
-
-  @0 boundedMarkovUnifCont :
-    ∀ (h : Nat) (p q : Nat -> Bool) ->
-    (∀ (k : Nat) -> LeNat k h -> p k ≡ q k) ->
-    boundedAffineMarkov h p ≡ boundedAffineMarkov h q
-  boundedMarkovUnifCont zero p q eq = congIfBool (eq zero zLe)
-  boundedMarkovUnifCont (suc h) p q eq
-    with boundedAffineMarkov h p | boundedAffineMarkov h q | boundedMarkovUnifCont h p q (\ k le -> eq k (leStep le))
-  ... | someNat k | ._ | refl = refl
-  ... | noneNat   | ._ | refl = congIfBool (eq (suc h) (leRefl (suc h)))
-
-  bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
-  bellmanSelectAff zero    _ = zero
-  bellmanSelectAff (suc h) f =
-    let bestRest = bellmanSelectAff h f
-    in if f bestRest < f (suc h) then suc h else bestRest
-
-  data Polarity : Set where
-    pos : Polarity
-    neg : Polarity
-
-  infixr 7 _⊗_ _⊕_ _&_ _⅋_
-  infix  8 ↑_ ↓_ ¬⁺_ ¬⁻_
-
-  data 𝕋 : Polarity -> Set where
-    _⊗_       : 𝕋 pos -> 𝕋 pos -> 𝕋 pos
-    _⊕_       : 𝕋 pos -> 𝕋 pos -> 𝕋 pos
-    _&_       : 𝕋 neg -> 𝕋 neg -> 𝕋 neg
-    _⅋_       : 𝕋 neg -> 𝕋 neg -> 𝕋 neg
-    𝟙         : 𝕋 pos
-    𝟘         : 𝕋 pos
-    linTop    : 𝕋 neg
-    linBottom : 𝕋 neg
-    ↑_        : 𝕋 pos -> 𝕋 neg
-    ↓_        : 𝕋 neg -> 𝕋 pos
-    ¬⁺_       : 𝕋 pos -> 𝕋 pos
-    ¬⁻_       : 𝕋 neg -> 𝕋 neg
-
-  infix 9 ○_ ●_
-
-  data T : Set where
-    ○_ : ∀ {p} -> 𝕋 p -> T
-    ●_ : ∀ {p} -> 𝕋 p -> T
-
-  infix 5 :-_
-
-  data J : Set where
-    :-_ : T -> J
-    #   : J
-
-  data Occur : Set where
-    ■ : Occur
-    □ : Occur
-
-  data SplitOcc : Occur -> Occur -> Occur -> Set where
-    spLR : SplitOcc ■ □ ■
-    spRL : SplitOcc □ ■ ■
-    sp00 : SplitOcc □ □ □
-
-  infixl 6 _∷ᶜ_
-
-  data Ctx : Set where
-    ε    : Ctx
-    _∷ᶜ_ : Ctx -> (T × Occur) -> Ctx
-
-  allZero : Ctx -> Ctx
-  allZero ε              = ε
-  allZero (g ∷ᶜ (t , _)) = allZero g ∷ᶜ (t , □)
-
-  data _∋_ : Ctx -> T -> Set where
-    zVar : ∀ {g t u} -> (g ∷ᶜ (t , u)) ∋ t
-    sVar : ∀ {g t x u} -> g ∋ t -> (g ∷ᶜ (x , u)) ∋ t
-
-  markVar : ∀ {g t} -> g ∋ t -> Ctx
-  markVar (zVar {g} {t})    = allZero g ∷ᶜ (t , ■)
-  markVar (sVar {x = x} ix) = markVar ix ∷ᶜ (x , □)
-
-  data _⊎_≅_ : Ctx -> Ctx -> Ctx -> Set where
-    spNil  : ε ⊎ ε ≅ ε
-    spCons : ∀ {g1 g2 g3 t u1 u2 u3} -> g1 ⊎ g2 ≅ g3 -> SplitOcc u1 u2 u3 ->
-             (g1 ∷ᶜ (t , u1)) ⊎ (g2 ∷ᶜ (t , u2)) ≅ (g3 ∷ᶜ (t , u3))
-
-  infix 4 _⊢_
-
-  data _⊢_ : Ctx -> J -> Set where
-    var        : ∀ {g t} (ix : g ∋ t) -> markVar ix ⊢ :- t
-    _·_        : ∀ {g1 g2 g3 p} {a : 𝕋 p} -> g1 ⊢ :- (● a) -> g2 ⊢ :- (○ a) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ #
-    affineDrop : ∀ {g j t} -> g ⊢ j -> (g ∷ᶜ (t , □)) ⊢ j
-    ⊢𝟙         : ε ⊢ :- (○ 𝟙)
-    ⊢linTop    : ∀ {g} -> g ⊢ :- (● linTop)
-    ⊢⊗         : ∀ {g1 g2 g3} {a b : 𝕋 pos} -> g1 ⊢ :- (○ a) -> g2 ⊢ :- (○ b) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ :- (○ (a ⊗ b))
-    ⊢⊕₁        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ a) -> g ⊢ :- (○ (a ⊕ b))
-    ⊢⊕₂        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ b) -> g ⊢ :- (○ (a ⊕ b))
-    ⊢&         : ∀ {g} {a b : 𝕋 neg} -> g ⊢ :- (● a) -> g ⊢ :- (● b) -> g ⊢ :- (● (a & b))
-    ⊢⅋         : ∀ {g} {a b : 𝕋 neg} -> ((g ∷ᶜ (○ (↓ a) , ■)) ∷ᶜ (○ (↓ b) , ■)) ⊢ # -> g ⊢ :- (● (a ⅋ b))
-    ⊢↑         : ∀ {g} {a : 𝕋 pos} -> (g ∷ᶜ (○ a , ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
-    ⊢↓         : ∀ {g} {a : 𝕋 neg} -> (g ∷ᶜ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
-
-  splitZeroL : (g : Ctx) -> allZero g ⊎ g ≅ g
-  splitZeroL ε              = spNil
-  splitZeroL (g ∷ᶜ (_ , □)) = spCons (splitZeroL g) sp00
-  splitZeroL (g ∷ᶜ (_ , ■)) = spCons (splitZeroL g) spRL
-
-  ctxFromOccs : List Occur -> Ctx
-  ctxFromOccs []       = ε
-  ctxFromOccs (u ∷ us) = ctxFromOccs us ∷ᶜ (○ 𝟙 , u)
-
-  tensorOfOccs : List Occur -> 𝕋 pos
-  tensorOfOccs []       = 𝟙
-  tensorOfOccs (□ ∷ us) = tensorOfOccs us
-  tensorOfOccs (■ ∷ us) = 𝟙 ⊗ tensorOfOccs us
-
-  synthTensorProof : (us : List Occur) -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us)
-  synthTensorProof []       = ⊢𝟙
-  synthTensorProof (□ ∷ us) = affineDrop (synthTensorProof us)
-  synthTensorProof (■ ∷ us) =
-    ⊢⊗ (var (zVar {g = ctxFromOccs us} {t = ○ 𝟙} {u = ■}))
-       (affineDrop (synthTensorProof us))
-       (spCons (splitZeroL (ctxFromOccs us)) spLR)
-
-  mkAffCert : (us : List Occur) -> Exists (List Occur) (\ vs -> ctxFromOccs vs ⊢ :- (○ tensorOfOccs vs))
-  mkAffCert us = witness us (synthTensorProof us)
-
-  interpPos : 𝕋 pos -> Ty
-  interpNeg : 𝕋 neg -> Ty
-
-  interpPos (a ⊗ b) = tProd (interpPos a) (interpPos b)
-  interpPos (a ⊕ b) = tProd tInt (tProd (interpPos a) (interpPos b))
-  interpPos 𝟙       = tInt
-  interpPos 𝟘       = tInt
-  interpPos (↓ a)   = interpNeg a
-  interpPos (¬⁺ a)  = tArr (interpPos a) tInt
-
-  interpNeg (a & b)   = tProd (interpNeg a) (interpNeg b)
-  interpNeg (a ⅋ b)   = tArr (interpNeg a) (interpNeg b)
-  interpNeg linTop    = tInt
-  interpNeg linBottom = tInt
-  interpNeg (↑ a)     = tArr (interpPos a) tInt
-  interpNeg (¬⁻ a)    = tArr (interpNeg a) tInt
-
-  interpTy : ∀ {p} -> 𝕋 p -> Ty
-  interpTy {pos} a = interpPos a
-  interpTy {neg} a = interpNeg a
-
-  interpT : T -> Ty
-  interpT (○ a) = interpTy a
-  interpT (● a) = interpTy a
-
-  @0 optCtx : Ctx
-  @0 optCtx = (ε ∷ᶜ (○ (↓ (↑ 𝟙)) , ■)) ∷ᶜ (● (↑ 𝟙) , □)
-
-  @0 optIx : optCtx ∋ (○ (↓ (↑ 𝟙)))
-  @0 optIx = sVar (zVar {g = ε} {t = ○ (↓ (↑ 𝟙))} {u = ■})
-
-  @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
-  optCert = var optIx
-
-open Metatheory public
 
 -- ============================================================================
 -- PART III. EXECUTABLE AFFINE NEURAL NETWORK & COMBINATOR KERNELS (AGDA2HS)
@@ -474,23 +169,9 @@ hsMaxInt a b =
 {-# COMPILE AGDA2HS hsAbsInt #-}
 {-# COMPILE AGDA2HS hsMaxInt #-}
 
-splitBool2 : ∀ {a : Set} -> Bool -> (Bool -> Bool -> a) -> a
-splitBool2 False k = k False False
-splitBool2 True  k = k True True
-
-splitBool4 : ∀ {a : Set} -> Bool -> (Bool -> Bool -> Bool -> Bool -> a) -> a
-splitBool4 False k = k False False False False
-splitBool4 True  k = k True True True True
-
 splitBool8 : ∀ {a : Set} -> Bool -> (Bool -> Bool -> Bool -> Bool -> Bool -> Bool -> Bool -> Bool -> a) -> a
 splitBool8 False k = k False False False False False False False False
 splitBool8 True  k = k True True True True True True True True
-
-memptyEndo : ∀ {a : Set} -> a -> a
-memptyEndo x = x
-
-mappendEndo : ∀ {a : Set} -> (a -> a) -> (a -> a) -> a -> a
-mappendEndo f g x = f (g x)
 
 @0 split2Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> a) -> split2 x k ≡ k x x
 split2Spec x k = eqSubst (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
@@ -541,16 +222,6 @@ split8Spec x k =
       (split4Spec x (\ x0 x1 x2 x3 -> split4 x (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
       (split4Spec x (\ x4 x5 x6 x7 -> k x x x x x4 x5 x6 x7)))
 
-@0 endoLeftId : ∀ {a : Set} (f : a -> a) (x : a) -> mappendEndo memptyEndo f x ≡ f x
-endoLeftId _ _ = refl
-
-@0 endoRightId : ∀ {a : Set} (f : a -> a) (x : a) -> mappendEndo f memptyEndo x ≡ f x
-endoRightId _ _ = refl
-
-@0 endoAssoc : ∀ {a : Set} (f g h : a -> a) (x : a) ->
-               mappendEndo (mappendEndo f g) h x ≡ mappendEndo f (mappendEndo g h) x
-endoAssoc _ _ _ _ = refl
-
 {-# COMPILE AGDA2HS withPair #-}
 {-# COMPILE AGDA2HS split2 #-}
 {-# COMPILE AGDA2HS split3 #-}
@@ -559,11 +230,7 @@ endoAssoc _ _ _ _ = refl
 {-# COMPILE AGDA2HS split6 #-}
 {-# COMPILE AGDA2HS split7 #-}
 {-# COMPILE AGDA2HS split8 #-}
-{-# COMPILE AGDA2HS splitBool2 #-}
-{-# COMPILE AGDA2HS splitBool4 #-}
 {-# COMPILE AGDA2HS splitBool8 #-}
-{-# COMPILE AGDA2HS memptyEndo #-}
-{-# COMPILE AGDA2HS mappendEndo #-}
 
 record Hyper : Set where
   no-eta-equality; pattern
@@ -698,13 +365,13 @@ magStep4 s5 b l2d l2k lc w v g0 x0 g1 x1 lr epsilon =
 
 stepModelRaw :
   Hyper -> Model -> Bool ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> 
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->  
   Model
 stepModelRaw
   (MkHyper q1 sh _ nQuant horizon lrSh betaQ l2KeepQ epsQ lnEps ts5Pct gammaQ munchSh tempSh noisySh)
   (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c h)
   l2Coupled
-  x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel =
+  x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad =
   splitBool8 l2Coupled (\ lc0 lc1 lc2 lc3 lc4 lc5 lc6 lc7 ->
   split7 sh (\ sA sB sC sD sE sF sMag ->
   split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
@@ -772,23 +439,14 @@ stepModelRaw
         vwn  vwvn  awn  awvn
         cNxt3 hNxtC))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
--- Policy-centred dueling gives Eπ[V + A - EπA] = V.  Its
--- bootstrap is therefore the value stream, independent of action count.
-stepModelWithPolicyCore :
-  Hyper -> Bool ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> 
-  Model -> Model
-stepModelWithPolicyCore h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m =
-  mappendEndo memptyEndo
-    (\ cur -> stepModelRaw h cur l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel)
-    m
-
+-- The live entrypoint uses a value-only bootstrap. Policy-centering of the
+-- advantage stream remains an unproved premise; this module makes no claim
+-- that the premise has been established.
 {-# COMPILE AGDA2HS initModel #-}
 {-# COMPILE AGDA2HS qm4Same #-}
 {-# COMPILE AGDA2HS qm4GeLUSame #-}
 {-# COMPILE AGDA2HS magStep4 #-}
 {-# COMPILE AGDA2HS stepModelRaw #-}
-{-# COMPILE AGDA2HS stepModelWithPolicyCore #-}
 
 -- ============================================================================
 -- PART IV. DEMARCATED REFLECTION CHECKER, SEMANTIC BRIDGES & COUPLED ENTRYPOINT
@@ -1169,7 +827,6 @@ macro
 @0 learnerRuntimeManifest : List Name
 learnerRuntimeManifest =
     quote if_then_else_
-  ∷ quote withAffPair
   ∷ quote withPair
   ∷ quote split2
   ∷ quote hsSelectInt
@@ -1181,11 +838,7 @@ learnerRuntimeManifest =
   ∷ quote split6
   ∷ quote split7
   ∷ quote split8
-  ∷ quote splitBool2
-  ∷ quote splitBool4
   ∷ quote splitBool8
-  ∷ quote memptyEndo
-  ∷ quote mappendEndo
   ∷ quote absAff
   ∷ quote monusAff
   ∷ quote reluAff
@@ -1200,54 +853,17 @@ learnerRuntimeManifest =
   ∷ quote qm4GeLUSame
   ∷ quote magStep4
   ∷ quote stepModelRaw
-  ∷ quote stepModelWithPolicyCore
   ∷ quote champHyper
   ∷ []
 
-@0 learnerSuiteAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-learnerSuiteAffProof = checkAffineSuite learnerRuntimeManifest
-
 stepModelConnected :
   Hyper -> Bool ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> 
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->  
   Model -> Model
-stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m =
-  stepModelWithPolicyCore h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m
+stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m =
+  stepModelRaw h m l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad
 
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 stepModelConnectedAffProof = checkAffineFn learnerRuntimeManifest stepModelConnected
 
 {-# COMPILE AGDA2HS stepModelConnected #-}
-
-@0 stepTrajectoryDC :
-  (stepFn : Model -> Model) ->
-  (m0 : Model) ->
-  Exists (Nat -> Model) (\ seqFn -> AffPair (seqFn zero ≡ m0) (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)))
-stepTrajectoryDC stepFn m0 = dcNat (\ cur nxt -> nxt ≡ stepFn cur) m0 (\ cur -> witness (stepFn cur) refl)
-
-@0 connectedRolloutDC :
-  (h : Hyper) -> (l2Coupled : Bool) ->
-  (x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel : Int) ->
-  (m0 : Model) ->
-  Exists (Nat -> Model)
-    (\ seqFn -> AffPair (seqFn zero ≡ m0)
-      (∀ n -> seqFn (suc n) ≡ stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel (seqFn n)))
-connectedRolloutDC h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m0 =
-  stepTrajectoryDC (stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel) m0
-
-@0 connectedTailStableDC :
-  (inv : Model -> Set) ->
-  (h : Hyper) -> (l2Coupled : Bool) ->
-  (x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel : Int) ->
-  (m0 : Model) ->
-  inv m0 ->
-  (∀ m -> inv m -> inv (stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m)) ->
-  ∀ n -> inv (Exists.val (connectedRolloutDC h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m0) n)
-connectedTailStableDC inv h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m0 initOk stepOk n =
-  let stepFn = stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel
-      dcCert = stepTrajectoryDC stepFn m0
-  in inductiveInvariantDC inv stepFn m0 initOk stepOk
-       (Exists.val dcCert)
-       (AffPair.affFst (Exists.prf dcCert))
-       (AffPair.affSnd (Exists.prf dcCert))
-       n
