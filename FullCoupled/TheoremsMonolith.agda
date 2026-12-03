@@ -120,14 +120,35 @@ module Metatheory where
   lookupTy dZero    (cons h _)   = h
   lookupTy (dSuc n) (cons _ rst) = lookupTy n rst
 
-  postulate
-    @0 El     : Depth -> Env -> Ty -> Set
-    @0 elZero : ∀ e c -> El dZero e c ≡ Int
-    @0 elInt  : ∀ d e -> El (dSuc d) e tInt ≡ Int
-    @0 elArr  : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
-    @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
-    @0 elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
-    @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
+  -- Interpretation is structural in the depth index. Each constructor
+  -- consumes one depth layer, so variable lookup cannot recurse at the same
+  -- index and the evaluator is total by construction.
+  @0 El : Depth -> Env -> Ty -> Set
+  El dZero e c = Int
+  El (dSuc d) e tInt = Int
+  El (dSuc d) e (tVar i) = El d e (lookupTy i e)
+  El (dSuc d) e (tArr a b) = El d e a -> El d e b
+  El (dSuc d) e (tProd a b) = AffPair (El d e a) (El d e b)
+  El (dSuc d) e (tAll body) = (a : Ty) -> El d (cons a e) body
+
+  -- Compatibility equations are proved by computation, not postulated.
+  @0 elZero : ∀ e c -> El dZero e c ≡ Int
+  elZero e c = refl
+
+  @0 elInt : ∀ d e -> El (dSuc d) e tInt ≡ Int
+  elInt d e = refl
+
+  @0 elArr : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
+  elArr d e a b = refl
+
+  @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
+  elProd d e a b = refl
+
+  @0 elVar : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
+  elVar d e i = refl
+
+  @0 elAll : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
+  elAll d e body = refl
   {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
 
   data Bot : Set where
