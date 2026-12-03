@@ -157,7 +157,7 @@ jobs:
           _<=_
           _<_
           _||_
-          fromNat
+          Number.fromNat
           NAMES
           diff -u build/trusted-primitives.expected build/trusted-primitives.actual
 
