@@ -65,6 +65,10 @@ jobs:
             echo "::error::Connected entrypoint lost its explicit reflected affine check"
             exit 1
           fi
+          if ! grep -Fq -- '--guardedness' "$source"; then
+            echo "::error::Canonical learner must accept the theorem module's guardedness option"
+            exit 1
+          fi
           if ! grep -Fq 'open import FullCoupled.TheoremsMonolith public' "$source"; then
             echo "::error::Canonical learner must reuse the shared Agda-native metatheory"
             exit 1
@@ -208,8 +212,11 @@ jobs:
             echo "::error::Only split2 may call the primitive dupInt copy boundary"
             exit 1
           fi
-          if ! grep -Fq 'isDerivedSplit fn =' "$source"; then
-            echo "::error::Derived split checker whitelist is missing"
+          if grep -Fq 'isDerivedSplit' "$source" ||
+             ! grep -Fq 'isRuntimeArg (arg-info _ (modality relevant quantity-0)) = False' "$source" ||
+             ! grep -Fq 'isRuntimeArg (arg-info _ (modality relevant _)) = True' "$source" ||
+             ! grep -Fq 'isRuntimeArg _ = False' "$source"; then
+            echo "::error::Every split helper must pass the ordinary affine audit; irrelevant arguments are excluded"
             exit 1
           fi
 
