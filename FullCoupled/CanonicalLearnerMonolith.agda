@@ -6,9 +6,11 @@
 --no-projection-like
 --exact-split
 --no-fast-reduce
---type-in-type
 #-}
--- Bend 2's Lean proof proved Type:Type is consistent if affine enforcement is strict and global.
+-- BendTT's Lean-checked Type:Type belongs to a distinct calculus with its
+-- own globally enforced live/dead affine checks. This module's reflection
+-- checker audits a closed runtime call graph; it does not replace Agda's
+-- universe checker, so Agda's inconsistent --type-in-type option stays off.
 
 module FullCoupled.CanonicalLearnerMonolith where
 
