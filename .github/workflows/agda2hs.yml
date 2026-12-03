@@ -146,7 +146,7 @@ jobs:
           AGDA
           diff -u build/split-runtime.expected build/split-runtime.actual
 
-          sed -n '/^@0 split2Spec :/,/^@0 endoLeftId :/p' "$source" | sed '$d' > build/split-laws.actual
+          sed -n '/^@0 split2Spec :/,/^{-# COMPILE AGDA2HS withPair #-}/p' "$source" | sed '$d' > build/split-laws.actual
           cat > build/split-laws.expected <<'AGDA'
           @0 split2Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> a) -> split2 x k ≡ k x x
           split2Spec x k = eqSubst (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
