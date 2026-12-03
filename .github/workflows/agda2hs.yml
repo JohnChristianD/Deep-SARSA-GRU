@@ -171,7 +171,7 @@ jobs:
             | grep -oE 'quote [^)]+' \
             | sed -E 's/^quote //; s/[[:space:]]+$//' \
             | sort -u > build/trusted-instances.actual
-          printf '%s\n' Haskell.Prelude.Num.iNumInt > build/trusted-instances.expected
+          printf '%s\n' Haskell.Prelude.iNumInt > build/trusted-instances.expected
           diff -u build/trusted-instances.expected build/trusted-instances.actual
 
           if ! grep -Fq 'isCopyBoundary fn = primQNameEquality fn (quote split2)' "$source"; then
