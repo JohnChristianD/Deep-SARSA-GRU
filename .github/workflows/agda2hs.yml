@@ -128,10 +128,6 @@ jobs:
           NAMES
           diff -u build/trusted-ffi.expected build/trusted-ffi.actual
 
-          grep -oE 'COMPILE AGDA2HS [[:alnum:]_]+ existing-class' "$source" \
-            | awk '{print $3}' | sort -u > build/existing-class.actual
-          diff -u build/trusted-ffi.expected-names build/existing-class.actual
-
           cat > build/trusted-ffi.expected-names <<'NAMES'
           dupInt
           hsAndInt
@@ -144,6 +140,9 @@ jobs:
           hsShiftL
           hsShiftR
           NAMES
+          grep -oE 'COMPILE AGDA2HS [[:alnum:]_]+ existing-class' "$source" \
+            | awk '{print $3}' | sort -u > build/existing-class.actual
+          diff -u build/trusted-ffi.expected-names build/existing-class.actual
 
           sed -n '/^  trustedPrimitive :/,/^  countName :/p' "$source" \
             | grep -oE 'quote [^)]+' \
