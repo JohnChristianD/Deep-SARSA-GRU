@@ -76,7 +76,11 @@ jobs:
 
           # The live action-agnostic learner must not retain the disconnected
           # four-action demo path or unconsumed rollout examples.
-          for symbol in boundedMarkovGoAff boundedMarkovListAff bellmanPairStep bellmanGoAff bellmanSelectListAff rolloutListAff rollout3Aff natToInt idxAt maybeNatToInt nthBool4 nthInt4 boundedMarkovGoStep boundedMarkov4Bridge bellmanPairStepSpec pairIfEq bellman4Bridge stepModelElBridge ConnectedSemanticsWitness learnerSuiteWitness stepModelWithPolicy stepModelWithPolicyCore memptyEndo mappendEndo splitBool2 splitBool4 learnerSuiteAffProof checkAffineSuite dcNat inductiveInvariantDC stepTrajectoryDC connectedRolloutDC connectedTailStableDC StepRes qStep qSmn qPair qStepSmn canonCT MaybeNat LeNat leStep leRefl boundedAffineMarkov congIfBool boundedMarkovUnifCont bellmanSelectAff width nQuant horizon lnEps ts5Pct tempSh invVel withAffPair; do
+          if ! grep -Fq 'qOne qShift width nQuant horizon lrShift beta l2Keep eps lnEps ts5Pct gamma3 munchShift tempShift noisyShift : Int' "$source"; then
+            echo "::error::Canonical quantile/exploration configuration fields changed"
+            exit 1
+          fi
+          for symbol in boundedMarkovGoAff boundedMarkovListAff bellmanPairStep bellmanGoAff bellmanSelectListAff rolloutListAff rollout3Aff natToInt idxAt maybeNatToInt nthBool4 nthInt4 boundedMarkovGoStep boundedMarkov4Bridge bellmanPairStepSpec pairIfEq bellman4Bridge stepModelElBridge ConnectedSemanticsWitness learnerSuiteWitness stepModelWithPolicy stepModelWithPolicyCore memptyEndo mappendEndo splitBool2 splitBool4 learnerSuiteAffProof checkAffineSuite dcNat inductiveInvariantDC stepTrajectoryDC connectedRolloutDC connectedTailStableDC StepRes qStep qSmn qPair qStepSmn canonCT MaybeNat LeNat leStep leRefl boundedAffineMarkov congIfBool boundedMarkovUnifCont bellmanSelectAff invVel withAffPair; do
             if grep -Eq "^[[:space:]]*(@0[[:space:]]+)?${symbol}[[:space:]]*:" "$source"; then
               echo "::error::Unconsumed/action-count-specific helper '${symbol}' remains"
               exit 1
