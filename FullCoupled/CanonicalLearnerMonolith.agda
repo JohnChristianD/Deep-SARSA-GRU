@@ -231,6 +231,40 @@ module Metatheory where
       prfStep : ∀ n -> r (seqFn n) (seqFn (suc n))
       prfStep n = Exists.prf (step (seqFn n))
 
+  -- Indexed dependent choice: the state type may vary at every time step.
+  -- This is constructive recursion over Nat, with the next state supplied
+  -- together with its transition proof; no global choice axiom is assumed.
+  dcIndexed :
+    ∀ {X : Nat -> Set} (x0 : X zero)
+      (R : (n : Nat) -> X n -> X (suc n) -> Set) ->
+      (∀ n x -> Exists (X (suc n)) (R n x)) ->
+      Exists ((n : Nat) -> X n)
+        (\ trace -> AffPair (trace zero ≡ x0)
+          (∀ n -> R n (trace n) (trace (suc n))))
+  dcIndexed x0 R choose = witness trace (MkAffPair refl nextOk)
+    where
+      trace : (n : Nat) -> _
+      trace zero = x0
+      trace (suc n) = Exists.val (choose n (trace n))
+
+      nextOk : ∀ n -> R n (trace n) (trace (suc n))
+      nextOk n = Exists.prf (choose n (trace n))
+
+  -- A compile-time witness with genuinely changing carrier types:
+  -- Bound (suc n) is the type of positions below n+1.
+  data Bound : Nat -> Set where
+    boundZero : ∀ {n} -> Bound (suc n)
+    boundSucc : ∀ {n} -> Bound n -> Bound (suc n)
+
+  @0 dcIndexedExample :
+    Exists ((n : Nat) -> Bound (suc n))
+      (\ trace -> AffPair (trace zero ≡ boundZero)
+        (∀ n -> ReflUnit))
+  dcIndexedExample =
+    dcIndexed boundZero
+      (\ n x y -> ReflUnit)
+      (\ n x -> witness boundZero reflTT)
+
   @0 inductiveInvariantDC :
     ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
     inv x0 ->
