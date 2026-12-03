@@ -14,6 +14,8 @@
 
 module FullCoupled.CanonicalLearnerMonolith where
 
+open import Agda.Primitive using (Level; _⊔_)
+
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Reflection public
   using
