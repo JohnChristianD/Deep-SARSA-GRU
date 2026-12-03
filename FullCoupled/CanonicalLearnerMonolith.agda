@@ -6,6 +6,7 @@
 --no-projection-like
 --exact-split
 --no-fast-reduce
+--guardedness
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -470,8 +471,9 @@ module ReflectionAudit where
   isForbiddenRawDup nm = primQNameEquality nm (quote dupInt)
 
   isRuntimeArg : ArgInfo -> Bool
-  isRuntimeArg (arg-info _ (modality _ quantity-0)) = False
-  isRuntimeArg (arg-info _ (modality _ quantity-ω)) = True
+  isRuntimeArg (arg-info _ (modality relevant quantity-0)) = False
+  isRuntimeArg (arg-info _ (modality relevant _)) = True
+  isRuntimeArg _ = False
 
   natEq : Nat -> Nat -> Bool
   natEq zero    zero    = True
@@ -539,15 +541,6 @@ module ReflectionAudit where
   -- derived combinators whose only copy operation is a call to split2.
   isCopyBoundary : Name -> Bool
   isCopyBoundary fn = primQNameEquality fn (quote split2)
-
-  isDerivedSplit : Name -> Bool
-  isDerivedSplit fn =
-    primQNameEquality fn (quote split3) ||
-    primQNameEquality fn (quote split4) ||
-    primQNameEquality fn (quote split5) ||
-    primQNameEquality fn (quote split6) ||
-    primQNameEquality fn (quote split7) ||
-    primQNameEquality fn (quote split8)
 
   mutual
     auditTermVec : Bool -> Term -> (List Nat × Bool)
@@ -776,11 +769,6 @@ module ReflectionAudit where
                ∷ strErr ": reachable function is absent from the closed runtime manifest; first uncovered reference: "
                ∷ strErr (primShowQName (firstUncoveredRef fn manifest refs))
                ∷ [] )
-           else if isDerivedSplit fn then
-             -- These six functions are fixed compositions of audited split2
-             -- calls. Their pointwise specifications are Agda proofs below;
-             -- CI also pins the exact definitions to prevent a bypass rewrite.
-             returnTC []
            else if not affineOK then
              typeError
                ( strErr "Affine violation in "
