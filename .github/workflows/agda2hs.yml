@@ -147,7 +147,7 @@ jobs:
             | sort -u > build/trusted-primitives.actual
           cat > build/trusted-primitives.expected <<'NAMES'
           Haskell.Prelude.Num._-_
-          Haskell.Prim.Ord.Ord._<_
+          Haskell.Prelude.Ord._<_
           Number.fromNat
           _&&_
           _*_
