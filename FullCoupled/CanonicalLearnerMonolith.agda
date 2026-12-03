@@ -1128,6 +1128,7 @@ module ReflectionAudit where
 
   trustedPrimitive : Name -> Bool
   trustedPrimitive nm =
+    primQNameEquality nm (quote fromNat) ||
     primQNameEquality nm (quote Haskell.Prelude.Num._-_) ||
     primQNameEquality nm (quote _+_) ||
     primQNameEquality nm (quote _-_) ||
@@ -1145,7 +1146,9 @@ module ReflectionAudit where
   -- Agda2HS exposes the canonical Int Num dictionary in reconstructed
   -- applications; this exact instance is inert metadata for the checked ops.
   trustedInstance : Name -> Bool
-  trustedInstance nm = primQNameEquality nm (quote Haskell.Prelude.iNumInt)
+  trustedInstance nm =
+    primQNameEquality nm (quote Haskell.Prelude.iNumInt) ||
+    primQNameEquality nm (quote Haskell.Prelude.iNumberInt)
 
   countName : Name -> List Name -> Nat
   countName _ [] = zero
