@@ -90,7 +90,7 @@ hsComplementInt = Bits.complement
 
 -- Shared proof theory lives in TheoremsMonolith. Keep one structural
 -- interpretation and one affine MALLP certificate implementation.
-open import FullCoupled.TheoremsMonolith.Metatheory public
+open import FullCoupled.TheoremsMonolith public
 
 -- ============================================================================
 -- PART III. EXECUTABLE AFFINE NEURAL NETWORK & COMBINATOR KERNELS (AGDA2HS)
