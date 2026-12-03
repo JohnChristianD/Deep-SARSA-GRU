@@ -6,7 +6,6 @@
 --no-projection-like
 --exact-split
 --no-fast-reduce
---type-in-type
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -948,13 +947,13 @@ module ReflectionAudit where
       in (incAt x ec , ok)
     auditTermVec allowDup (con _ es) = auditElimsVec allowDup es
     auditTermVec allowDup (def f es) =
-      let (ec , ok) = auditElimsVec allowDup es
+      let (ec , ok) = auditElimsVec False es
       in (ec , ok && (not (isForbiddenRawDup f) || allowDup))
-    auditTermVec allowDup (lam _ (reflAbs _ body)) =
-      popLam0 (auditTermVec allowDup body)
-    auditTermVec allowDup (pat-lam cs es) =
-      let (ec , eok) = auditElimsVec allowDup es
-          (cc , cok) = auditClausesVec allowDup cs
+    auditTermVec _ (lam _ (reflAbs _ body)) =
+      popLam0 (auditTermVec False body)
+    auditTermVec _ (pat-lam cs es) =
+      let (ec , eok) = auditElimsVec False es
+          (cc , cok) = auditClausesVec False cs
       in (vecAdd ec cc , eok && cok)
     auditTermVec _ (lit _) = ([] , True)
     -- withReconstructed handles hidden arguments. Remaining metas cannot
@@ -1300,6 +1299,7 @@ learnerRuntimeManifest =
     quote withAffPair
   ∷ quote withPair
   ∷ quote split2
+  ∷ quote hsSelectInt
   ∷ quote hsAbsInt
   ∷ quote hsMaxInt
   ∷ quote split3
