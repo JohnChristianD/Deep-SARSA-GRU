@@ -6,11 +6,12 @@
 --no-projection-like
 --exact-split
 --no-fast-reduce
+--type-in-type
 #-}
 -- BendTT's Lean-checked Type:Type belongs to a distinct calculus with its
 -- own globally enforced live/dead affine checks. This module's reflection
--- checker audits a closed runtime call graph; it does not replace Agda's
--- universe checker, so Agda's inconsistent --type-in-type option stays off.
+-- checker audits a closed runtime call graph; it does replaces Agda's
+-- universe checker via Reflection
 
 module FullCoupled.CanonicalLearnerMonolith where
 
