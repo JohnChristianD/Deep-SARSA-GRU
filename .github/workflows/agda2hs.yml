@@ -150,6 +150,7 @@ jobs:
             | sort -u > build/trusted-primitives.actual
           cat > build/trusted-primitives.expected <<'NAMES'
           Haskell.Prelude.Num._-_
+          Number.fromNat
           _&&_
           _*_
           _+_
@@ -157,7 +158,6 @@ jobs:
           _<=_
           _<_
           _||_
-          Number.fromNat
           NAMES
           diff -u build/trusted-primitives.expected build/trusted-primitives.actual
 
