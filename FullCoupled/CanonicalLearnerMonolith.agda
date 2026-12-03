@@ -942,13 +942,16 @@ module ReflectionAudit where
 
   mutual
     auditTermVec : Bool -> Term -> (List Nat × Bool)
-    auditTermVec allowDup (var x es) =
-      let (ec , ok) = auditElimsVec allowDup es
+    auditTermVec _ (var x es) =
+      let (ec , ok) = auditElimsVec False es
       in (incAt x ec , ok)
-    auditTermVec allowDup (con _ es) = auditElimsVec allowDup es
+    auditTermVec _ (con _ es) = auditElimsVec False es
     auditTermVec allowDup (def f es) =
-      let (ec , ok) = auditElimsVec (allowDup && primQNameEquality f (quote withPair)) es
-      in (ec , ok && (not (isForbiddenRawDup f) || allowDup))
+      if allowDup && primQNameEquality f (quote withPair)
+        then auditCopyPairSpine es
+        else
+          let (ec , ok) = auditElimsVec False es
+          in (ec , ok && not (isForbiddenRawDup f))
     auditTermVec _ (lam _ (reflAbs _ body)) =
       popLam0 (auditTermVec False body)
     auditTermVec _ (pat-lam cs es) =
@@ -962,6 +965,21 @@ module ReflectionAudit where
     auditTermVec _ unknown = ([] , False)
     auditTermVec _ (reflPi _ _) = ([] , True)
     auditTermVec _ (agda-sort _) = ([] , True)
+
+    auditCopyPairSpine : List (Arg Term) -> (List Nat × Bool)
+    auditCopyPairSpine [] = ([] , False)
+    auditCopyPairSpine (arg info term ∷ es) with isRuntimeArg info
+    ... | False = auditCopyPairSpine es
+    ... | True =
+      let (c1 , ok1) = auditCopyArgument term
+          (c2 , ok2) = auditElimsVec False es
+      in (vecAdd c1 c2 , ok1 && ok2)
+
+    auditCopyArgument : Term -> (List Nat × Bool)
+    auditCopyArgument (def f es) =
+      let (ec , ok) = auditElimsVec False es
+      in (ec , ok && isForbiddenRawDup f)
+    auditCopyArgument _ = ([] , False)
 
     auditElimsVec : Bool -> List (Arg Term) -> (List Nat × Bool)
     auditElimsVec _ [] = ([] , True)
