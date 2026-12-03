@@ -50,8 +50,6 @@ postulate
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
   hsSelectInt : Bool -> Int -> Int -> Int
-  hsAbsInt : Int -> Int
-  hsMaxInt : Int -> Int -> Int
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
 
@@ -63,8 +61,6 @@ postulate
 {-# COMPILE AGDA2HS hsSeq     existing-class #-}
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
 {-# COMPILE AGDA2HS hsSelectInt existing-class #-}
-{-# COMPILE AGDA2HS hsAbsInt existing-class #-}
-{-# COMPILE AGDA2HS hsMaxInt existing-class #-}
 
 {-# FOREIGN AGDA2HS
 hsShiftR :: Int -> Int -> Int
@@ -85,12 +81,6 @@ hsSelectInt :: Bool -> Int -> Int -> Int
 hsSelectInt b yes no =
   let mask = negate (fromEnum b)
   in (Bits..|.) ((Bits..&.) yes mask) ((Bits..&.) no (Bits.complement mask))
-hsAbsInt :: Int -> Int
-hsAbsInt x =
-  let mask = Bits.shiftR x (Bits.finiteBitSize x - 1)
-  in Bits.xor x mask - mask
-hsMaxInt :: Int -> Int -> Int
-hsMaxInt a b = hsSelectInt (a < b) b a
 #-}
 
 record AffPair (a b : Set) : Set where
@@ -464,6 +454,24 @@ split8 x k =
   split2 x (\ x03 x47 ->
     split4 x03 (\ x0 x1 x2 x3 ->
       split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
+
+-- Integer absolute value and maximum are expressed in Agda so every
+-- reuse is visible to ReflectionAudit. Their only contraction is through
+-- the audited split2 boundary; the foreign scalar helpers have been removed.
+hsAbsInt : Int -> Int
+hsAbsInt x =
+  split2 x (\ xForSign xForMagnitude ->
+    split2 xForMagnitude (\ xForNegative xForPositive ->
+      hsSelectInt (xForSign < 0) (0 - xForNegative) xForPositive))
+
+hsMaxInt : Int -> Int -> Int
+hsMaxInt a b =
+  split2 a (\ aForCompare aForResult ->
+    split2 b (\ bForCompare bForResult ->
+      hsSelectInt (aForCompare < bForCompare) bForResult aForResult))
+
+{-# COMPILE AGDA2HS hsAbsInt #-}
+{-# COMPILE AGDA2HS hsMaxInt #-}
 
 splitBool2 : ∀ {a : Set} -> Bool -> (Bool -> Bool -> a) -> a
 splitBool2 False k = k False False
@@ -1024,9 +1032,7 @@ module ReflectionAudit where
     primQNameEquality nm (quote hsRem) ||
     primQNameEquality nm (quote hsBangApp) ||
     primQNameEquality nm (quote hsSeq) ||
-    primQNameEquality nm (quote hsSelectInt) ||
-    primQNameEquality nm (quote hsAbsInt) ||
-    primQNameEquality nm (quote hsMaxInt)
+    primQNameEquality nm (quote hsSelectInt)
 
   trustedPrimitive : Name -> Bool
   trustedPrimitive nm =
@@ -1277,6 +1283,8 @@ learnerRuntimeManifest =
     quote withAffPair
   ∷ quote withPair
   ∷ quote split2
+  ∷ quote hsAbsInt
+  ∷ quote hsMaxInt
   ∷ quote split3
   ∷ quote split4
   ∷ quote split5
