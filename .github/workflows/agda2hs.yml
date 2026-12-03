@@ -69,12 +69,30 @@ jobs:
             echo "::error::Canonical learner must accept the theorem module's guardedness option"
             exit 1
           fi
-          if ! grep -Fq 'open import FullCoupled.TheoremsMonolith public' "$source"; then
-            echo "::error::Canonical learner must reuse the shared Agda-native metatheory"
+          if ! grep -Eq '^[[:space:]]*module Metatheory where' "$source"; then
+            echo "::error::Canonical learner must own its complete metatheory"
             exit 1
           fi
-          if grep -Eq '^[[:space:]]*module Metatheory where' "$source"; then
-            echo "::error::Duplicate canonical metatheory module remains"
+          if grep -Fq 'open import FullCoupled.TheoremsMonolith' "$source"; then
+            echo "::error::Canonical learner must not delegate metatheory to TheoremsMonolith"
+            exit 1
+          fi
+          for symbol in Depth Ty Env lookupTy El elZero elInt elArr elProd elVar elAll StepRes halt loop qStep qSmn qPair qStepSmn canonCT dcNat inductiveInvariantDC MaybeNat noneNat someNat LeNat leStep leRefl boundedAffineMarkov boundedMarkovUnifCont bellmanSelectAff AffPair withAffPair; do
+            if ! grep -Eq "^[[:space:]]*(@0[[:space:]]+)?${symbol}[[:space:]]*:" "$source"; then
+              echo "::error::Canonical metatheory declaration '${symbol}' is missing"
+              exit 1
+            fi
+          done
+          if ! grep -Fq 'canonicalLearnerSemantics = mkCanonicalLearnerSemantics canonCT' "$source"; then
+            echo "::error::Synthetic Church thesis is not consumed by canonical learner semantics"
+            exit 1
+          fi
+          if ! grep -Fq 'dcNat (\\ cur nxt -> nxt ≡ stepFn cur)' "$source"; then
+            echo "::error::Canonical model trajectory no longer consumes dependent choice"
+            exit 1
+          fi
+          if ! grep -Fq 'stepTrajectoryDC (stepModelConnected canonicalLearnerSemantics' "$source"; then
+            echo "::error::Connected learner rollout no longer uses its canonical DC trajectory"
             exit 1
           fi
 
@@ -84,14 +102,15 @@ jobs:
             echo "::error::Canonical quantile/exploration configuration fields changed"
             exit 1
           fi
-          for symbol in boundedMarkovGoAff boundedMarkovListAff bellmanPairStep bellmanGoAff bellmanSelectListAff rolloutListAff rollout3Aff natToInt idxAt maybeNatToInt nthBool4 nthInt4 boundedMarkovGoStep boundedMarkov4Bridge bellmanPairStepSpec pairIfEq bellman4Bridge stepModelElBridge ConnectedSemanticsWitness learnerSuiteWitness stepModelWithPolicy stepModelWithPolicyCore memptyEndo mappendEndo splitBool2 splitBool4 learnerSuiteAffProof checkAffineSuite dcNat inductiveInvariantDC stepTrajectoryDC connectedRolloutDC connectedTailStableDC StepRes qStep qSmn qPair qStepSmn canonCT MaybeNat LeNat leStep leRefl boundedAffineMarkov congIfBool boundedMarkovUnifCont bellmanSelectAff invVel withAffPair; do
+          for symbol in boundedMarkovGoAff boundedMarkovListAff bellmanPairStep bellmanGoAff bellmanSelectListAff rolloutListAff rollout3Aff natToInt idxAt maybeNatToInt nthBool4 nthInt4 boundedMarkovGoStep boundedMarkov4Bridge bellmanPairStepSpec pairIfEq bellman4Bridge stepModelElBridge ConnectedSemanticsWitness learnerSuiteWitness stepModelWithPolicy stepModelWithPolicyCore memptyEndo mappendEndo splitBool2 splitBool4 learnerSuiteAffProof checkAffineSuite invVel; do
             if grep -Eq "^[[:space:]]*(@0[[:space:]]+)?${symbol}[[:space:]]*:" "$source"; then
               echo "::error::Unconsumed/action-count-specific helper '${symbol}' remains"
               exit 1
             fi
           done
-          if ! grep -Fq 'stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m =' "$source"; then
-            echo "::error::Connected learner must delegate directly to the deterministic core"
+          if ! grep -Fq 'stepModelConnected _ h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m =' "$source" ||
+             ! grep -Fq 'stepModelRaw h m l2Coupled' "$source"; then
+            echo "::error::Connected learner must consume an erased semantics witness and delegate to the deterministic core"
             exit 1
           fi
 
