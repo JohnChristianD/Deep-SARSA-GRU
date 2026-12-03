@@ -317,10 +317,10 @@ module Metatheory where
   interpT (● a) = interpTy a
 
   @0 optCtx : Ctx
-  @0 optCtx = (ε ∷ᶜ (○ (↓ (↑ 𝟙)) , ■)) ∷ᶜ (● (↑ 𝟙) , □)
+  optCtx = (ε ∷ᶜ (○ (↓ (↑ 𝟙)) , ■)) ∷ᶜ (● (↑ 𝟙) , □)
 
   @0 optIx : optCtx ∋ (○ (↓ (↑ 𝟙)))
-  @0 optIx = sVar (zVar {g = ε} {t = ○ (↓ (↑ 𝟙))} {u = ■})
+  optIx = sVar (zVar {g = ε} {t = ○ (↓ (↑ 𝟙))} {u = ■})
 
   @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
   optCert = var optIx
