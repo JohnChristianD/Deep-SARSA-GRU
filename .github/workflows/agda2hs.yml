@@ -65,17 +65,25 @@ jobs:
             echo "::error::Connected entrypoint lost its explicit reflected affine check"
             exit 1
           fi
+          if ! grep -Fq 'open import FullCoupled.TheoremsMonolith.Metatheory public' "$source"; then
+            echo "::error::Canonical learner must reuse the shared Agda-native metatheory"
+            exit 1
+          fi
+          if grep -Eq '^[[:space:]]*module Metatheory where' "$source"; then
+            echo "::error::Duplicate canonical metatheory module remains"
+            exit 1
+          fi
 
           # The live action-agnostic learner must not retain the disconnected
           # four-action demo path or unconsumed rollout examples.
-          for symbol in boundedMarkovGoAff boundedMarkovListAff bellmanPairStep bellmanGoAff bellmanSelectListAff rolloutListAff rollout3Aff natToInt idxAt maybeNatToInt nthBool4 nthInt4 boundedMarkovGoStep boundedMarkov4Bridge bellmanPairStepSpec pairIfEq bellman4Bridge stepModelElBridge ConnectedSemanticsWitness learnerSuiteWitness stepModelWithPolicy; do
-            if grep -Eq "^( @0 )?${symbol}[[:space:]]*:" "$source"; then
+          for symbol in boundedMarkovGoAff boundedMarkovListAff bellmanPairStep bellmanGoAff bellmanSelectListAff rolloutListAff rollout3Aff natToInt idxAt maybeNatToInt nthBool4 nthInt4 boundedMarkovGoStep boundedMarkov4Bridge bellmanPairStepSpec pairIfEq bellman4Bridge stepModelElBridge ConnectedSemanticsWitness learnerSuiteWitness stepModelWithPolicy stepModelWithPolicyCore memptyEndo mappendEndo splitBool2 splitBool4 learnerSuiteAffProof checkAffineSuite dcNat inductiveInvariantDC stepTrajectoryDC connectedRolloutDC connectedTailStableDC StepRes qStep qSmn qPair qStepSmn canonCT MaybeNat LeNat leStep leRefl boundedAffineMarkov congIfBool boundedMarkovUnifCont bellmanSelectAff; do
+            if grep -Eq "^[[:space:]]*(@0[[:space:]]+)?${symbol}[[:space:]]*:" "$source"; then
               echo "::error::Unconsumed/action-count-specific helper '${symbol}' remains"
               exit 1
             fi
           done
-          if ! grep -Fq 'stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m =' "$source"; then
-            echo "::error::Connected learner must delegate directly to the action-agnostic core"
+          if ! grep -Fq 'stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m =' "$source"; then
+            echo "::error::Connected learner must delegate directly to the deterministic core"
             exit 1
           fi
 
@@ -222,9 +230,43 @@ jobs:
             echo "::error::Heterogeneous universe-resizing rewrite axioms are forbidden"
             exit 1
           fi
-          if grep -B1 -Fq '  @0 El :' FullCoupled/TheoremsMonolith.agda \
-              | grep -q 'postulate'; then
-            echo "::error::Theorem interpretation El must be structurally defined"
+          theory=FullCoupled/TheoremsMonolith.agda
+          for equation in \
+            '  @0 El : Depth -> Env -> Ty -> Set' \
+            '  El dZero e c = Int' \
+            '  El (dSuc d) e tInt = Int' \
+            '  El (dSuc d) e (tVar i) = El d e (lookupTy i e)' \
+            '  El (dSuc d) e (tArr a b) = El d e a -> El d e b' \
+            '  El (dSuc d) e (tProd a b) = AffPair (El d e a) (El d e b)' \
+            '  El (dSuc d) e (tAll body) = (a : Ty) -> El d (cons a e) body'; do
+            if ! grep -Fq "$equation" "$theory"; then
+              echo "::error::Structural El interpretation lost equation: $equation"
+              exit 1
+            fi
+          done
+          if awk '
+            function indentation(line, rest) {
+              rest = line
+              sub(/^[ ]*/, "", rest)
+              return length(line) - length(rest)
+            }
+            /^[ ]*postulate[ ]*$/ {
+              in_postulate = 1
+              postulate_indent = indentation($0)
+              next
+            }
+            in_postulate && /^[ ]*$/ { next }
+            in_postulate {
+              current_indent = indentation($0)
+              if (current_indent <= postulate_indent) {
+                in_postulate = 0
+              } else if ($0 ~ /^[ ]*@0[ ]+El[ ]*:/) {
+                found = 1
+              }
+            }
+            END { exit found ? 0 : 1 }
+          ' "$theory"; then
+            echo "::error::Theorem interpretation El must be structurally defined, never postulated"
             exit 1
           fi
 
@@ -298,20 +340,6 @@ jobs:
           rejected = checkAffineFn learnerRuntimeManifest bad
           AGDA
 
-          cat > build/affine-negative/RejectTransitiveHelper.agda <<'AGDA'
-          module RejectTransitiveHelper where
-          open import FullCoupled.CanonicalLearnerMonolith
-
-          hidden : Int -> Int
-          hidden x = x
-
-          helper : Int -> Int
-          helper x = hidden x
-
-          @0 rejected : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-          rejected = checkAffineSuite (quote helper ∷ learnerRuntimeManifest)
-          AGDA
-
           cat > build/affine-negative/RejectTransitiveEntry.agda <<'AGDA'
           module RejectTransitiveEntry where
           open import FullCoupled.CanonicalLearnerMonolith
@@ -336,7 +364,7 @@ jobs:
           fi
           base_root="$(dirname "$base_lib")"
 
-          for fixture in RejectDup RejectHiddenHelper RejectRawDupPrimitive RejectNestedDup RejectTransitiveHelper RejectTransitiveEntry; do
+          for fixture in RejectDup RejectHiddenHelper RejectRawDupPrimitive RejectNestedDup RejectTransitiveEntry; do
             log="build/affine-negative/$fixture.log"
             if nix develop -L .#agda-ci -c agda2hs --disable-backend -i "$base_root" -i . -i build/affine-negative "build/affine-negative/$fixture.agda" >"$log" 2>&1; then
               echo "::error::Affine reflection accepted negative fixture '$fixture'"
