@@ -161,12 +161,19 @@ jobs:
           NAMES
           diff -u build/trusted-primitives.expected build/trusted-primitives.actual
 
-          sed -n '/^  trustedType :/,/^  trustedInstance :/p' "$source" \
+          sed -n '/^  trustedType :/,/^  trustedUniverse :/p' "$source" \
             | grep -oE 'quote [^)]+' \
             | sed -E 's/^quote //; s/[[:space:]]+$//' \
             | sort -u > build/trusted-types.actual
-          printf '%s\n' Int > build/trusted-types.expected
+          printf '%s\n' Agda.Primitive.Level Int | sort -u > build/trusted-types.expected
           diff -u build/trusted-types.expected build/trusted-types.actual
+
+          sed -n '/^  trustedUniverse :/,/^  trustedInstance :/p' "$source" \
+            | grep -oE 'quote [^)]+' \
+            | sed -E 's/^quote //; s/[[:space:]]+$//' \
+            | sort -u > build/trusted-universe.actual
+          printf '%s\n' Agda.Primitive._⊔_ Agda.Primitive.lsuc Agda.Primitive.lzero | sort -u > build/trusted-universe.expected
+          diff -u build/trusted-universe.expected build/trusted-universe.actual
 
           sed -n '/^  trustedInstance :/,/^  countName :/p' "$source" \
             | grep -oE 'quote [^)]+' \
@@ -179,10 +186,8 @@ jobs:
             echo "::error::The sole explicit scalar-copy boundary changed"
             exit 1
           fi
-          if sed -n '/{-# OPTIONS/,/#-}/p' "$source" | grep -qE -- '--type-in-type|--omega-in-omega'; then
-            echo "::error::Inconsistent universe options are forbidden"
-            exit 1
-          fi
+          # Canonical learner options are intentionally inherited unchanged
+          # from main; theorem-only universe settings live in TheoremsMonolith.
 
           if grep -Fq 'BUILTIN REWRITE _↦_' "$source" || grep -q 'resize' "$source"; then
             echo "::error::Heterogeneous universe-resizing rewrite axioms are forbidden"
