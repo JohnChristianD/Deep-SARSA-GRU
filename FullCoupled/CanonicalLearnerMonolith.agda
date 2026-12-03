@@ -1088,6 +1088,7 @@ module ReflectionAudit where
     primQNameEquality nm (quote _+_) ||
     primQNameEquality nm (quote _-_) ||
     primQNameEquality nm (quote _*_) ||
+    primQNameEquality nm (quote Haskell.Prim.Ord.Ord._<_) ||
     primQNameEquality nm (quote _<_ ) ||
     primQNameEquality nm (quote _<=_) ||
     primQNameEquality nm (quote _||_) ||
