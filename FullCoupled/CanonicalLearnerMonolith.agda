@@ -1084,7 +1084,7 @@ module ReflectionAudit where
   trustedPrimitive nm =
     primQNameEquality nm (quote Number.fromNat) ||
     primQNameEquality nm (quote Haskell.Prelude.Num._-_) ||
-    primQNameEquality nm (quote Haskell.Prim.Ord.Ord._<_) ||
+    primQNameEquality nm (quote Haskell.Prelude.Ord._<_) ||
     primQNameEquality nm (quote _+_) ||
     primQNameEquality nm (quote _-_) ||
     primQNameEquality nm (quote _*_) ||
