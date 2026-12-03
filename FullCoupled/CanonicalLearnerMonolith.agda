@@ -1051,17 +1051,17 @@ module ReflectionAudit where
     trustedPrimitive fn ||
     (isCopyBoundary owner && primQNameEquality fn (quote dupInt))
 
+  refsCoveredAll : Name -> List Name -> List Name -> Bool
+  refsCoveredAll _ _ [] = True
+  refsCoveredAll owner manifest (fn ∷ fns) =
+    refAllowed owner manifest fn && refsCoveredAll owner manifest fns
+
   refsCovered : Name -> List Name -> List Name -> Bool
   refsCovered owner manifest refs =
     refsCoveredAll owner manifest refs &&
     (if isCopyBoundary owner
        then natEq (countName (quote dupInt) refs) (suc zero)
        else natEq (countName (quote dupInt) refs) zero)
-
-  refsCoveredAll : Name -> List Name -> List Name -> Bool
-  refsCoveredAll _ _ [] = True
-  refsCoveredAll owner manifest (fn ∷ fns) =
-    refAllowed owner manifest fn && refsCoveredAll owner manifest fns
 
   checkSingleFn : List Name -> Name -> TC (List Occur)
   checkSingleFn manifest fn =
