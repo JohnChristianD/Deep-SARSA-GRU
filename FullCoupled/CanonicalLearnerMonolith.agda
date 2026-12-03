@@ -1373,7 +1373,8 @@ stepModelWithPolicy _ h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cos
 
 @0 learnerRuntimeManifest : List Name
 learnerRuntimeManifest =
-    quote withAffPair
+    quote if_then_else_
+  ∷ quote withAffPair
   ∷ quote withPair
   ∷ quote split2
   ∷ quote hsSelectInt
