@@ -203,10 +203,18 @@ jobs:
           printf '%s\n' Haskell.Prelude.iNumInt Haskell.Prelude.iNumberInt Haskell.Prelude.iOrdInt Haskell.Prelude.iEqInt | sort -u > build/trusted-instances.expected
           diff -u build/trusted-instances.expected build/trusted-instances.actual
 
-          if ! grep -Fq 'isCopyBoundary fn = primQNameEquality fn (quote split2)' "$source"; then
-            echo "::error::The sole explicit scalar-copy boundary changed"
+          if ! grep -Fq 'isScalarSplit fn =' "$source" ||
+             ! grep -Fq 'copyBudget fn =' "$source" ||
+             ! grep -Fq 'natLe (countName (quote dupInt) refs) (copyBudget owner)' "$source"; then
+            echo "::error::The bounded split-family copy contract or its reflected use budget changed"
             exit 1
           fi
+          for entry in 'split2' 'split3' 'split4' 'split5' 'split6' 'split7' 'split8'; do
+            if ! grep -Fq "quote $entry" "$source"; then
+              echo "::error::Scalar split helper '$entry' is missing from the audited source"
+              exit 1
+            fi
+          done
           # Canonical learner options are intentionally inherited unchanged
           # from main; theorem-only universe settings live in TheoremsMonolith.
 
