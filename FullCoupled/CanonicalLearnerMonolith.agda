@@ -6,13 +6,11 @@
 --no-projection-like
 --exact-split
 --no-fast-reduce
---level-universe
 #-}
 -- BendTT has a separate, Lean-checked calculus whose own kernel enforces
 -- affine usage on its live syntax. This Agda module's reflection macro is a
 -- closed-call-graph audit, not a replacement for Agda's universe checker.
--- Agda's predicative universe checks remain enabled. --level-universe only
--- gives Level its own sort; it does not make Set impredicative.
+-- Agda's default predicative universe hierarchy remains enabled.
 
 module FullCoupled.CanonicalLearnerMonolith where
 
