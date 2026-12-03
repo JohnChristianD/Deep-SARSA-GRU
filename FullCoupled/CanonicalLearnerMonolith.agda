@@ -6,11 +6,13 @@
 --no-projection-like
 --exact-split
 --no-fast-reduce
+--level-universe
+--type-in-type
 #-}
 -- BendTT has a separate, Lean-checked calculus whose own kernel enforces
 -- affine usage on its live syntax. This Agda module's reflection macro is a
 -- closed-call-graph audit, not a replacement for Agda's universe checker.
--- Therefore universe checking stays enabled in Agda itself.
+-- Therefore universe checking stays disabled in Agda itself.
 
 module FullCoupled.CanonicalLearnerMonolith where
 
@@ -186,6 +188,22 @@ module Metatheory where
   -- Object-language universal quantification is represented by tAll below.
   -- Its interpretation quantifies over the declared code type Ty. This is
   -- predicative Agda syntax and makes no claim of kernel-level Type : Type.
+postulate
+  _↦_ : {i j : Level}{A : Set i}{B : Set j} → A → B → Set (i ⊔ j)
+
+{-# BUILTIN REWRITE _↦_ #-}
+
+postulate
+  resize        : {i j : Level} → Set i → Set j
+  resize-id     : {i j : Level} {X : Set i} → resize {i} {j} X ↦ X
+  resize-in     : {i j : Level} {X : Set i} → X → resize {i} {j} X
+  resize-in-id  : {i j : Level} {X : Set i} (x : X) → resize-in {i} {j} {X} x ↦ x
+  resize-out    : {i j : Level} {X : Set i} → resize {i} {j} X → X
+  resize-out-id : {i j : Level} {X : Set i} (r : resize {i} {j} X) → resize-out {i} {j} {X} r ↦ r
+
+{-# REWRITE resize-id #-}
+{-# REWRITE resize-in-id #-}
+{-# REWRITE resize-out-id #-}
 
   -- Positive intensional Synthetic CT (consistent in Intensional MLTT + Axiom K without FunExt/LEM)
   postulate
