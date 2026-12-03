@@ -97,6 +97,116 @@ jobs:
           grep -Fq 'split3 (wx0 + h)' <<<"$body"
           grep -Fq 'cNxt3 hNxtC' <<<"$body"
 
+      - name: Pin certified derived scalar split combinators
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=FullCoupled/CanonicalLearnerMonolith.agda
+          sed -n '/^split2 :/,/^splitBool2 :/p' "$source" | sed '$d' > build/split-runtime.actual
+          cat > build/split-runtime.expected <<'AGDA'
+          split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
+          split2 x k = withPair (dupInt x) k
+
+          split3 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
+          split3 x k =
+            split2 x (\ x0 x12 ->
+              split2 x12 (\ x1 x2 -> k x0 x1 x2))
+
+          split4 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> a) -> a
+          split4 x k =
+            split2 x (\ x01 x23 ->
+              split2 x01 (\ x0 x1 ->
+                split2 x23 (\ x2 x3 -> k x0 x1 x2 x3)))
+
+          split5 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> a) -> a
+          split5 x k =
+            split2 x (\ x01 x24 ->
+              split2 x01 (\ x0 x1 ->
+                split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
+
+          split6 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+          split6 x k =
+            split2 x (\ x02 x35 ->
+              split3 x02 (\ x0 x1 x2 ->
+                split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
+
+          split7 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+          split7 x k =
+            split2 x (\ x02 x36 ->
+              split3 x02 (\ x0 x1 x2 ->
+                split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
+
+          split8 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+          split8 x k =
+            split2 x (\ x03 x47 ->
+              split4 x03 (\ x0 x1 x2 x3 ->
+                split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
+
+          AGDA
+          diff -u build/split-runtime.expected build/split-runtime.actual
+
+          sed -n '/^@0 split2Spec :/,/^@0 endoLeftId :/p' "$source" | sed '$d' > build/split-laws.actual
+          cat > build/split-laws.expected <<'AGDA'
+          @0 split2Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> a) -> split2 x k ≡ k x x
+          split2Spec x k = eqSubst (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
+
+          @0 split3Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> Int -> a) -> split3 x k ≡ k x x x
+          split3Spec x k =
+            eqTrans
+              (split2Spec x (\ x0 x12 -> split2 x12 (\ x1 x2 -> k x0 x1 x2)))
+              (split2Spec x (\ x1 x2 -> k x x1 x2))
+
+          @0 split4Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> a) -> split4 x k ≡ k x x x x
+          split4Spec x k =
+            eqTrans
+              (split2Spec x (\ x01 x23 -> split2 x01 (\ x0 x1 -> split2 x23 (\ x2 x3 -> k x0 x1 x2 x3))))
+              (eqTrans
+                (split2Spec x (\ x0 x1 -> split2 x (\ x2 x3 -> k x0 x1 x2 x3)))
+                (split2Spec x (\ x2 x3 -> k x x x2 x3)))
+
+          @0 split5Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> a) -> split5 x k ≡ k x x x x x
+          split5Spec x k =
+            eqTrans
+              (split2Spec x (\ x01 x24 -> split2 x01 (\ x0 x1 -> split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4))))
+              (eqTrans
+                (split2Spec x (\ x0 x1 -> split3 x (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
+                (split3Spec x (\ x2 x3 x4 -> k x x x2 x3 x4)))
+
+          @0 split6Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> Int -> a) -> split6 x k ≡ k x x x x x x
+          split6Spec x k =
+            eqTrans
+              (split2Spec x (\ x02 x35 -> split3 x02 (\ x0 x1 x2 -> split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5))))
+              (eqTrans
+                (split3Spec x (\ x0 x1 x2 -> split3 x (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
+                (split3Spec x (\ x3 x4 x5 -> k x x x x3 x4 x5)))
+
+          @0 split7Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> split7 x k ≡ k x x x x x x x
+          split7Spec x k =
+            eqTrans
+              (split2Spec x (\ x02 x36 -> split3 x02 (\ x0 x1 x2 -> split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6))))
+              (eqTrans
+                (split3Spec x (\ x0 x1 x2 -> split4 x (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
+                (split4Spec x (\ x3 x4 x5 x6 -> k x x x x3 x4 x5 x6)))
+
+          @0 split8Spec : ∀ {a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> split8 x k ≡ k x x x x x x x x
+          split8Spec x k =
+            eqTrans
+              (split2Spec x (\ x03 x47 -> split4 x03 (\ x0 x1 x2 x3 -> split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7))))
+              (eqTrans
+                (split4Spec x (\ x0 x1 x2 x3 -> split4 x (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
+                (split4Spec x (\ x4 x5 x6 x7 -> k x x x x x4 x5 x6 x7)))
+          AGDA
+          diff -u build/split-laws.expected build/split-laws.actual
+
+          if ! grep -Fq 'isCopyBoundary fn = primQNameEquality fn (quote split2)' "$source"; then
+            echo "::error::Only split2 may call the primitive dupInt copy boundary"
+            exit 1
+          fi
+          if ! grep -Fq 'isDerivedSplit fn =' "$source"; then
+            echo "::error::Derived split checker whitelist is missing"
+            exit 1
+          fi
+
       - name: Pin the audited Agda2HS foreign boundary
         shell: bash
         run: |
