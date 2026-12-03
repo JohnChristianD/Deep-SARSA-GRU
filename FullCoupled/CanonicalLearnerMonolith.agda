@@ -979,9 +979,14 @@ module ReflectionAudit where
     -- withPair's hidden type argument is erased by extraction. Locate its
     -- explicit pair argument, then audit the continuation and every remaining
     -- runtime argument normally.
-    auditCopyPairSpine (arg info term ∷ es) with isVisibleArg info
+    auditCopyPairSpine (arg info term ∷ es) with isRuntimeArg info
     ... | False = auditCopyPairSpine es
-    ... | True =
+    ... | True with isVisibleArg info
+    ...   | False =
+      let (c1 , ok1) = auditTermVec False term
+          (c2 , ok2) = auditCopyPairSpine es
+      in (vecAdd c1 c2 , ok1 && ok2)
+    ...   | True =
       let (c1 , ok1) = auditCopyArgument term
           (c2 , ok2) = auditElimsVec False es
       in (vecAdd c1 c2 , ok1 && ok2)
