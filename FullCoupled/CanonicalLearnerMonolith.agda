@@ -49,7 +49,9 @@ postulate
   hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
-  hsSelectInt : Bool -> Int -> Int -> Int
+  hsAndInt : Int -> Int -> Int
+  hsOrInt : Int -> Int -> Int
+  hsComplementInt : Int -> Int
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
 
@@ -60,7 +62,9 @@ postulate
 {-# COMPILE AGDA2HS hsBangApp existing-class #-}
 {-# COMPILE AGDA2HS hsSeq     existing-class #-}
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
-{-# COMPILE AGDA2HS hsSelectInt existing-class #-}
+{-# COMPILE AGDA2HS hsAndInt existing-class #-}
+{-# COMPILE AGDA2HS hsOrInt existing-class #-}
+{-# COMPILE AGDA2HS hsComplementInt existing-class #-}
 
 {-# FOREIGN AGDA2HS
 hsShiftR :: Int -> Int -> Int
@@ -77,10 +81,12 @@ hsSeq :: a -> b -> b
 hsSeq = RawPrelude.seq
 dupInt :: Int -> (Int, Int)
 dupInt x = (x, x)
-hsSelectInt :: Bool -> Int -> Int -> Int
-hsSelectInt b yes no =
-  let mask = negate (fromEnum b)
-  in (Bits..|.) ((Bits..&.) yes mask) ((Bits..&.) no (Bits.complement mask))
+hsAndInt :: Int -> Int -> Int
+hsAndInt = (Bits..&.)
+hsOrInt :: Int -> Int -> Int
+hsOrInt = (Bits..|.)
+hsComplementInt :: Int -> Int
+hsComplementInt = Bits.complement
 #-}
 
 record AffPair (a b : Set) : Set where
@@ -455,9 +461,18 @@ split8 x k =
     split4 x03 (\ x0 x1 x2 x3 ->
       split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
 
--- Integer absolute value and maximum are expressed in Agda so every
--- reuse is visible to ReflectionAudit. Their only contraction is through
--- the audited split2 boundary; the foreign scalar helpers have been removed.
+-- Scalar selection, absolute value, and maximum are expressed in Agda.
+-- Every reused value passes through the audited split2 copy boundary; the
+-- foreign implementations that duplicated intermediate binders are removed.
+hsSelectInt : Bool -> Int -> Int -> Int
+hsSelectInt b yes no =
+  split2 (if b then 0 - 1 else 0) (\ maskForYes maskForNo ->
+    hsOrInt
+      (hsAndInt yes maskForYes)
+      (hsAndInt no (hsComplementInt maskForNo)))
+
+{-# COMPILE AGDA2HS hsSelectInt #-}
+
 hsAbsInt : Int -> Int
 hsAbsInt x =
   split2 x (\ xForSign xForMagnitude ->
@@ -1032,7 +1047,9 @@ module ReflectionAudit where
     primQNameEquality nm (quote hsRem) ||
     primQNameEquality nm (quote hsBangApp) ||
     primQNameEquality nm (quote hsSeq) ||
-    primQNameEquality nm (quote hsSelectInt)
+    primQNameEquality nm (quote hsAndInt) ||
+    primQNameEquality nm (quote hsOrInt) ||
+    primQNameEquality nm (quote hsComplementInt)
 
   trustedPrimitive : Name -> Bool
   trustedPrimitive nm =
