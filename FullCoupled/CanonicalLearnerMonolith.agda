@@ -947,7 +947,7 @@ module ReflectionAudit where
       in (incAt x ec , ok)
     auditTermVec allowDup (con _ es) = auditElimsVec allowDup es
     auditTermVec allowDup (def f es) =
-      let (ec , ok) = auditElimsVec False es
+      let (ec , ok) = auditElimsVec (allowDup && primQNameEquality f (quote withPair)) es
       in (ec , ok && (not (isForbiddenRawDup f) || allowDup))
     auditTermVec _ (lam _ (reflAbs _ body)) =
       popLam0 (auditTermVec False body)
