@@ -128,6 +128,30 @@ jobs:
           NAMES
           diff -u build/trusted-ffi.expected build/trusted-ffi.actual
 
+          sed -n '/^  trustedPrimitive :/,/^  countName :/p' "$source" \
+            | grep -oE 'quote [^)]+' \
+            | sed -E 's/^quote //; s/[[:space:]]+$//' \
+            | sort -u > build/trusted-primitives.actual
+          cat > build/trusted-primitives.expected <<'NAMES'
+          _&&_
+          _*_
+          _+_
+          _-_
+          _<_
+          _<=_
+          _||_
+          NAMES
+          diff -u build/trusted-primitives.expected build/trusted-primitives.actual
+
+          if ! grep -Fq 'isCopyBoundary fn = primQNameEquality fn (quote split2)' "$source"; then
+            echo "::error::The sole explicit scalar-copy boundary changed"
+            exit 1
+          fi
+          if grep -q -- '--type-in-type\|--omega-in-omega' "$source"; then
+            echo "::error::Inconsistent universe options are forbidden"
+            exit 1
+          fi
+
           if grep -qx 'dupInt' build/trusted-ffi.actual; then
             echo "::error::dupInt must remain outside the general FFI trust list"
             exit 1
