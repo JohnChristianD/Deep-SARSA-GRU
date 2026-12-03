@@ -714,8 +714,9 @@ module ReflectionAudit where
     primQNameEquality nm (quote Agda.Primitive.lsuc) ||
     primQNameEquality nm (quote Agda.Primitive._⊔_)
 
-  -- Agda2HS exposes the canonical Int Num dictionary in reconstructed
-  -- applications; this exact instance is inert metadata for the checked ops.
+  -- Agda2HS reconstructs canonical Int instance dictionaries in runtime
+  -- application spines. Their executable methods come from the base library
+  -- commit pinned in flake.nix; they are not treated as inert metadata.
   trustedInstance : Name -> Bool
   trustedInstance nm =
     primQNameEquality nm (quote Haskell.Prelude.iNumInt) ||
