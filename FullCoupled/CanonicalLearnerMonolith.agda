@@ -89,11 +89,142 @@ hsComplementInt :: Int -> Int
 hsComplementInt = Bits.complement
 #-}
 
--- Shared proof theory lives in TheoremsMonolith. Keep one structural
--- interpretation and one affine MALLP certificate implementation.
-import FullCoupled.TheoremsMonolith as Theorems
-open Theorems using (AffPair; MkAffPair)
-open Theorems.Metatheory public
+-- The learner's affine proof language stays local so reflection checks
+-- the complete target and its proof constructors in one source file.
+module Metatheory where
+
+  @0 eqSym : ∀ {a : Set} {x y : a} -> x ≡ y -> y ≡ x
+  eqSym refl = refl
+
+  @0 eqTrans : ∀ {a : Set} {x y z : a} -> x ≡ y -> y ≡ z -> x ≡ z
+  eqTrans refl q = q
+
+  @0 eqSubst : ∀ {a : Set} (p : a -> Set) {x y : a} -> x ≡ y -> p x -> p y
+  eqSubst _ refl px = px
+
+  record Exists (dom : Set) (pred : dom -> Set) : Set where
+    no-eta-equality
+    constructor witness
+    field
+      val : dom
+      prf : pred val
+
+  data Polarity : Set where
+    pos : Polarity
+    neg : Polarity
+
+  infixr 7 _⊗_ _⊕_ _&_ _⅋_
+  infix  8 ↑_ ↓_ ¬⁺_ ¬⁻_
+
+  data 𝕋 : Polarity -> Set where
+    _⊗_       : 𝕋 pos -> 𝕋 pos -> 𝕋 pos
+    _⊕_       : 𝕋 pos -> 𝕋 pos -> 𝕋 pos
+    _&_       : 𝕋 neg -> 𝕋 neg -> 𝕋 neg
+    _⅋_       : 𝕋 neg -> 𝕋 neg -> 𝕋 neg
+    𝟙         : 𝕋 pos
+    𝟘         : 𝕋 pos
+    linTop    : 𝕋 neg
+    linBottom : 𝕋 neg
+    ↑_        : 𝕋 pos -> 𝕋 neg
+    ↓_        : 𝕋 neg -> 𝕋 pos
+    ¬⁺_       : 𝕋 pos -> 𝕋 pos
+    ¬⁻_       : 𝕋 neg -> 𝕋 neg
+
+  infix 9 ○_ ●_
+
+  data T : Set where
+    ○_ : ∀ {p} -> 𝕋 p -> T
+    ●_ : ∀ {p} -> 𝕋 p -> T
+
+  infix 5 :-_
+
+  data J : Set where
+    :-_ : T -> J
+    #   : J
+
+  data Occur : Set where
+    ■ : Occur
+    □ : Occur
+
+  data SplitOcc : Occur -> Occur -> Occur -> Set where
+    spLR : SplitOcc ■ □ ■
+    spRL : SplitOcc □ ■ ■
+    sp00 : SplitOcc □ □ □
+
+  infixl 6 _∷ᶜ_
+
+  data Ctx : Set where
+    ε    : Ctx
+    _∷ᶜ_ : Ctx -> (T × Occur) -> Ctx
+
+  allZero : Ctx -> Ctx
+  allZero ε              = ε
+  allZero (g ∷ᶜ (t , _)) = allZero g ∷ᶜ (t , □)
+
+  data _∋_ : Ctx -> T -> Set where
+    zVar : ∀ {g t u} -> (g ∷ᶜ (t , u)) ∋ t
+    sVar : ∀ {g t x u} -> g ∋ t -> (g ∷ᶜ (x , u)) ∋ t
+
+  markVar : ∀ {g t} -> g ∋ t -> Ctx
+  markVar (zVar {g} {t})    = allZero g ∷ᶜ (t , ■)
+  markVar (sVar {x = x} ix) = markVar ix ∷ᶜ (x , □)
+
+  data _⊎_≅_ : Ctx -> Ctx -> Ctx -> Set where
+    spNil  : ε ⊎ ε ≅ ε
+    spCons : ∀ {g1 g2 g3 t u1 u2 u3} -> g1 ⊎ g2 ≅ g3 -> SplitOcc u1 u2 u3 ->
+             (g1 ∷ᶜ (t , u1)) ⊎ (g2 ∷ᶜ (t , u2)) ≅ (g3 ∷ᶜ (t , u3))
+
+  infix 4 _⊢_
+
+  data _⊢_ : Ctx -> J -> Set where
+    var        : ∀ {g t} (ix : g ∋ t) -> markVar ix ⊢ :- t
+    _·_        : ∀ {g1 g2 g3 p} {a : 𝕋 p} -> g1 ⊢ :- (● a) -> g2 ⊢ :- (○ a) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ #
+    affineDrop : ∀ {g j t} -> g ⊢ j -> (g ∷ᶜ (t , □)) ⊢ j
+    ⊢𝟙         : ε ⊢ :- (○ 𝟙)
+    ⊢linTop    : ∀ {g} -> g ⊢ :- (● linTop)
+    ⊢⊗         : ∀ {g1 g2 g3} {a b : 𝕋 pos} -> g1 ⊢ :- (○ a) -> g2 ⊢ :- (○ b) -> g1 ⊎ g2 ≅ g3 -> g3 ⊢ :- (○ (a ⊗ b))
+    ⊢⊕₁        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ a) -> g ⊢ :- (○ (a ⊕ b))
+    ⊢⊕₂        : ∀ {g} {a b : 𝕋 pos} -> g ⊢ :- (○ b) -> g ⊢ :- (○ (a ⊕ b))
+    ⊢&         : ∀ {g} {a b : 𝕋 neg} -> g ⊢ :- (● a) -> g ⊢ :- (● b) -> g ⊢ :- (● (a & b))
+    ⊢⅋         : ∀ {g} {a b : 𝕋 neg} -> ((g ∷ᶜ (○ (↓ a) , ■)) ∷ᶜ (○ (↓ b) , ■)) ⊢ # -> g ⊢ :- (● (a ⅋ b))
+    ⊢↑         : ∀ {g} {a : 𝕋 pos} -> (g ∷ᶜ (○ a , ■)) ⊢ # -> g ⊢ :- (○ (↑ a))
+    ⊢↓         : ∀ {g} {a : 𝕋 neg} -> (g ∷ᶜ (● a , ■)) ⊢ # -> g ⊢ :- (● (↓ a))
+
+  splitZeroL : (g : Ctx) -> allZero g ⊎ g ≅ g
+  splitZeroL ε              = spNil
+  splitZeroL (g ∷ᶜ (_ , □)) = spCons (splitZeroL g) sp00
+  splitZeroL (g ∷ᶜ (_ , ■)) = spCons (splitZeroL g) spRL
+
+  ctxFromOccs : List Occur -> Ctx
+  ctxFromOccs []       = ε
+  ctxFromOccs (u ∷ us) = ctxFromOccs us ∷ᶜ (○ 𝟙 , u)
+
+  tensorOfOccs : List Occur -> 𝕋 pos
+  tensorOfOccs []       = 𝟙
+  tensorOfOccs (□ ∷ us) = tensorOfOccs us
+  tensorOfOccs (■ ∷ us) = 𝟙 ⊗ tensorOfOccs us
+
+  synthTensorProof : (us : List Occur) -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us)
+  synthTensorProof []       = ⊢𝟙
+  synthTensorProof (□ ∷ us) = affineDrop (synthTensorProof us)
+  synthTensorProof (■ ∷ us) =
+    ⊢⊗ (var (zVar {g = ctxFromOccs us} {t = ○ 𝟙} {u = ■}))
+       (affineDrop (synthTensorProof us))
+       (spCons (splitZeroL (ctxFromOccs us)) spLR)
+
+  mkAffCert : (us : List Occur) -> Exists (List Occur) (\ vs -> ctxFromOccs vs ⊢ :- (○ tensorOfOccs vs))
+  mkAffCert us = witness us (synthTensorProof us)
+
+  @0 optCtx : Ctx
+  @0 optCtx = (ε ∷ᶜ (○ (↓ (↑ 𝟙)) , ■)) ∷ᶜ (● (↑ 𝟙) , □)
+
+  @0 optIx : optCtx ∋ (○ (↓ (↑ 𝟙)))
+  @0 optIx = sVar (zVar {g = ε} {t = ○ (↓ (↑ 𝟙))} {u = ■})
+
+  optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
+  optCert = var optIx
+
+open Metatheory public
 
 -- ============================================================================
 -- PART III. EXECUTABLE AFFINE NEURAL NETWORK & COMBINATOR KERNELS (AGDA2HS)
