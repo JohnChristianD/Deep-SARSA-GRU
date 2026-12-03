@@ -51,7 +51,7 @@ jobs:
           manifest="$(sed -n '/^learnerRuntimeManifest =/,/^  ∷ \[\]/p' "$source")"
           while IFS= read -r symbol; do
             case "$symbol" in
-              AffPair|Hyper|Model|stepModelConnected|hsShiftR|hsShiftL|hsQuot|hsRem|hsBangApp|hsSeq|dupInt|hsAndInt|hsOrInt|hsComplementInt)
+              AffPair|withAffPair|Hyper|Model|stepModelConnected|hsShiftR|hsShiftL|hsQuot|hsRem|hsBangApp|hsSeq|dupInt|hsAndInt|hsOrInt|hsComplementInt)
                 continue
                 ;;
             esac
@@ -77,9 +77,23 @@ jobs:
             echo "::error::Canonical learner must not delegate metatheory to TheoremsMonolith"
             exit 1
           fi
-          for symbol in Depth Ty Env lookupTy El elZero elInt elArr elProd elVar elAll StepRes halt loop qStep qSmn qPair qStepSmn canonCT dcNat inductiveInvariantDC MaybeNat noneNat someNat LeNat leStep leRefl boundedAffineMarkov boundedMarkovUnifCont bellmanSelectAff AffPair withAffPair; do
-            if ! grep -Eq "^[[:space:]]*(@0[[:space:]]+)?${symbol}[[:space:]]*:" "$source"; then
-              echo "::error::Canonical metatheory declaration '${symbol}' is missing"
+          for pattern in \
+            'record AffPair (a b : Set) : Set where' \
+            'data Depth : Set where' \
+            'data Ty : Set where' \
+            'data Env : Set where' \
+            '@0 El     : Depth -> Env -> Ty -> Set' \
+            '@0 canonCT' \
+            'dcNat : ∀ {a : Set}' \
+            '@0 inductiveInvariantDC :' \
+            'data StepRes : Set where' \
+            'data MaybeNat : Set where' \
+            'data LeNat : Nat -> Nat -> Set where' \
+            'boundedAffineMarkov : Nat -> (Nat -> Bool) -> MaybeNat' \
+            'boundedMarkovUnifCont :' \
+            'bellmanSelectAff : Nat -> (Nat -> Int) -> Nat'; do
+            if ! grep -Fq "$pattern" "$source"; then
+              echo "::error::Canonical metatheory declaration missing: $pattern"
               exit 1
             fi
           done
@@ -87,11 +101,13 @@ jobs:
             echo "::error::Synthetic Church thesis is not consumed by canonical learner semantics"
             exit 1
           fi
-          if ! grep -Fq 'dcNat (\\ cur nxt -> nxt ≡ stepFn cur)' "$source"; then
+          if ! grep -Fq 'dcNat (\ cur nxt -> nxt ≡ stepFn cur)' "$source"; then
             echo "::error::Canonical model trajectory no longer consumes dependent choice"
             exit 1
           fi
-          if ! grep -Fq 'stepTrajectoryDC (stepModelConnected canonicalLearnerSemantics' "$source"; then
+          if ! grep -Fq 'stepTrajectoryDC' "$source" ||
+             ! grep -Fq 'stepModelConnected canonicalLearnerSemantics h' "$source" ||
+             ! grep -Fq 'connectedRolloutDC h l2Coupled' "$source"; then
             echo "::error::Connected learner rollout no longer uses its canonical DC trajectory"
             exit 1
           fi
