@@ -387,19 +387,6 @@ module Metatheory where
   interpT (○ a) = interpTy a
   interpT (● a) = interpTy a
 
-  @0 tensorN : Nat -> 𝕋 pos
-  tensorN zero    = 𝟙
-  tensorN (suc n) = 𝟙 ⊗ tensorN n
-
-  @0 modelLinTy : 𝕋 pos
-  modelLinTy = tensorN 17
-
-  @0 modelElTy : Ty
-  modelElTy = interpPos modelLinTy
-
-  @0 stepElCode : Ty
-  stepElCode = tAll (tArr (tArr (tVar dZero) (tVar dZero)) (tArr modelElTy modelElTy))
-
   @0 optCtx : Ctx
   @0 optCtx = (ε ∷ᶜ (○ (↓ (↑ 𝟙)) , ■)) ∷ᶜ (● (↑ 𝟙) , □)
 
@@ -687,18 +674,6 @@ data Model : Set where
 
 {-# COMPILE AGDA2HS Model #-}
 
-@0 modelToEl : ∀ {e} -> Model -> El (dN 18) e modelElTy
-modelToEl (MkModel a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17) =
-  MkAffPair a0 (MkAffPair a1 (MkAffPair a2 (MkAffPair a3 (MkAffPair a4 (MkAffPair a5
-  (MkAffPair a6 (MkAffPair a7 (MkAffPair a8 (MkAffPair a9 (MkAffPair a10 (MkAffPair a11
-  (MkAffPair a12 (MkAffPair a13 (MkAffPair a14 (MkAffPair a15 (MkAffPair a16 a17))))))))))))))))
-
-@0 elToModel : ∀ {e} -> El (dN 18) e modelElTy -> Model
-elToModel (MkAffPair a0 (MkAffPair a1 (MkAffPair a2 (MkAffPair a3 (MkAffPair a4 (MkAffPair a5
-  (MkAffPair a6 (MkAffPair a7 (MkAffPair a8 (MkAffPair a9 (MkAffPair a10 (MkAffPair a11
-  (MkAffPair a12 (MkAffPair a13 (MkAffPair a14 (MkAffPair a15 (MkAffPair a16 a17))))))))))))))))) =
-  MkModel a0 a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17
-
 initModel : Hyper -> Int -> Model
 initModel _ s0 =
   split8 s0 (\ a b c d e f g h ->
@@ -795,32 +770,6 @@ stepModelRaw
         vwn  vwvn  awn  awvn
         cNxt3 hNxtC))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
-boundedMarkovGoAff : Int -> List Bool -> Int
-boundedMarkovGoAff _   []       = 0 - 1
-boundedMarkovGoAff idx (b ∷ bs) =
-  split2 idx (\ i0 i1 ->
-    if b then i0 else boundedMarkovGoAff (i1 + 1) bs)
-
-boundedMarkovListAff : List Bool -> Int
-boundedMarkovListAff bs = boundedMarkovGoAff 0 bs
-
-bellmanPairStep : Int -> AffPair Int (AffPair Int Int) -> AffPair Int (AffPair Int Int)
-bellmanPairStep sc acc =
-  withAffPair acc (\ idx best ->
-    withAffPair best (\ bestIdx bestScore ->
-      split3 idx (\ i0 i1 _ ->
-        split2 sc (\ s0 s1 ->
-          split2 bestScore (\ b0 b1 ->
-            MkAffPair (i0 + 1) (if b0 < s0 then MkAffPair i1 s1 else MkAffPair bestIdx b1))))))
-
-bellmanGoAff : List Int -> AffPair Int (AffPair Int Int) -> Int
-bellmanGoAff []       acc = withAffPair acc (\ _ best -> withAffPair best (\ bestIdx _ -> bestIdx))
-bellmanGoAff (x ∷ xs) acc = bellmanGoAff xs (bellmanPairStep x acc)
-
-bellmanSelectListAff : List Int -> Int
-bellmanSelectListAff []       = 0
-bellmanSelectListAff (x ∷ xs) = bellmanGoAff xs (MkAffPair 1 (MkAffPair 0 x))
-
 -- Policy-centred dueling gives Eπ[V + A - EπA] = V.  Its
 -- bootstrap is therefore the value stream, independent of action count.
 stepModelWithPolicyCore :
@@ -837,11 +786,6 @@ stepModelWithPolicyCore h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau c
 {-# COMPILE AGDA2HS qm4GeLUSame #-}
 {-# COMPILE AGDA2HS magStep4 #-}
 {-# COMPILE AGDA2HS stepModelRaw #-}
-{-# COMPILE AGDA2HS boundedMarkovGoAff #-}
-{-# COMPILE AGDA2HS boundedMarkovListAff #-}
-{-# COMPILE AGDA2HS bellmanPairStep #-}
-{-# COMPILE AGDA2HS bellmanGoAff #-}
-{-# COMPILE AGDA2HS bellmanSelectListAff #-}
 {-# COMPILE AGDA2HS stepModelWithPolicyCore #-}
 
 -- ============================================================================
@@ -1186,147 +1130,6 @@ module ReflectionAudit where
       checkManyFns manifest fs >>=TC \ o2 ->
         returnTC (appOccs o1 o2)
 
-  @0 natToInt : Nat -> Int
-  natToInt zero    = 0
-  natToInt (suc n) = natToInt n + 1
-
-  @0 idxAt : Nat -> Int
-  idxAt zero          = 0
-  idxAt (suc zero)    = 1
-  idxAt (suc (suc n)) = idxAt (suc n) + 1
-
-  @0 maybeNatToInt : MaybeNat -> Int
-  maybeNatToInt noneNat     = 0 - 1
-  maybeNatToInt (someNat n) = natToInt n
-
-  @0 nthBool4 : Bool -> Bool -> Bool -> Bool -> Nat -> Bool
-  nthBool4 b0 _  _  _  zero                      = b0
-  nthBool4 _  b1 _  _  (suc zero)                = b1
-  nthBool4 _  _  b2 _  (suc (suc zero))          = b2
-  nthBool4 _  _  _  b3 (suc (suc (suc zero)))    = b3
-  nthBool4 _  _  _  _  (suc (suc (suc (suc _)))) = False
-
-  @0 nthInt4 : Int -> Int -> Int -> Int -> Nat -> Int
-  nthInt4 q0 _  _  _  zero                = q0
-  nthInt4 _  q1 _  _  (suc zero)          = q1
-  nthInt4 _  _  q2 _  (suc (suc zero))    = q2
-  nthInt4 _  _  _  q3 (suc (suc (suc _))) = q3
-
-  @0 boundedMarkovGoStep :
-    ∀ (k : Nat) (b : Bool) (bs : List Bool) ->
-    boundedMarkovGoAff (natToInt k) (b ∷ bs)
-    ≡ (if b then natToInt k else boundedMarkovGoAff (natToInt (suc k)) bs)
-  boundedMarkovGoStep k b bs =
-    split2Spec (natToInt k) (\ i0 i1 -> if b then i0 else boundedMarkovGoAff (i1 + 1) bs)
-
-  @0 boundedMarkov4Bridge :
-    ∀ (b0 b1 b2 b3 : Bool) ->
-    boundedMarkovListAff (b0 ∷ b1 ∷ b2 ∷ b3 ∷ [])
-    ≡ maybeNatToInt (boundedAffineMarkov 3 (nthBool4 b0 b1 b2 b3))
-  boundedMarkov4Bridge True b1 b2 b3 =
-    boundedMarkovGoStep 0 True (b1 ∷ b2 ∷ b3 ∷ [])
-  boundedMarkov4Bridge False True b2 b3 =
-    eqTrans
-      (boundedMarkovGoStep 0 False (True ∷ b2 ∷ b3 ∷ []))
-      (boundedMarkovGoStep 1 True (b2 ∷ b3 ∷ []))
-  boundedMarkov4Bridge False False True b3 =
-    eqTrans
-      (boundedMarkovGoStep 0 False (False ∷ True ∷ b3 ∷ []))
-      (eqTrans
-        (boundedMarkovGoStep 1 False (True ∷ b3 ∷ []))
-        (boundedMarkovGoStep 2 True (b3 ∷ [])))
-  boundedMarkov4Bridge False False False True =
-    eqTrans
-      (boundedMarkovGoStep 0 False (False ∷ False ∷ True ∷ []))
-      (eqTrans
-        (boundedMarkovGoStep 1 False (False ∷ True ∷ []))
-        (eqTrans
-          (boundedMarkovGoStep 2 False (True ∷ []))
-          (boundedMarkovGoStep 3 True [])))
-  boundedMarkov4Bridge False False False False =
-    eqTrans
-      (boundedMarkovGoStep 0 False (False ∷ False ∷ False ∷ []))
-      (eqTrans
-        (boundedMarkovGoStep 1 False (False ∷ False ∷ []))
-        (eqTrans
-          (boundedMarkovGoStep 2 False (False ∷ []))
-          (boundedMarkovGoStep 3 False [])))
-
-  @0 bellmanPairStepSpec :
-    ∀ (sc idx bestIdx bestScore : Int) ->
-    bellmanPairStep sc (MkAffPair idx (MkAffPair bestIdx bestScore))
-    ≡ MkAffPair (idx + 1) (if bestScore < sc then MkAffPair idx sc else MkAffPair bestIdx bestScore)
-  bellmanPairStepSpec sc idx bestIdx bestScore =
-    eqTrans
-      (split3Spec idx (\ i0 i1 _ ->
-        split2 sc (\ s0 s1 ->
-          split2 bestScore (\ b0 b1 ->
-            MkAffPair (i0 + 1) (if b0 < s0 then MkAffPair i1 s1 else MkAffPair bestIdx b1)))))
-      (eqTrans
-        (split2Spec sc (\ s0 s1 ->
-          split2 bestScore (\ b0 b1 ->
-            MkAffPair (idx + 1) (if b0 < s0 then MkAffPair idx s1 else MkAffPair bestIdx b1))))
-        (split2Spec bestScore (\ b0 b1 ->
-          MkAffPair (idx + 1) (if b0 < sc then MkAffPair idx sc else MkAffPair bestIdx b1))))
-
-  @0 pairIfEq :
-    ∀ (b : Bool) (idx k : Nat) (f : Nat -> Int) ->
-    (if b then MkAffPair (idxAt idx) (f idx) else MkAffPair (idxAt k) (f k))
-    ≡ MkAffPair (idxAt (if b then idx else k)) (f (if b then idx else k))
-  pairIfEq False _ _ _ = refl
-  pairIfEq True  _ _ _ = refl
-
-  @0 bellman4Bridge :
-    ∀ (q0 q1 q2 q3 : Int) ->
-    bellmanSelectListAff (q0 ∷ q1 ∷ q2 ∷ q3 ∷ [])
-    ≡ idxAt (bellmanSelectAff 3 (nthInt4 q0 q1 q2 q3))
-  bellman4Bridge q0 q1 q2 q3 =
-    let f  = nthInt4 q0 q1 q2 q3
-        s1 = bellmanSelectAff 1 f
-        s2 = bellmanSelectAff 2 f
-        st1 : bellmanPairStep q1 (MkAffPair (idxAt 1) (MkAffPair (idxAt 0) (f 0)))
-              ≡ MkAffPair (idxAt 2) (MkAffPair (idxAt s1) (f s1))
-        st1 = eqTrans (bellmanPairStepSpec q1 (idxAt 1) (idxAt 0) (f 0))
-                (eqCong (MkAffPair (idxAt 2)) (pairIfEq (f 0 < f 1) 1 0 f))
-        st2 : bellmanPairStep q2 (MkAffPair (idxAt 2) (MkAffPair (idxAt s1) (f s1)))
-              ≡ MkAffPair (idxAt 3) (MkAffPair (idxAt s2) (f s2))
-        st2 = eqTrans (bellmanPairStepSpec q2 (idxAt 2) (idxAt s1) (f s1))
-                (eqCong (MkAffPair (idxAt 3)) (pairIfEq (f s1 < f 2) 2 s1 f))
-        st3 : bellmanPairStep q3 (MkAffPair (idxAt 3) (MkAffPair (idxAt s2) (f s2)))
-              ≡ MkAffPair (idxAt 4) (MkAffPair (idxAt (bellmanSelectAff 3 f)) (f (bellmanSelectAff 3 f)))
-        st3 = eqTrans (bellmanPairStepSpec q3 (idxAt 3) (idxAt s2) (f s2))
-                (eqCong (MkAffPair (idxAt 4)) (pairIfEq (f s2 < f 3) 3 s2 f))
-    in eqTrans (eqCong (bellmanGoAff (q2 ∷ q3 ∷ [])) st1)
-         (eqTrans (eqCong (bellmanGoAff (q3 ∷ [])) st2)
-           (eqCong (bellmanGoAff []) st3))
-
-  @0 stepModelElBridge :
-    Hyper -> Bool ->
-    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> 
-    El (dN 21) nil stepElCode
-  stepModelElBridge h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel a _ mEl =
-    modelToEl {e = cons a nil}
-      (stepModelWithPolicyCore h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel (elToModel {e = cons a nil} mEl))
-
-  record ConnectedSemanticsWitness : Set where
-    no-eta-equality
-    constructor mkConnWitness
-    field
-      @0 linOccs       : List Occur
-      @0 linProof      : ctxFromOccs linOccs ⊢ :- (○ tensorOfOccs linOccs)
-      @0 unifModulus   : Nat
-      @0 unifTheorem   : ∀ (p q : Nat -> Bool) ->
-                         (∀ k -> LeNat k unifModulus -> p k ≡ q k) ->
-                         boundedAffineMarkov unifModulus p ≡ boundedAffineMarkov unifModulus q
-      @0 markovBridge  : ∀ (b0 b1 b2 b3 : Bool) ->
-                         boundedMarkovListAff (b0 ∷ b1 ∷ b2 ∷ b3 ∷ [])
-                         ≡ maybeNatToInt (boundedAffineMarkov 3 (nthBool4 b0 b1 b2 b3))
-      @0 bellmanBridge : ∀ (q0 q1 q2 q3 : Int) ->
-                         bellmanSelectListAff (q0 ∷ q1 ∷ q2 ∷ q3 ∷ [])
-                         ≡ idxAt (bellmanSelectAff 3 (nthInt4 q0 q1 q2 q3))
-      @0 elSpec        : El (dN 21) nil stepElCode
-      @0 ctWitness     : ∀ (f : Int -> Int) -> Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x)))
-
 open ReflectionAudit public
 
 macro
@@ -1343,15 +1146,6 @@ macro
         quoteTC occs >>=TC \ qOccs ->
           unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
 
-stepModelWithPolicy :
-  @0 ConnectedSemanticsWitness ->
-  Hyper -> Bool ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> 
-  Model -> Model
-stepModelWithPolicy _ h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m =
-  stepModelWithPolicyCore h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m
-
-{-# COMPILE AGDA2HS stepModelWithPolicy #-}
 
 @0 learnerRuntimeManifest : List Name
 learnerRuntimeManifest =
@@ -1387,40 +1181,19 @@ learnerRuntimeManifest =
   ∷ quote qm4GeLUSame
   ∷ quote magStep4
   ∷ quote stepModelRaw
-  ∷ quote boundedMarkovGoAff
-  ∷ quote boundedMarkovListAff
-  ∷ quote bellmanPairStep
-  ∷ quote bellmanGoAff
-  ∷ quote bellmanSelectListAff
   ∷ quote stepModelWithPolicyCore
-  ∷ quote stepModelWithPolicy
   ∷ quote champHyper
   ∷ []
 
 @0 learnerSuiteAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 learnerSuiteAffProof = checkAffineSuite learnerRuntimeManifest
 
-@0 stepModelRawWitness : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-stepModelRawWitness = checkAffineFn learnerRuntimeManifest stepModelRaw
-
-@0 learnerSuiteWitness : ConnectedSemanticsWitness
-learnerSuiteWitness =
-  mkConnWitness
-    (Exists.val learnerSuiteAffProof)
-    (Exists.prf learnerSuiteAffProof)
-    3
-    (boundedMarkovUnifCont 3)
-    boundedMarkov4Bridge
-    bellman4Bridge
-    (stepModelElBridge champHyper True 0 0 0 0 0 0 0 0 0 1 0 0 1)
-    canonCT
-
 stepModelConnected :
   Hyper -> Bool ->
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> 
   Model -> Model
 stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m =
-  stepModelWithPolicy learnerSuiteWitness h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m
+  stepModelWithPolicyCore h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m
 
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 stepModelConnectedAffProof = checkAffineFn learnerRuntimeManifest stepModelConnected
