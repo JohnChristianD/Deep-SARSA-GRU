@@ -144,7 +144,7 @@ jobs:
             | awk '{print $3}' | sort -u > build/existing-class.actual
           diff -u build/trusted-ffi.expected-names build/existing-class.actual
 
-          sed -n '/^  trustedPrimitive :/,/^  countName :/p' "$source" \
+          sed -n '/^  trustedPrimitive :/,/^  trustedType :/p' "$source" \
             | grep -oE 'quote [^)]+' \
             | sed -E 's/^quote //; s/[[:space:]]+$//' \
             | sort -u > build/trusted-primitives.actual
