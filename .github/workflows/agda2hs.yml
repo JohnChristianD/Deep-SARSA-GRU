@@ -64,6 +64,70 @@ jobs:
             fi
           done < <(grep -oE 'COMPILE AGDA2HS [[:alnum:]_]+' "$source" | awk '{print $3}' | sort -u)
 
+      - name: Pin the audited Agda2HS foreign boundary
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=FullCoupled/CanonicalLearnerMonolith.agda
+
+          awk '
+            index($0, "{-# FOREIGN AGDA2HS") == 1 { active=1; print; next }
+            active { print }
+            active && $0 == "#-}" { active=0 }
+          ' "$source" > build/approved-foreign.agda2hs
+
+          cat > build/expected-foreign.agda2hs <<'FFI'
+          {-# FOREIGN AGDA2HS
+          import qualified Data.Bits as Bits
+          import qualified Prelude as RawPrelude
+          #-}
+          {-# FOREIGN AGDA2HS
+          hsShiftR :: Int -> Int -> Int
+          hsShiftR = Bits.shiftR
+          hsShiftL :: Int -> Int -> Int
+          hsShiftL = Bits.shiftL
+          hsQuot :: Int -> Int -> Int
+          hsQuot = Prelude.quot
+          hsRem :: Int -> Int -> Int
+          hsRem = Prelude.rem
+          hsBangApp :: (a -> b) -> a -> b
+          hsBangApp = (RawPrelude.$!)
+          hsSeq :: a -> b -> b
+          hsSeq = RawPrelude.seq
+          dupInt :: Int -> (Int, Int)
+          dupInt x = (x, x)
+          hsAndInt :: Int -> Int -> Int
+          hsAndInt = (Bits..&.)
+          hsOrInt :: Int -> Int -> Int
+          hsOrInt = (Bits..|.)
+          hsComplementInt :: Int -> Int
+          hsComplementInt = Bits.complement
+          #-}
+          FFI
+
+          diff -u build/expected-foreign.agda2hs build/approved-foreign.agda2hs
+
+          sed -n '/^  trustedAxiom :/,/^  trustedPrimitive :/p' "$source" \
+            | grep -oE 'quote [[:alnum:]_]+' \
+            | awk '{print $2}' | sort -u > build/trusted-ffi.actual
+          cat > build/trusted-ffi.expected <<'NAMES'
+          hsAndInt
+          hsBangApp
+          hsComplementInt
+          hsOrInt
+          hsQuot
+          hsRem
+          hsSeq
+          hsShiftL
+          hsShiftR
+          NAMES
+          diff -u build/trusted-ffi.expected build/trusted-ffi.actual
+
+          if grep -q 'quote dupInt' "$source"; then
+            echo "::error::dupInt must remain outside the general FFI trust list"
+            exit 1
+          fi
+
       - name: Typecheck theory module with Agda
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
