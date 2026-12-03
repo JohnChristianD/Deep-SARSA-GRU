@@ -102,7 +102,8 @@ jobs:
         run: |
           set -euo pipefail
           source=FullCoupled/CanonicalLearnerMonolith.agda
-          sed -n '/^split2 :/,/^splitBool2 :/p' "$source" | sed '$d' > build/split-runtime.actual
+          sed -n '/^split2 :/,/^split3 :/p' "$source" | sed '$d' > build/split-runtime.actual
+          sed -n '/^split3 :/,/^-- Scalar selection/p' "$source" | sed '$d' >> build/split-runtime.actual
           cat > build/split-runtime.expected <<'AGDA'
           split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
           split2 x k = withPair (dupInt x) k
