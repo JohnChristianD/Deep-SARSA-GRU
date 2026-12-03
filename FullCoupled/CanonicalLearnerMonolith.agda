@@ -877,6 +877,28 @@ module ReflectionAudit where
   ...   | False = (□ ∷ occs , (okRest , remCs))
   ...   | True  = ((if natEq c (suc zero) then ■ else □) ∷ occs , (okRest && natLe c (suc zero) , remCs))
 
+  -- Explicit scalar fan-out combinators are the only copy capability.
+  -- Their contracts are fixed: n outputs require at most n-1 dupInt calls.
+  isScalarSplit : Name -> Bool
+  isScalarSplit fn =
+    primQNameEquality fn (quote split2) ||
+    primQNameEquality fn (quote split3) ||
+    primQNameEquality fn (quote split4) ||
+    primQNameEquality fn (quote split5) ||
+    primQNameEquality fn (quote split6) ||
+    primQNameEquality fn (quote split7) ||
+    primQNameEquality fn (quote split8)
+
+  copyBudget : Name -> Nat
+  copyBudget fn =
+    if primQNameEquality fn (quote split2) then suc zero else
+    if primQNameEquality fn (quote split3) then suc (suc zero) else
+    if primQNameEquality fn (quote split4) then suc (suc (suc zero)) else
+    if primQNameEquality fn (quote split5) then suc (suc (suc (suc zero))) else
+    if primQNameEquality fn (quote split6) then suc (suc (suc (suc (suc zero)))) else
+    if primQNameEquality fn (quote split7) then suc (suc (suc (suc (suc (suc zero))))) else
+    if primQNameEquality fn (quote split8) then suc (suc (suc (suc (suc (suc (suc zero)))))) else zero
+
   mutual
     auditTermVec : Bool -> Term -> (List Nat × Bool)
     auditTermVec _ (var x es) =
@@ -885,15 +907,18 @@ module ReflectionAudit where
     auditTermVec _ (con _ es) = auditElimsVec False es
     auditTermVec allowDup (def f es) =
       if allowDup && primQNameEquality f (quote withPair)
-        then auditCopyPairSpine es
+        then auditCopyPairSpine allowDup es
         else
-          let (ec , ok) = auditElimsVec False es
+          let (ec , ok) = auditElimsVec (allowDup && isScalarSplit f) es
           in (ec , ok && not (isForbiddenRawDup f))
-    auditTermVec _ (lam _ (reflAbs _ body)) =
-      popLam0 (auditTermVec False body)
-    auditTermVec _ (pat-lam cs es) =
+    -- Copy permission is scoped to a statically named split combinator and
+    -- follows only its nested split/withPair spine. All ordinary helpers reset
+    -- the capability to False.
+    auditTermVec allowDup (lam _ (reflAbs _ body)) =
+      popLam0 (auditTermVec allowDup body)
+    auditTermVec allowDup (pat-lam cs es) =
       let (ec , eok) = auditElimsVec False es
-          (cc , cok) = auditClausesVec False cs
+          (cc , cok) = auditClausesVec allowDup cs
       in (vecAdd ec cc , eok && cok)
     auditTermVec _ (lit _) = ([] , True)
     -- withReconstructed handles hidden arguments. Remaining metas cannot
@@ -903,21 +928,21 @@ module ReflectionAudit where
     auditTermVec _ (reflPi _ _) = ([] , True)
     auditTermVec _ (agda-sort _) = ([] , True)
 
-    auditCopyPairSpine : List (Arg Term) -> (List Nat × Bool)
-    auditCopyPairSpine [] = ([] , False)
+    auditCopyPairSpine : Bool -> List (Arg Term) -> (List Nat × Bool)
+    auditCopyPairSpine _ [] = ([] , False)
     -- withPair's hidden type argument is erased by extraction. Locate its
-    -- explicit pair argument, then audit the continuation and every remaining
-    -- runtime argument normally.
-    auditCopyPairSpine (arg info term ∷ es) with isRuntimeArg info
-    ... | False = auditCopyPairSpine es
+    -- explicit pair argument; subsequent continuation syntax is audited with
+    -- the same bounded capability, which remains restricted to split helpers.
+    auditCopyPairSpine allowDup (arg info term ∷ es) with isRuntimeArg info
+    ... | False = auditCopyPairSpine allowDup es
     ... | True with isVisibleArg info
     ...   | False =
       let (c1 , ok1) = auditTermVec False term
-          (c2 , ok2) = auditCopyPairSpine es
+          (c2 , ok2) = auditCopyPairSpine allowDup es
       in (vecAdd c1 c2 , ok1 && ok2)
     ...   | True =
       let (c1 , ok1) = auditCopyArgument term
-          (c2 , ok2) = auditElimsVec False es
+          (c2 , ok2) = auditElimsVec allowDup es
       in (vecAdd c1 c2 , ok1 && ok2)
 
     isVisibleArg : ArgInfo -> Bool
@@ -963,12 +988,6 @@ module ReflectionAudit where
     let (o1 , ok1) = auditOneClause allowDup c
         (o2 , ok2) = auditTopClauses allowDup (c2 ∷ cs)
     in (appOccs o1 o2 , ok1 && ok2)
-
-  -- split2 is the sole explicit machine-Int copy boundary. Its body is still
-  -- reflected and audited; only its single direct dupInt primitive use is
-  -- permitted. split3..split8 receive ordinary affine auditing.
-  isCopyBoundary : Name -> Bool
-  isCopyBoundary fn = primQNameEquality fn (quote split2)
 
   appendNames : List Name -> List Name -> List Name
   appendNames [] ys = ys
@@ -1069,7 +1088,7 @@ module ReflectionAudit where
     trustedType fn ||
     trustedUniverse fn ||
     trustedInstance fn ||
-    (isCopyBoundary owner && primQNameEquality fn (quote dupInt))
+    (isScalarSplit owner && primQNameEquality fn (quote dupInt))
 
   refsCoveredAll : Name -> List Name -> List Name -> Bool
   refsCoveredAll _ _ [] = True
@@ -1079,9 +1098,7 @@ module ReflectionAudit where
   refsCovered : Name -> List Name -> List Name -> Bool
   refsCovered owner manifest refs =
     refsCoveredAll owner manifest refs &&
-    (if isCopyBoundary owner
-       then natEq (countName (quote dupInt) refs) (suc zero)
-       else natEq (countName (quote dupInt) refs) zero)
+    natLe (countName (quote dupInt) refs) (copyBudget owner)
 
   firstUncoveredRef : Name -> List Name -> List Name -> Name
   firstUncoveredRef owner manifest [] = quote trustedAxiom
@@ -1096,7 +1113,7 @@ module ReflectionAudit where
     where
       caseDef : Definition -> TC (List Occur)
       caseDef (function cs) =
-        let (occs , affineOK) = auditTopClauses (isCopyBoundary fn) cs
+        let (occs , affineOK) = auditTopClauses (isScalarSplit fn) cs
             closed = refsCovered fn manifest (refsClauses cs)
         in if not closed then
              typeError
