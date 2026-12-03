@@ -6,12 +6,11 @@
 --no-projection-like
 --exact-split
 --no-fast-reduce
---type-in-type
 #-}
--- BendTT's Lean-checked Type:Type belongs to a distinct calculus with its
--- own globally enforced live/dead affine checks. This module's reflection
--- checker audits a closed runtime call graph; it does replaces Agda's
--- universe checker via Reflection
+-- BendTT has a separate, Lean-checked calculus whose own kernel enforces
+-- affine usage on its live syntax. This Agda module's reflection macro is a
+-- closed-call-graph audit, not a replacement for Agda's universe checker.
+-- Therefore universe checking stays enabled in Agda itself.
 
 module FullCoupled.CanonicalLearnerMonolith where
 
