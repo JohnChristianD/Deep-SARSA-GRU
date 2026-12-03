@@ -54,7 +54,7 @@ jobs:
           manifest="$(sed -n '/^learnerRuntimeManifest =/,/^  ∷ \[\]/p' "$source")"
           while IFS= read -r symbol; do
             case "$symbol" in
-              AffPair|Hyper|Model|hsShiftR|hsShiftL|hsQuot|hsRem|hsBangApp|hsSeq|dupInt|hsAndInt|hsOrInt|hsComplementInt)
+              AffPair|Hyper|Model|stepModelConnected|hsShiftR|hsShiftL|hsQuot|hsRem|hsBangApp|hsSeq|dupInt|hsAndInt|hsOrInt|hsComplementInt)
                 continue
                 ;;
             esac
@@ -63,6 +63,11 @@ jobs:
               exit 1
             fi
           done < <(grep -oE 'COMPILE AGDA2HS [[:alnum:]_]+' "$source" | awk '{print $3}' | sort -u)
+
+          if ! grep -Fq 'stepModelConnectedAffProof = checkAffineFn learnerRuntimeManifest stepModelConnected' "$source"; then
+            echo "::error::Connected entrypoint lost its explicit reflected affine check"
+            exit 1
+          fi
 
       - name: Pin the audited Agda2HS foreign boundary
         shell: bash
