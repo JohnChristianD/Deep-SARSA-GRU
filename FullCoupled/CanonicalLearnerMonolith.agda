@@ -821,13 +821,6 @@ bellmanSelectListAff : List Int -> Int
 bellmanSelectListAff []       = 0
 bellmanSelectListAff (x ∷ xs) = bellmanGoAff xs (MkAffPair 1 (MkAffPair 0 x))
 
-rolloutListAff : List (Model -> Model) -> Model -> Model
-rolloutListAff []       m = memptyEndo m
-rolloutListAff (f ∷ fs) m = mappendEndo (rolloutListAff fs) f m
-
-rollout3Aff : (Model -> Model) -> (Model -> Model) -> (Model -> Model) -> Model -> Model
-rollout3Aff f0 f1 f2 m = rolloutListAff (f0 ∷ f1 ∷ f2 ∷ []) m
-
 -- Policy-centred dueling gives Eπ[V + A - EπA] = V.  Its
 -- bootstrap is therefore the value stream, independent of action count.
 stepModelWithPolicyCore :
@@ -849,8 +842,6 @@ stepModelWithPolicyCore h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau c
 {-# COMPILE AGDA2HS bellmanPairStep #-}
 {-# COMPILE AGDA2HS bellmanGoAff #-}
 {-# COMPILE AGDA2HS bellmanSelectListAff #-}
-{-# COMPILE AGDA2HS rolloutListAff #-}
-{-# COMPILE AGDA2HS rollout3Aff #-}
 {-# COMPILE AGDA2HS stepModelWithPolicyCore #-}
 
 -- ============================================================================
@@ -1401,8 +1392,6 @@ learnerRuntimeManifest =
   ∷ quote bellmanPairStep
   ∷ quote bellmanGoAff
   ∷ quote bellmanSelectListAff
-  ∷ quote rolloutListAff
-  ∷ quote rollout3Aff
   ∷ quote stepModelWithPolicyCore
   ∷ quote stepModelWithPolicy
   ∷ quote champHyper
