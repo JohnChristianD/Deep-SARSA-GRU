@@ -76,7 +76,7 @@ jobs:
 
           # The live action-agnostic learner must not retain the disconnected
           # four-action demo path or unconsumed rollout examples.
-          for symbol in boundedMarkovGoAff boundedMarkovListAff bellmanPairStep bellmanGoAff bellmanSelectListAff rolloutListAff rollout3Aff natToInt idxAt maybeNatToInt nthBool4 nthInt4 boundedMarkovGoStep boundedMarkov4Bridge bellmanPairStepSpec pairIfEq bellman4Bridge stepModelElBridge ConnectedSemanticsWitness learnerSuiteWitness stepModelWithPolicy stepModelWithPolicyCore memptyEndo mappendEndo splitBool2 splitBool4 learnerSuiteAffProof checkAffineSuite dcNat inductiveInvariantDC stepTrajectoryDC connectedRolloutDC connectedTailStableDC StepRes qStep qSmn qPair qStepSmn canonCT MaybeNat LeNat leStep leRefl boundedAffineMarkov congIfBool boundedMarkovUnifCont bellmanSelectAff; do
+          for symbol in boundedMarkovGoAff boundedMarkovListAff bellmanPairStep bellmanGoAff bellmanSelectListAff rolloutListAff rollout3Aff natToInt idxAt maybeNatToInt nthBool4 nthInt4 boundedMarkovGoStep boundedMarkov4Bridge bellmanPairStepSpec pairIfEq bellman4Bridge stepModelElBridge ConnectedSemanticsWitness learnerSuiteWitness stepModelWithPolicy stepModelWithPolicyCore memptyEndo mappendEndo splitBool2 splitBool4 learnerSuiteAffProof checkAffineSuite dcNat inductiveInvariantDC stepTrajectoryDC connectedRolloutDC connectedTailStableDC StepRes qStep qSmn qPair qStepSmn canonCT MaybeNat LeNat leStep leRefl boundedAffineMarkov congIfBool boundedMarkovUnifCont bellmanSelectAff width nQuant horizon lnEps ts5Pct tempSh invVel withAffPair; do
             if grep -Eq "^[[:space:]]*(@0[[:space:]]+)?${symbol}[[:space:]]*:" "$source"; then
               echo "::error::Unconsumed/action-count-specific helper '${symbol}' remains"
               exit 1
@@ -92,7 +92,7 @@ jobs:
         run: |
           set -euo pipefail
           source=FullCoupled/CanonicalLearnerMonolith.agda
-          body="$(sed -n '/^stepModelRaw :/,/^-- Policy-centred dueling/p' "$source")"
+          body="$(sed -n '/^stepModelRaw :/,/^-- The live entrypoint uses a value-only bootstrap/p' "$source")"
           grep -Fq '(MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c h)' <<<"$body"
           grep -Fq 'split3 (wx0 + h)' <<<"$body"
           grep -Fq 'cNxt3 hNxtC' <<<"$body"
