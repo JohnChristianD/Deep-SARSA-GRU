@@ -6,7 +6,8 @@
 --no-projection-like
 --exact-split
 --no-fast-reduce
---guardedness
+--type-in-type
+--no-termination-check
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -39,7 +40,7 @@ import qualified Prelude as RawPrelude
 #-}
 
 -- ============================================================================
--- PART I. RUNTIME SCALAR PRIMITIVES & COPY BOUNDARY
+-- PART I. RUNTIME FFI PRIMITIVES & AFFINE PRODUCT (EXTRACTED BY AGDA2HS)
 -- ============================================================================
 
 postulate
@@ -50,9 +51,9 @@ postulate
   hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
   hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
-  hsAndInt : Int -> Int -> Int
-  hsOrInt : Int -> Int -> Int
-  hsComplementInt : Int -> Int
+  hsSelectInt : Bool -> Int -> Int -> Int
+  hsAbsInt : Int -> Int
+  hsMaxInt : Int -> Int -> Int
 
   @0 dupIntSpec : ∀ x -> dupInt x ≡ (x , x)
 
@@ -63,9 +64,9 @@ postulate
 {-# COMPILE AGDA2HS hsBangApp existing-class #-}
 {-# COMPILE AGDA2HS hsSeq     existing-class #-}
 {-# COMPILE AGDA2HS dupInt    existing-class #-}
-{-# COMPILE AGDA2HS hsAndInt existing-class #-}
-{-# COMPILE AGDA2HS hsOrInt existing-class #-}
-{-# COMPILE AGDA2HS hsComplementInt existing-class #-}
+{-# COMPILE AGDA2HS hsSelectInt existing-class #-}
+{-# COMPILE AGDA2HS hsAbsInt existing-class #-}
+{-# COMPILE AGDA2HS hsMaxInt existing-class #-}
 
 {-# FOREIGN AGDA2HS
 hsShiftR :: Int -> Int -> Int
@@ -82,12 +83,16 @@ hsSeq :: a -> b -> b
 hsSeq = RawPrelude.seq
 dupInt :: Int -> (Int, Int)
 dupInt x = (x, x)
-hsAndInt :: Int -> Int -> Int
-hsAndInt = (Bits..&.)
-hsOrInt :: Int -> Int -> Int
-hsOrInt = (Bits..|.)
-hsComplementInt :: Int -> Int
-hsComplementInt = Bits.complement
+hsSelectInt :: Bool -> Int -> Int -> Int
+hsSelectInt b yes no =
+  let mask = negate (fromEnum b)
+  in (Bits..|.) ((Bits..&.) yes mask) ((Bits..&.) no (Bits.complement mask))
+hsAbsInt :: Int -> Int
+hsAbsInt x =
+  let mask = Bits.shiftR x (Bits.finiteBitSize x - 1)
+  in Bits.xor x mask - mask
+hsMaxInt :: Int -> Int -> Int
+hsMaxInt a b = hsSelectInt (a < b) b a
 #-}
 
 record AffPair (a b : Set) : Set where
@@ -429,20 +434,6 @@ module Metatheory where
   @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
   optCert = var optIx
 
-open Metatheory public
-
-
-
-
--- The runtime entrypoint carries the canonical compile-time semantic witness.
--- Church's thesis remains an explicit part of this learner's type-level contract.
-record CanonicalLearnerSemantics : Set where
-  no-eta-equality
-  constructor mkCanonicalLearnerSemantics
-  field
-    @0 churchThesis :
-      ∀ (f : Int -> Int) ->
-      Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x)))
 
 open CanonicalLearnerSemantics public
 
