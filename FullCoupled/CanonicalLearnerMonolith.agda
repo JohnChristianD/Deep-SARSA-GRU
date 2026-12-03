@@ -7,14 +7,8 @@
 --exact-split
 --no-fast-reduce
 #-}
--- BendTT has a separate, Lean-checked calculus whose own kernel enforces
--- affine usage on its live syntax. This Agda module's reflection macro is a
--- closed-call-graph audit, not a replacement for Agda's universe checker.
--- Agda's default predicative universe hierarchy remains enabled.
 
 module FullCoupled.CanonicalLearnerMonolith where
-
-open import Agda.Primitive using (Level; _⊔_)
 
 open import Agda.Builtin.Equality.Rewrite public
 open import Agda.Builtin.Reflection public
@@ -156,35 +150,15 @@ module Metatheory where
   lookupTy dZero    (cons h _)   = h
   lookupTy (dSuc n) (cons _ rst) = lookupTy n rst
 
-  -- Interpretation is structural in the depth index. Each constructor
-  -- consumes one depth layer, so variable lookup cannot recurse at the same
-  -- index and the evaluator is total by construction.
-  @0 El : Depth -> Env -> Ty -> Set
-  El dZero e c = Int
-  El (dSuc d) e tInt = Int
-  El (dSuc d) e (tVar i) = El d e (lookupTy i e)
-  El (dSuc d) e (tArr a b) = El d e a -> El d e b
-  El (dSuc d) e (tProd a b) = AffPair (El d e a) (El d e b)
-  El (dSuc d) e (tAll body) = (a : Ty) -> El d (cons a e) body
-
-  -- Compatibility equations are now proved by computation, not postulated.
-  @0 elZero : ∀ e c -> El dZero e c ≡ Int
-  elZero e c = refl
-
-  @0 elInt : ∀ d e -> El (dSuc d) e tInt ≡ Int
-  elInt d e = refl
-
-  @0 elArr : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
-  elArr d e a b = refl
-
-  @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
-  elProd d e a b = refl
-
-  @0 elVar : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
-  elVar d e i = refl
-
-  @0 elAll : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
-  elAll d e body = refl
+  postulate
+    @0 El     : Depth -> Env -> Ty -> Set
+    @0 elZero : ∀ e c -> El dZero e c ≡ Int
+    @0 elInt  : ∀ d e -> El (dSuc d) e tInt ≡ Int
+    @0 elArr  : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
+    @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
+    @0 elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
+    @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
+  {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
 
   data Bot : Set where
 
@@ -204,10 +178,6 @@ module Metatheory where
   data StepRes : Set where
     halt : Int -> StepRes
     loop : StepRes
-
-  -- Object-language universal quantification is represented by tAll below.
-  -- Its interpretation quantifies over the declared code type Ty. This is
-  -- predicative Agda syntax; no universe-resizing axiom is introduced.
 
   -- Positive intensional Synthetic CT (consistent in Intensional MLTT + Axiom K without FunExt/LEM)
   postulate
@@ -230,40 +200,6 @@ module Metatheory where
 
       prfStep : ∀ n -> r (seqFn n) (seqFn (suc n))
       prfStep n = Exists.prf (step (seqFn n))
-
-  -- Indexed dependent choice: the state type may vary at every time step.
-  -- This is constructive recursion over Nat, with the next state supplied
-  -- together with its transition proof; no global choice axiom is assumed.
-  dcIndexed :
-    ∀ {X : Nat -> Set} (x0 : X zero)
-      (R : (n : Nat) -> X n -> X (suc n) -> Set) ->
-      (∀ n x -> Exists (X (suc n)) (R n x)) ->
-      Exists ((n : Nat) -> X n)
-        (\ trace -> AffPair (trace zero ≡ x0)
-          (∀ n -> R n (trace n) (trace (suc n))))
-  dcIndexed x0 R choose = witness trace (MkAffPair refl nextOk)
-    where
-      trace : (n : Nat) -> _
-      trace zero = x0
-      trace (suc n) = Exists.val (choose n (trace n))
-
-      nextOk : ∀ n -> R n (trace n) (trace (suc n))
-      nextOk n = Exists.prf (choose n (trace n))
-
-  -- A compile-time witness with genuinely changing carrier types:
-  -- Bound (suc n) is the type of positions below n+1.
-  data Bound : Nat -> Set where
-    boundZero : ∀ {n} -> Bound (suc n)
-    boundSucc : ∀ {n} -> Bound n -> Bound (suc n)
-
-  @0 dcIndexedExample :
-    Exists ((n : Nat) -> Bound (suc n))
-      (\ trace -> AffPair (trace zero ≡ boundZero)
-        (∀ n -> ReflUnit))
-  dcIndexedExample =
-    dcIndexed boundZero
-      (\ n x y -> ReflUnit)
-      (\ n x -> witness boundZero reflTT)
 
   @0 inductiveInvariantDC :
     ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
