@@ -529,7 +529,7 @@ split8Spec x k =
     (split2Spec x (\ x03 x47 -> split4 x03 (\ x0 x1 x2 x3 -> split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7))))
     (eqTrans
       (split4Spec x (\ x0 x1 x2 x3 -> split4 x (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
-      (split4Spec x (\ x4 x5 x6 x7 -> k x x x x x x x4 x5 x6 x7)))
+      (split4Spec x (\ x4 x5 x6 x7 -> k x x x x x4 x5 x6 x7)))
 
 @0 endoLeftId : ∀ {a : Set} (f : a -> a) (x : a) -> mappendEndo memptyEndo f x ≡ f x
 endoLeftId _ _ = refl
@@ -974,15 +974,11 @@ module ReflectionAudit where
         (o2 , ok2) = auditTopClauses allowDup (c2 ∷ cs)
     in (appOccs o1 o2 , ok1 && ok2)
 
-  isScalarSplit : Name -> Bool
-  isScalarSplit fn =
-    primQNameEquality fn (quote split2) ||
-    primQNameEquality fn (quote split3) ||
-    primQNameEquality fn (quote split4) ||
-    primQNameEquality fn (quote split5) ||
-    primQNameEquality fn (quote split6) ||
-    primQNameEquality fn (quote split7) ||
-    primQNameEquality fn (quote split8)
+  -- split2 is the sole explicit machine-Int copy boundary. Its body is still
+  -- reflected and audited; only its single direct dupInt primitive use is
+  -- permitted. split3..split8 receive ordinary affine auditing.
+  isCopyBoundary : Name -> Bool
+  isCopyBoundary fn = primQNameEquality fn (quote split2)
 
   appendNames : List Name -> List Name -> List Name
   appendNames [] ys = ys
@@ -1027,7 +1023,6 @@ module ReflectionAudit where
     primQNameEquality nm (quote hsRem) ||
     primQNameEquality nm (quote hsBangApp) ||
     primQNameEquality nm (quote hsSeq) ||
-    primQNameEquality nm (quote dupInt) ||
     primQNameEquality nm (quote hsSelectInt) ||
     primQNameEquality nm (quote hsAbsInt) ||
     primQNameEquality nm (quote hsMaxInt)
@@ -1042,11 +1037,31 @@ module ReflectionAudit where
     primQNameEquality nm (quote _||_) ||
     primQNameEquality nm (quote _&&_)
 
-  refsCovered : List Name -> List Name -> Bool
-  refsCovered manifest [] = True
-  refsCovered manifest (fn ∷ fns) =
-    (nameMember fn manifest || trustedAxiom fn || trustedPrimitive fn) &&
-    refsCovered manifest fns
+  countName : Name -> List Name -> Nat
+  countName _ [] = zero
+  countName target (fn ∷ fns) =
+    natAdd
+      (if primQNameEquality target fn then suc zero else zero)
+      (countName target fns)
+
+  refAllowed : Name -> List Name -> Name -> Bool
+  refAllowed owner manifest fn =
+    nameMember fn manifest ||
+    trustedAxiom fn ||
+    trustedPrimitive fn ||
+    (isCopyBoundary owner && primQNameEquality fn (quote dupInt))
+
+  refsCovered : Name -> List Name -> List Name -> Bool
+  refsCovered owner manifest refs =
+    refsCoveredAll owner manifest refs &&
+    (if isCopyBoundary owner
+       then natEq (countName (quote dupInt) refs) (suc zero)
+       else natEq (countName (quote dupInt) refs) zero)
+
+  refsCoveredAll : Name -> List Name -> List Name -> Bool
+  refsCoveredAll _ _ [] = True
+  refsCoveredAll owner manifest (fn ∷ fns) =
+    refAllowed owner manifest fn && refsCoveredAll owner manifest fns
 
   checkSingleFn : List Name -> Name -> TC (List Occur)
   checkSingleFn manifest fn =
@@ -1055,15 +1070,14 @@ module ReflectionAudit where
     where
       caseDef : Definition -> TC (List Occur)
       caseDef (function cs) =
-        let (occs , affineOK) = auditTopClauses (isScalarSplit fn) cs
-            closed = refsCovered manifest (refsClauses cs)
+        let (occs , affineOK) = auditTopClauses (isCopyBoundary fn) cs
+            closed = refsCovered fn manifest (refsClauses cs)
         in if not closed then
              typeError
                ( strErr "Affine closure violation in "
                ∷ strErr (primShowQName fn)
                ∷ strErr ": reachable function is absent from the closed runtime manifest"
                ∷ [] )
-           else if isScalarSplit fn then returnTC []
            else if not affineOK then
              typeError
                ( strErr "Affine violation in "
@@ -1080,7 +1094,9 @@ module ReflectionAudit where
       caseDef axiom =
         if trustedAxiom fn then returnTC [] else
           typeError (strErr "Untrusted axiom in affine check" ∷ [])
-      caseDef prim-fun = returnTC []
+      caseDef prim-fun =
+        if trustedPrimitive fn then returnTC [] else
+          typeError (strErr "Untrusted primitive in affine check" ∷ [])
 
   checkManyFns : List Name -> List Name -> TC (List Occur)
   checkManyFns _ [] = returnTC []
@@ -1294,6 +1310,8 @@ learnerRuntimeManifest =
   ∷ quote rollout3Aff
   ∷ quote stepModelWithPolicyCore
   ∷ quote stepModelWithPolicy
+  ∷ quote champHyper
+  ∷ quote stepModelConnected
   ∷ []
 
 @0 learnerSuiteAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
