@@ -79,6 +79,16 @@ jobs:
             exit 1
           fi
 
+      - name: Require prior hidden state in recurrent gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=FullCoupled/CanonicalLearnerMonolith.agda
+          body="$(sed -n '/^stepModelRaw :/,/^-- Policy-centred dueling/p' "$source")"
+          grep -Fq '(MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c h)' <<<"$body"
+          grep -Fq 'split3 (wx0 + h)' <<<"$body"
+          grep -Fq 'cNxt3 hNxtC' <<<"$body"
+
       - name: Pin the audited Agda2HS foreign boundary
         shell: bash
         run: |
