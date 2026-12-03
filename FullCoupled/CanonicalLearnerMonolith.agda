@@ -702,7 +702,7 @@ stepModelRaw :
   Model
 stepModelRaw
   (MkHyper q1 sh _ nQuant horizon lrSh betaQ l2KeepQ epsQ lnEps ts5Pct gammaQ munchSh tempSh noisySh)
-  (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c _)
+  (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c h)
   l2Coupled
   x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel =
   splitBool8 l2Coupled (\ lc0 lc1 lc2 lc3 lc4 lc5 lc6 lc7 ->
@@ -719,7 +719,9 @@ stepModelRaw
   split2 x0 (\ x0a x0b ->
   split2 x1 (\ x1a x1b ->
   withPair (whbfPairAff x0a x1a x0b x1b) (\ wx0 wx1 ->
-  split3 wx0 (\ wx0a wx0b wx0c ->
+  -- Tied recurrent injection: previous hidden state joins the shared
+  -- feature stream, so every gate projection depends on h_(t-1).
+  split3 (wx0 + h) (\ wx0a wx0b wx0c ->
   split3 k0 (\ k0a k0b k0c ->
   split3 k1 (\ k1a k1b k1c ->
   split3 wi (\ wia wib wic ->
