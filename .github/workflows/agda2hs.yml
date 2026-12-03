@@ -46,6 +46,24 @@ jobs:
       - name: Enforce README-only documentation
         run: nix flake check -L
 
+      - name: Enforce exhaustive affine runtime manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          source=FullCoupled/CanonicalLearnerMonolith.agda
+          manifest="$(sed -n '/^learnerRuntimeManifest =/,/^  ∷ \[\]/p' "$source")"
+          while IFS= read -r symbol; do
+            case "$symbol" in
+              AffPair|Hyper|Model|hsShiftR|hsShiftL|hsQuot|hsRem|hsBangApp|hsSeq|dupInt|hsSelectInt)
+                continue
+                ;;
+            esac
+            if ! grep -Eq "quote[[:space:]]+$symbol([[:space:]]|$)" <<<"$manifest"; then
+              echo "::error::Compiled runtime symbol '$symbol' is absent from learnerRuntimeManifest"
+              exit 1
+            fi
+          done < <(grep -oE 'COMPILE AGDA2HS [[:alnum:]_]+' "$source" | awk '{print $3}' | sort -u)
+
       - name: Typecheck theory module with Agda
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
@@ -55,6 +73,62 @@ jobs:
         env:
           XDG_CACHE_HOME: ${{ github.workspace }}/.cache
         run: nix develop -L .#agda-ci -c agda2hs FullCoupled/CanonicalLearnerMonolith.agda -o build/agda2hs
+
+      - name: Prove affine checker rejects contractions and manifest escapes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/affine-negative
+
+          cat > build/affine-negative/RejectDup.agda <<'AGDA'
+          module RejectDup where
+          open import FullCoupled.CanonicalLearnerMonolith
+
+          bad : Int -> Int
+          bad x = x + x
+
+          @0 rejected : Exists (List Occur) (\\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+          rejected = checkAffineFn learnerRuntimeManifest bad
+          AGDA
+
+          cat > build/affine-negative/RejectHiddenHelper.agda <<'AGDA'
+          module RejectHiddenHelper where
+          open import FullCoupled.CanonicalLearnerMonolith
+
+          helper : Int -> Int
+          helper x = x
+
+          bad : Int -> Int
+          bad x = helper x
+
+          @0 rejected : Exists (List Occur) (\\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+          rejected = checkAffineFn learnerRuntimeManifest bad
+          AGDA
+
+          cat > build/affine-negative/RejectRawDupPrimitive.agda <<'AGDA'
+          module RejectRawDupPrimitive where
+          open import FullCoupled.CanonicalLearnerMonolith
+
+          bad : Int -> Int
+          bad x = withPair (dupInt x) (\\ a b -> a + b)
+
+          @0 rejected : Exists (List Occur) (\\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+          rejected = checkAffineFn learnerRuntimeManifest bad
+          AGDA
+
+          for fixture in RejectDup RejectHiddenHelper RejectRawDupPrimitive; do
+            log="build/affine-negative/$fixture.log"
+            if nix develop -L .#agda-ci -c agda -i . -i build/affine-negative "build/affine-negative/$fixture.agda" >"$log" 2>&1; then
+              echo "::error::Affine reflection accepted negative fixture '$fixture'"
+              cat "$log"
+              exit 1
+            fi
+            if ! grep -Eq 'Affine violation in|Affine closure violation in' "$log"; then
+              echo "::error::Negative fixture '$fixture' failed for an unrelated reason"
+              cat "$log"
+              exit 1
+            fi
+          done
 
       - name: Typecheck extracted Haskell with GHC
         run: nix develop -L .#agda-ci -c ghc -fno-code -fforce-recomp -i./build/agda2hs -odir build/ghc -hidir build/ghc build/agda2hs/FullCoupled/CanonicalLearnerMonolith.hs
