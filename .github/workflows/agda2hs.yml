@@ -123,7 +123,7 @@ jobs:
           NAMES
           diff -u build/trusted-ffi.expected build/trusted-ffi.actual
 
-          if grep -q 'quote dupInt' "$source"; then
+          if grep -qx 'dupInt' build/trusted-ffi.actual; then
             echo "::error::dupInt must remain outside the general FFI trust list"
             exit 1
           fi
