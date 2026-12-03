@@ -54,7 +54,7 @@ jobs:
           manifest="$(sed -n '/^learnerRuntimeManifest =/,/^  ∷ \[\]/p' "$source")"
           while IFS= read -r symbol; do
             case "$symbol" in
-              AffPair|Hyper|Model|hsShiftR|hsShiftL|hsQuot|hsRem|hsBangApp|hsSeq|dupInt|hsSelectInt)
+              AffPair|Hyper|Model|hsShiftR|hsShiftL|hsQuot|hsRem|hsBangApp|hsSeq|dupInt|hsAndInt|hsOrInt|hsComplementInt)
                 continue
                 ;;
             esac
