@@ -1162,6 +1162,12 @@ module ReflectionAudit where
        then natEq (countName (quote dupInt) refs) (suc zero)
        else natEq (countName (quote dupInt) refs) zero)
 
+  firstUncoveredRef : Name -> List Name -> List Name -> Name
+  firstUncoveredRef owner manifest [] = quote checkSingleFn
+  firstUncoveredRef owner manifest (fn ∷ fns) with refAllowed owner manifest fn
+  ... | True = firstUncoveredRef owner manifest fns
+  ... | False = fn
+
   checkSingleFn : List Name -> Name -> TC (List Occur)
   checkSingleFn manifest fn =
     Agda.Builtin.Reflection.withReconstructed True (getDefinition fn)
@@ -1175,7 +1181,8 @@ module ReflectionAudit where
              typeError
                ( strErr "Affine closure violation in "
                ∷ strErr (primShowQName fn)
-               ∷ strErr ": reachable function is absent from the closed runtime manifest"
+               ∷ strErr ": reachable function is absent from the closed runtime manifest; first uncovered reference: "
+               ∷ strErr (primShowQName (firstUncoveredRef fn manifest (refsClauses cs)))
                ∷ [] )
            else if not affineOK then
              typeError
