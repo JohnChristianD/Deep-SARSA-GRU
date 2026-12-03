@@ -543,13 +543,13 @@ record Hyper : Set where
   no-eta-equality; pattern
   constructor MkHyper
   field
-    qOne qShift lrShift beta l2Keep eps gamma3 munchShift noisyShift : Int
+    qOne qShift width nQuant horizon lrShift beta l2Keep eps lnEps ts5Pct gamma3 munchShift tempShift noisyShift : Int
 open Hyper public
 
 {-# COMPILE AGDA2HS Hyper #-}
 
 champHyper : Hyper
-champHyper = MkHyper 67108864 26 5 66437775 67107840 262144 66109128 5 4
+champHyper = MkHyper 67108864 26 24 31 3 5 66437775 67107840 262144 1048576 3355443 66109128 5 2 4
 
 {-# COMPILE AGDA2HS champHyper #-}
 
@@ -675,7 +675,7 @@ stepModelRaw :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->  
   Model
 stepModelRaw
-  (MkHyper q1 sh lrSh betaQ l2KeepQ epsQ gammaQ munchSh noisySh)
+  (MkHyper q1 sh _ nQuant horizon lrSh betaQ l2KeepQ epsQ lnEps ts5Pct gammaQ munchSh tempSh noisySh)
   (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c h)
   l2Coupled
   x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad =
