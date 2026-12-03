@@ -7,7 +7,6 @@
 --exact-split
 --no-fast-reduce
 --level-universe
---type-in-type
 #-}
 -- BendTT has a separate, Lean-checked calculus whose own kernel enforces
 -- affine usage on its live syntax. This Agda module's reflection macro is a
