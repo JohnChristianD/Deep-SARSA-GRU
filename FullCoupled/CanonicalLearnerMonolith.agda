@@ -1163,7 +1163,7 @@ module ReflectionAudit where
        else natEq (countName (quote dupInt) refs) zero)
 
   firstUncoveredRef : Name -> List Name -> List Name -> Name
-  firstUncoveredRef owner manifest [] = quote checkSingleFn
+  firstUncoveredRef owner manifest [] = quote trustedAxiom
   firstUncoveredRef owner manifest (fn ∷ fns) with refAllowed owner manifest fn
   ... | True = firstUncoveredRef owner manifest fns
   ... | False = fn
