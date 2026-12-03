@@ -70,9 +70,6 @@ record AffPair (a b : Set) : Set where
 
 open AffPair public
 
-withAffPair : ∀ {a b c : Set} -> AffPair a b -> (a -> b -> c) -> c
-withAffPair (MkAffPair x y) k = k x y
-
 
 -- ============================================================================
 -- PART II. DEMARCATED METATHEORY MODULE (ERASED / COMPILE-TIME ONLY)
@@ -88,19 +85,12 @@ module Metatheory where
   @0 eqTrans : ∀ {a : Set} {x y z : a} -> x ≡ y -> y ≡ z -> x ≡ z
   eqTrans refl q = q
 
-  @0 eqCong : ∀ {a b : Set} (f : a -> b) {x y : a} -> x ≡ y -> f x ≡ f y
-  eqCong _ refl = refl
-
   @0 eqSubst : ∀ {a : Set} (p : a -> Set) {x y : a} -> x ≡ y -> p x -> p y
   eqSubst _ refl px = px
 
   data Depth : Set where
     dZero : Depth
     dSuc  : Depth -> Depth
-
-  @0 dN : Nat -> Depth
-  dN zero    = dZero
-  dN (suc n) = dSuc (dN n)
 
   data Ty : Set where
     tInt  : Ty
