@@ -65,7 +65,7 @@ jobs:
             echo "::error::Connected entrypoint lost its explicit reflected affine check"
             exit 1
           fi
-          if ! grep -Fq 'open import FullCoupled.TheoremsMonolith.Metatheory public' "$source"; then
+          if ! grep -Fq 'open import FullCoupled.TheoremsMonolith public' "$source"; then
             echo "::error::Canonical learner must reuse the shared Agda-native metatheory"
             exit 1
           fi
