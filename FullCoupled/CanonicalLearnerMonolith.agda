@@ -1356,7 +1356,6 @@ learnerRuntimeManifest =
   ∷ quote stepModelWithPolicyCore
   ∷ quote stepModelWithPolicy
   ∷ quote champHyper
-  ∷ quote stepModelConnected
   ∷ []
 
 @0 learnerSuiteAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
