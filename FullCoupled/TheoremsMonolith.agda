@@ -77,9 +77,7 @@ withAffPair (MkAffPair x y) k = k x y
 -- ============================================================================
 -- PART II. DEMARCATED METATHEORY MODULE (ERASED / COMPILE-TIME ONLY)
 --   1. Depth-Stratified Set0 Codes (Consistent w/ Axiom K & Affine Logic)
---   2. Positive Intensional Synthetic CT + SMN + Constructive Nat-DC
---   3. Trebor-Huang agda-linear Extended to Affine Zeilberger + El Bridge
---   4. Inductive Intuitionistic Tail-Stability Witness over dcNat Trajectories
+--   2. Trebor-Huang agda-linear Extended to Affine Zeilberger + El Bridge
 -- ============================================================================
 
 module Metatheory where
@@ -165,46 +163,6 @@ module Metatheory where
     field
       val : dom
       prf : pred val
-
-  data StepRes : Set where
-    halt : Int -> StepRes
-    loop : StepRes
-
-  -- Positive intensional Synthetic CT (consistent in Intensional MLTT + Axiom K without FunExt/LEM)
-  postulate
-    @0 qStep    : Int -> Int -> Int -> StepRes
-    @0 qSmn     : Int -> Int -> Int
-    @0 qPair    : Int -> Int -> Int
-    @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
-    @0 canonCT  : ∀ (f : Int -> Int) ->
-                  Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x)))
-  {-# REWRITE qStepSmn #-}
-
-  dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
-          (∀ x -> Exists a (\ y -> r x y)) ->
-          Exists (Nat -> a) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r (seqFn n) (seqFn (suc n))))
-  dcNat r x0 step = witness seqFn (MkAffPair refl prfStep)
-    where
-      seqFn : Nat -> _
-      seqFn zero    = x0
-      seqFn (suc n) = Exists.val (step (seqFn n))
-
-      prfStep : ∀ n -> r (seqFn n) (seqFn (suc n))
-      prfStep n = Exists.prf (step (seqFn n))
-
-  @0 inductiveInvariantDC :
-    ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
-    inv x0 ->
-    (∀ x -> inv x -> inv (stepFn x)) ->
-    (seqFn : Nat -> a) ->
-    seqFn zero ≡ x0 ->
-    (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)) ->
-    ∀ n -> inv (seqFn n)
-  inductiveInvariantDC inv _ x0 initOk _ seqFn eq0 _ zero =
-    eqSubst inv (eqSym eq0) initOk
-  inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
-    eqSubst inv (eqSym (eqStep n))
-      (stepOk (seqFn n) (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
 
   data Polarity : Set where
     pos : Polarity
