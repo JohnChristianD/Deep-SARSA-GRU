@@ -87,7 +87,7 @@ jobs:
           bad : Int -> Int
           bad x = x + x
 
-          @0 rejected : Exists (List Occur) (\\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+          @0 rejected : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
           rejected = checkAffineFn learnerRuntimeManifest bad
           AGDA
 
@@ -101,7 +101,7 @@ jobs:
           bad : Int -> Int
           bad x = helper x
 
-          @0 rejected : Exists (List Occur) (\\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+          @0 rejected : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
           rejected = checkAffineFn learnerRuntimeManifest bad
           AGDA
 
@@ -110,9 +110,9 @@ jobs:
           open import FullCoupled.CanonicalLearnerMonolith
 
           bad : Int -> Int
-          bad x = withPair (dupInt x) (\\ a b -> a + b)
+          bad x = withPair (dupInt x) (\ a b -> a + b)
 
-          @0 rejected : Exists (List Occur) (\\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+          @0 rejected : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
           rejected = checkAffineFn learnerRuntimeManifest bad
           AGDA
 
