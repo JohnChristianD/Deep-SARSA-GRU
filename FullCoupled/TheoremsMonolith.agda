@@ -149,14 +149,6 @@ module Metatheory where
   elAll d e body = refl
   {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
 
-  data Bot : Set where
-
-  Not : Set -> Set
-  Not p = p -> Bot
-
-  DNeg : Set -> Set
-  DNeg p = Not (Not p)
-
   record Exists (dom : Set) (pred : dom -> Set) : Set where
     no-eta-equality
     constructor witness
