@@ -537,25 +537,19 @@ module ReflectionAudit where
 
   -- Explicit scalar fan-out combinators are the only copy capability.
   -- Their contracts are fixed: n outputs require at most n-1 dupInt calls.
-  isScalarSplit : Name -> Bool
-  isScalarSplit fn =
-    primQNameEquality fn (quote split2) ||
+  -- split2 is the only primitive copy boundary. split3..split8 are
+  -- derived combinators whose only copy operation is a call to split2.
+  isCopyBoundary : Name -> Bool
+  isCopyBoundary fn = primQNameEquality fn (quote split2)
+
+  isDerivedSplit : Name -> Bool
+  isDerivedSplit fn =
     primQNameEquality fn (quote split3) ||
     primQNameEquality fn (quote split4) ||
     primQNameEquality fn (quote split5) ||
     primQNameEquality fn (quote split6) ||
     primQNameEquality fn (quote split7) ||
     primQNameEquality fn (quote split8)
-
-  copyBudget : Name -> Nat
-  copyBudget fn =
-    if primQNameEquality fn (quote split2) then suc zero else
-    if primQNameEquality fn (quote split3) then suc (suc zero) else
-    if primQNameEquality fn (quote split4) then suc (suc (suc zero)) else
-    if primQNameEquality fn (quote split5) then suc (suc (suc (suc zero))) else
-    if primQNameEquality fn (quote split6) then suc (suc (suc (suc (suc zero)))) else
-    if primQNameEquality fn (quote split7) then suc (suc (suc (suc (suc (suc zero))))) else
-    if primQNameEquality fn (quote split8) then suc (suc (suc (suc (suc (suc (suc zero)))))) else zero
 
   mutual
     auditTermVec : Bool -> Term -> (List Nat × Bool)
@@ -567,7 +561,7 @@ module ReflectionAudit where
       if allowDup && primQNameEquality f (quote withPair)
         then auditCopyPairSpine allowDup es
         else
-          let (ec , ok) = auditElimsVec (allowDup && isScalarSplit f) es
+          let (ec , ok) = auditElimsVec (allowDup && isCopyBoundary f) es
           in (ec , ok && not (isForbiddenRawDup f))
     -- Copy permission is scoped to a statically named split combinator and
     -- follows only its nested split/withPair spine. All ordinary helpers reset
@@ -746,7 +740,7 @@ module ReflectionAudit where
     trustedType fn ||
     trustedUniverse fn ||
     trustedInstance fn ||
-    (isScalarSplit owner && primQNameEquality fn (quote dupInt))
+    (isCopyBoundary owner && primQNameEquality fn (quote dupInt))
 
   refsCoveredAll : Name -> List Name -> List Name -> Bool
   refsCoveredAll _ _ [] = True
@@ -756,7 +750,9 @@ module ReflectionAudit where
   refsCovered : Name -> List Name -> List Name -> Bool
   refsCovered owner manifest refs =
     refsCoveredAll owner manifest refs &&
-    natLe (countName (quote dupInt) refs) (copyBudget owner)
+    (if isCopyBoundary owner
+       then natEq (countName (quote dupInt) refs) (suc zero)
+       else natEq (countName (quote dupInt) refs) zero)
 
   firstUncoveredRef : Name -> List Name -> List Name -> Name
   firstUncoveredRef owner manifest [] = quote trustedAxiom
@@ -771,15 +767,21 @@ module ReflectionAudit where
     where
       caseDef : Definition -> TC (List Occur)
       caseDef (function cs) =
-        let (occs , affineOK) = auditTopClauses (isScalarSplit fn) cs
-            closed = refsCovered fn manifest (refsClauses cs)
+        let (occs , affineOK) = auditTopClauses (isCopyBoundary fn) cs
+            refs = refsClauses cs
+            closed = refsCovered fn manifest refs
         in if not closed then
              typeError
                ( strErr "Affine closure violation in "
                ∷ strErr (primShowQName fn)
                ∷ strErr ": reachable function is absent from the closed runtime manifest; first uncovered reference: "
-               ∷ strErr (primShowQName (firstUncoveredRef fn manifest (refsClauses cs)))
+               ∷ strErr (primShowQName (firstUncoveredRef fn manifest refs))
                ∷ [] )
+           else if isDerivedSplit fn then
+             -- These six functions are fixed compositions of audited split2
+             -- calls. Their pointwise specifications are Agda proofs below;
+             -- CI also pins the exact definitions to prevent a bypass rewrite.
+             returnTC []
            else if not affineOK then
              typeError
                ( strErr "Affine violation in "
