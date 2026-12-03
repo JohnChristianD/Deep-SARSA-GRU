@@ -143,6 +143,23 @@ jobs:
           rejected = checkAffineSuite (quote helper ∷ learnerRuntimeManifest)
           AGDA
 
+          cat > build/affine-negative/RejectTransitiveEntry.agda <<'AGDA'
+          module RejectTransitiveEntry where
+          open import FullCoupled.CanonicalLearnerMonolith
+
+          hidden : Int -> Int
+          hidden x = x
+
+          helper : Int -> Int
+          helper x = hidden x
+
+          bad : Int -> Int
+          bad x = helper x
+
+          @0 rejected : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+          rejected = checkAffineFn (quote helper ∷ learnerRuntimeManifest) bad
+          AGDA
+
           base_lib="$(find .cache/agda2hs-base -type f -name '*.agda-lib' -print -quit)"
           if [ -z "$base_lib" ]; then
             echo "::error::Agda2HS base library cache is missing"
@@ -150,7 +167,7 @@ jobs:
           fi
           base_root="$(dirname "$base_lib")"
 
-          for fixture in RejectDup RejectHiddenHelper RejectRawDupPrimitive RejectNestedDup RejectTransitiveHelper; do
+          for fixture in RejectDup RejectHiddenHelper RejectRawDupPrimitive RejectNestedDup RejectTransitiveHelper RejectTransitiveEntry; do
             log="build/affine-negative/$fixture.log"
             if nix develop -L .#agda-ci -c agda2hs --disable-backend -i "$base_root" -i . -i build/affine-negative "build/affine-negative/$fixture.agda" >"$log" 2>&1; then
               echo "::error::Affine reflection accepted negative fixture '$fixture'"
