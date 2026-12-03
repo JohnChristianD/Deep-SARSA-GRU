@@ -97,11 +97,7 @@ record AffPair (a b : Set) : Set where
 
 open AffPair public
 
-withAffPair : ∀ {a b c : Set} -> AffPair a b -> (a -> b -> c) -> c
-withAffPair (MkAffPair x y) k = k x y
-
 {-# COMPILE AGDA2HS AffPair #-}
-{-# COMPILE AGDA2HS withAffPair #-}
 
 module Metatheory where
 
