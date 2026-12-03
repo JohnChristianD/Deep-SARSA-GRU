@@ -810,12 +810,6 @@ module ReflectionAudit where
 open ReflectionAudit public
 
 macro
-  checkAffineSuite : List Name -> Term -> TC ReflUnit
-  checkAffineSuite manifest hole =
-    checkManyFns manifest manifest >>=TC \ occs ->
-      quoteTC occs >>=TC \ qOccs ->
-        unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ []))
-
   checkAffineFn : List Name -> Name -> Term -> TC ReflUnit
   checkAffineFn manifest fn hole =
     checkManyFns manifest manifest >>TC
