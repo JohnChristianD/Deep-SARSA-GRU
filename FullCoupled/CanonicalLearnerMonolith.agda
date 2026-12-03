@@ -1084,6 +1084,7 @@ module ReflectionAudit where
   trustedPrimitive nm =
     primQNameEquality nm (quote Number.fromNat) ||
     primQNameEquality nm (quote Haskell.Prelude.Num._-_) ||
+    primQNameEquality nm (quote Haskell.Prim.Ord.Ord._<_) ||
     primQNameEquality nm (quote _+_) ||
     primQNameEquality nm (quote _-_) ||
     primQNameEquality nm (quote _*_) ||
@@ -1112,7 +1113,9 @@ module ReflectionAudit where
   trustedInstance : Name -> Bool
   trustedInstance nm =
     primQNameEquality nm (quote Haskell.Prelude.iNumInt) ||
-    primQNameEquality nm (quote Haskell.Prelude.iNumberInt)
+    primQNameEquality nm (quote Haskell.Prelude.iNumberInt) ||
+    primQNameEquality nm (quote Haskell.Prim.Eq.iEqInt) ||
+    primQNameEquality nm (quote Haskell.Prim.Ord.iOrdInt)
 
   countName : Name -> List Name -> Nat
   countName _ [] = zero
