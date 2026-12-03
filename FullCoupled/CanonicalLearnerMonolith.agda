@@ -1136,6 +1136,11 @@ module ReflectionAudit where
     primQNameEquality nm (quote _||_) ||
     primQNameEquality nm (quote _&&_)
 
+  -- Data representations may occur in reconstructed implicit arguments.
+  -- They carry no executable body and are distinct from trusted functions.
+  trustedType : Name -> Bool
+  trustedType nm = primQNameEquality nm (quote Int)
+
   countName : Name -> List Name -> Nat
   countName _ [] = zero
   countName target (fn ∷ fns) =
@@ -1148,6 +1153,7 @@ module ReflectionAudit where
     nameMember fn manifest ||
     trustedAxiom fn ||
     trustedPrimitive fn ||
+    trustedType fn ||
     (isCopyBoundary owner && primQNameEquality fn (quote dupInt))
 
   refsCoveredAll : Name -> List Name -> List Name -> Bool
