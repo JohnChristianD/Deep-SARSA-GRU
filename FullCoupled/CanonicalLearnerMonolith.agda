@@ -976,12 +976,19 @@ module ReflectionAudit where
 
     auditCopyPairSpine : List (Arg Term) -> (List Nat × Bool)
     auditCopyPairSpine [] = ([] , False)
-    auditCopyPairSpine (arg info term ∷ es) with isRuntimeArg info
+    -- withPair's hidden type argument is erased by extraction. Locate its
+    -- explicit pair argument, then audit the continuation and every remaining
+    -- runtime argument normally.
+    auditCopyPairSpine (arg info term ∷ es) with isVisibleArg info
     ... | False = auditCopyPairSpine es
     ... | True =
       let (c1 , ok1) = auditCopyArgument term
           (c2 , ok2) = auditElimsVec False es
       in (vecAdd c1 c2 , ok1 && ok2)
+
+    isVisibleArg : ArgInfo -> Bool
+    isVisibleArg (arg-info visible _) = True
+    isVisibleArg _ = False
 
     auditCopyArgument : Term -> (List Nat × Bool)
     auditCopyArgument (def f es) =
