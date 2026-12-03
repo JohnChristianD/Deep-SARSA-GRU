@@ -1128,7 +1128,7 @@ module ReflectionAudit where
 
   trustedPrimitive : Name -> Bool
   trustedPrimitive nm =
-    primQNameEquality nm (quote Haskell.Prim.Num.Num._-_) ||
+    primQNameEquality nm (quote Haskell.Prelude.Num._-_) ||
     primQNameEquality nm (quote _+_) ||
     primQNameEquality nm (quote _-_) ||
     primQNameEquality nm (quote _*_) ||
