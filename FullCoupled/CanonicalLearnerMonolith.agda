@@ -1298,9 +1298,10 @@ macro
 
   checkAffineFn : List Name -> Name -> Term -> TC ReflUnit
   checkAffineFn manifest fn hole =
-    checkManyFns manifest (fn ∷ []) >>=TC \ occs ->
-      quoteTC occs >>=TC \ qOccs ->
-        unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ []))
+    checkManyFns manifest manifest >>TC
+      (checkSingleFn manifest fn >>=TC \ occs ->
+        quoteTC occs >>=TC \ qOccs ->
+          unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
 
 stepModelWithPolicy :
   @0 ConnectedSemanticsWitness ->
