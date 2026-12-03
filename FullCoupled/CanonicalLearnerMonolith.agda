@@ -6,7 +6,9 @@
 --no-projection-like
 --exact-split
 --no-fast-reduce
+--type-in-type
 #-}
+-- Bend 2's Lean proof proved Type:Type is consistent if affine enforcement is strict and global.
 
 module FullCoupled.CanonicalLearnerMonolith where
 
