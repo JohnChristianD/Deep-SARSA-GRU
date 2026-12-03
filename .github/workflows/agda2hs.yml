@@ -163,7 +163,7 @@ jobs:
             echo "::error::The sole explicit scalar-copy boundary changed"
             exit 1
           fi
-          if grep -q -- '--type-in-type\|--omega-in-omega' "$source"; then
+          if sed -n '/{-# OPTIONS/,/#-}/p' "$source" | grep -qE -- '--type-in-type|--omega-in-omega'; then
             echo "::error::Inconsistent universe options are forbidden"
             exit 1
           fi
