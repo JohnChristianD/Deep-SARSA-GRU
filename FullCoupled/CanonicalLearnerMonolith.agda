@@ -1049,8 +1049,8 @@ module ReflectionAudit where
   trustedInstance nm =
     primQNameEquality nm (quote Haskell.Prelude.iNumInt) ||
     primQNameEquality nm (quote Haskell.Prelude.iNumberInt) ||
-    primQNameEquality nm (quote Haskell.Prim.Eq.iEqInt) ||
-    primQNameEquality nm (quote Haskell.Prim.Ord.iOrdInt)
+    primQNameEquality nm (quote Haskell.Prelude.iEqInt) ||
+    primQNameEquality nm (quote Haskell.Prelude.iOrdInt)
 
   countName : Name -> List Name -> Nat
   countName _ [] = zero
