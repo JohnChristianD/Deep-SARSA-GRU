@@ -66,6 +66,19 @@ jobs:
             exit 1
           fi
 
+          # The live action-agnostic learner must not retain the disconnected
+          # four-action demo path or unconsumed rollout examples.
+          for symbol in boundedMarkovGoAff boundedMarkovListAff bellmanPairStep bellmanGoAff bellmanSelectListAff rolloutListAff rollout3Aff natToInt idxAt maybeNatToInt nthBool4 nthInt4 boundedMarkovGoStep boundedMarkov4Bridge bellmanPairStepSpec pairIfEq bellman4Bridge stepModelElBridge ConnectedSemanticsWitness learnerSuiteWitness stepModelWithPolicy; do
+            if grep -Eq "^( @0 )?${symbol}[[:space:]]*:" "$source"; then
+              echo "::error::Unconsumed/action-count-specific helper '${symbol}' remains"
+              exit 1
+            fi
+          done
+          if ! grep -Fq 'stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad invVel m =' "$source"; then
+            echo "::error::Connected learner must delegate directly to the action-agnostic core"
+            exit 1
+          fi
+
       - name: Pin the audited Agda2HS foreign boundary
         shell: bash
         run: |
