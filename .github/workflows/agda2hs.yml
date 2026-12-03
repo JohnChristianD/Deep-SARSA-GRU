@@ -116,9 +116,16 @@ jobs:
           rejected = checkAffineFn learnerRuntimeManifest bad
           AGDA
 
+          base_lib="$(find .cache/agda2hs-base -type f -name '*.agda-lib' -print -quit)"
+          if [ -z "$base_lib" ]; then
+            echo "::error::Agda2HS base library cache is missing"
+            exit 1
+          fi
+          base_root="$(dirname "$base_lib")"
+
           for fixture in RejectDup RejectHiddenHelper RejectRawDupPrimitive; do
             log="build/affine-negative/$fixture.log"
-            if nix develop -L .#agda-ci -c agda -i . -i build/affine-negative "build/affine-negative/$fixture.agda" >"$log" 2>&1; then
+            if nix develop -L .#agda-ci -c agda -i "$base_root" -i . -i build/affine-negative "build/affine-negative/$fixture.agda" >"$log" 2>&1; then
               echo "::error::Affine reflection accepted negative fixture '$fixture'"
               cat "$log"
               exit 1
