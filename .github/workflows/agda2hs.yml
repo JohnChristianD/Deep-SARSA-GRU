@@ -335,10 +335,10 @@ jobs:
           diff -u build/trusted-instances.expected build/trusted-instances.actual
 
           if ! grep -Fq 'isCopyBoundary fn = primQNameEquality fn (quote split2)' "$source" ||
-             ! grep -Fq 'isDerivedSplit fn =' "$source" ||
+             grep -Fq 'isDerivedSplit' "$source" ||
              ! grep -Fq 'then natEq (countName (quote dupInt) refs) (suc zero)' "$source" ||
              ! grep -Fq 'else natEq (countName (quote dupInt) refs) zero)' "$source"; then
-            echo "::error::The split2-only copy boundary or exact dupInt use count changed"
+            echo "::error::The split2-only copy boundary, ordinary split audit, or exact dupInt use count changed"
             exit 1
           fi
           for entry in 'split2' 'split3' 'split4' 'split5' 'split6' 'split7' 'split8'; do
