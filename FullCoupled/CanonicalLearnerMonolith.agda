@@ -89,8 +89,30 @@ hsComplementInt :: Int -> Int
 hsComplementInt = Bits.complement
 #-}
 
--- The learner's affine proof language stays local so reflection checks
--- the complete target and its proof constructors in one source file.
+record AffPair (a b : Set) : Set where
+  no-eta-equality; pattern
+  constructor MkAffPair
+  field
+    affFst : a
+    affSnd : b
+
+open AffPair public
+
+withAffPair : ∀ {a b c : Set} -> AffPair a b -> (a -> b -> c) -> c
+withAffPair (MkAffPair x y) k = k x y
+
+{-# COMPILE AGDA2HS AffPair #-}
+{-# COMPILE AGDA2HS withAffPair #-}
+
+-- ============================================================================
+-- PART II. DEMARCATED METATHEORY MODULE (ERASED / COMPILE-TIME ONLY)
+--   1. Depth-Stratified Set0 Codes (Consistent w/ Axiom K & Affine Logic)
+--   2. Positive Intensional Synthetic CT + SMN + Constructive Nat-DC
+--   3. TypeTopology Bounded Affine Markov + Uniform Continuity + Bellman Sel
+--   4. Trebor-Huang agda-linear Extended to Affine Zeilberger + El Bridge
+--   5. Inductive Intuitionistic Tail-Stability Witness over dcNat Trajectories
+-- ============================================================================
+
 module Metatheory where
 
   @0 eqSym : ∀ {a : Set} {x y : a} -> x ≡ y -> y ≡ x
@@ -99,8 +121,53 @@ module Metatheory where
   @0 eqTrans : ∀ {a : Set} {x y z : a} -> x ≡ y -> y ≡ z -> x ≡ z
   eqTrans refl q = q
 
+  @0 eqCong : ∀ {a b : Set} (f : a -> b) {x y : a} -> x ≡ y -> f x ≡ f y
+  eqCong _ refl = refl
+
   @0 eqSubst : ∀ {a : Set} (p : a -> Set) {x y : a} -> x ≡ y -> p x -> p y
   eqSubst _ refl px = px
+
+  data Depth : Set where
+    dZero : Depth
+    dSuc  : Depth -> Depth
+
+  @0 dN : Nat -> Depth
+  dN zero    = dZero
+  dN (suc n) = dSuc (dN n)
+
+  data Ty : Set where
+    tInt  : Ty
+    tVar  : Depth -> Ty
+    tArr  : Ty -> Ty -> Ty
+    tProd : Ty -> Ty -> Ty
+    tAll  : Ty -> Ty
+
+  data Env : Set where
+    nil  : Env
+    cons : Ty -> Env -> Env
+
+  lookupTy : Depth -> Env -> Ty
+  lookupTy _        nil          = tInt
+  lookupTy dZero    (cons h _)   = h
+  lookupTy (dSuc n) (cons _ rst) = lookupTy n rst
+
+  postulate
+    @0 El     : Depth -> Env -> Ty -> Set
+    @0 elZero : ∀ e c -> El dZero e c ≡ Int
+    @0 elInt  : ∀ d e -> El (dSuc d) e tInt ≡ Int
+    @0 elArr  : ∀ d e a b -> El (dSuc d) e (tArr a b) ≡ (El d e a -> El d e b)
+    @0 elProd : ∀ d e a b -> El (dSuc d) e (tProd a b) ≡ AffPair (El d e a) (El d e b)
+    @0 elVar  : ∀ d e i -> El (dSuc d) e (tVar i) ≡ El d e (lookupTy i e)
+    @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
+  {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
+
+  data Bot : Set where
+
+  Not : Set -> Set
+  Not p = p -> Bot
+
+  DNeg : Set -> Set
+  DNeg p = Not (Not p)
 
   record Exists (dom : Set) (pred : dom -> Set) : Set where
     no-eta-equality
@@ -108,6 +175,87 @@ module Metatheory where
     field
       val : dom
       prf : pred val
+
+  data StepRes : Set where
+    halt : Int -> StepRes
+    loop : StepRes
+
+  -- Positive intensional Synthetic CT (consistent in Intensional MLTT + Axiom K without FunExt/LEM)
+  postulate
+    @0 qStep    : Int -> Int -> Int -> StepRes
+    @0 qSmn     : Int -> Int -> Int
+    @0 qPair    : Int -> Int -> Int
+    @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
+    @0 canonCT  : ∀ (f : Int -> Int) ->
+                  Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x)))
+  {-# REWRITE qStepSmn #-}
+
+  dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
+          (∀ x -> Exists a (\ y -> r x y)) ->
+          Exists (Nat -> a) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r (seqFn n) (seqFn (suc n))))
+  dcNat r x0 step = witness seqFn (MkAffPair refl prfStep)
+    where
+      seqFn : Nat -> _
+      seqFn zero    = x0
+      seqFn (suc n) = Exists.val (step (seqFn n))
+
+      prfStep : ∀ n -> r (seqFn n) (seqFn (suc n))
+      prfStep n = Exists.prf (step (seqFn n))
+
+  @0 inductiveInvariantDC :
+    ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
+    inv x0 ->
+    (∀ x -> inv x -> inv (stepFn x)) ->
+    (seqFn : Nat -> a) ->
+    seqFn zero ≡ x0 ->
+    (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)) ->
+    ∀ n -> inv (seqFn n)
+  inductiveInvariantDC inv _ x0 initOk _ seqFn eq0 _ zero =
+    eqSubst inv (eqSym eq0) initOk
+  inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep (suc n) =
+    eqSubst inv (eqSym (eqStep n))
+      (stepOk (seqFn n) (inductiveInvariantDC inv stepFn x0 initOk stepOk seqFn eq0 eqStep n))
+
+  data MaybeNat : Set where
+    noneNat : MaybeNat
+    someNat : Nat -> MaybeNat
+
+  data LeNat : Nat -> Nat -> Set where
+    zLe : ∀ {n} -> LeNat zero n
+    sLe : ∀ {m n} -> LeNat m n -> LeNat (suc m) (suc n)
+
+  @0 leStep : ∀ {k n} -> LeNat k n -> LeNat k (suc n)
+  leStep zLe     = zLe
+  leStep (sLe p) = sLe (leStep p)
+
+  @0 leRefl : ∀ n -> LeNat n n
+  leRefl zero    = zLe
+  leRefl (suc n) = sLe (leRefl n)
+
+  boundedAffineMarkov : Nat -> (Nat -> Bool) -> MaybeNat
+  boundedAffineMarkov zero    p = if p zero then someNat zero else noneNat
+  boundedAffineMarkov (suc h) p with boundedAffineMarkov h p
+  ... | someNat k = someNat k
+  ... | noneNat   = if p (suc h) then someNat (suc h) else noneNat
+
+  @0 congIfBool : ∀ {a : Set} {b1 b2 : Bool} {x y : a} -> b1 ≡ b2 -> (if b1 then x else y) ≡ (if b2 then x else y)
+  congIfBool refl = refl
+
+  @0 boundedMarkovUnifCont :
+    ∀ (h : Nat) (p q : Nat -> Bool) ->
+    (∀ (k : Nat) -> LeNat k h -> p k ≡ q k) ->
+    boundedAffineMarkov h p ≡ boundedAffineMarkov h q
+  boundedMarkovUnifCont zero p q eq = congIfBool (eq zero zLe)
+  boundedMarkovUnifCont (suc h) p q eq
+    with boundedAffineMarkov h p | boundedAffineMarkov h q | boundedMarkovUnifCont h p q (\ k le -> eq k (leStep le))
+  ... | someNat k | ._ | refl = refl
+  ... | noneNat   | ._ | refl = congIfBool (eq (suc h) (leRefl (suc h)))
+
+  bellmanSelectAff : Nat -> (Nat -> Int) -> Nat
+  bellmanSelectAff zero    _ = zero
+  bellmanSelectAff (suc h) f =
+    let bestRest = bellmanSelectAff h f
+    in if f bestRest < f (suc h) then suc h else bestRest
 
   data Polarity : Set where
     pos : Polarity
@@ -215,16 +363,72 @@ module Metatheory where
   mkAffCert : (us : List Occur) -> Exists (List Occur) (\ vs -> ctxFromOccs vs ⊢ :- (○ tensorOfOccs vs))
   mkAffCert us = witness us (synthTensorProof us)
 
+  interpPos : 𝕋 pos -> Ty
+  interpNeg : 𝕋 neg -> Ty
+
+  interpPos (a ⊗ b) = tProd (interpPos a) (interpPos b)
+  interpPos (a ⊕ b) = tProd tInt (tProd (interpPos a) (interpPos b))
+  interpPos 𝟙       = tInt
+  interpPos 𝟘       = tInt
+  interpPos (↓ a)   = interpNeg a
+  interpPos (¬⁺ a)  = tArr (interpPos a) tInt
+
+  interpNeg (a & b)   = tProd (interpNeg a) (interpNeg b)
+  interpNeg (a ⅋ b)   = tArr (interpNeg a) (interpNeg b)
+  interpNeg linTop    = tInt
+  interpNeg linBottom = tInt
+  interpNeg (↑ a)     = tArr (interpPos a) tInt
+  interpNeg (¬⁻ a)    = tArr (interpNeg a) tInt
+
+  interpTy : ∀ {p} -> 𝕋 p -> Ty
+  interpTy {pos} a = interpPos a
+  interpTy {neg} a = interpNeg a
+
+  interpT : T -> Ty
+  interpT (○ a) = interpTy a
+  interpT (● a) = interpTy a
+
+  @0 tensorN : Nat -> 𝕋 pos
+  tensorN zero    = 𝟙
+  tensorN (suc n) = 𝟙 ⊗ tensorN n
+
+  @0 modelLinTy : 𝕋 pos
+  modelLinTy = tensorN 17
+
+  @0 modelElTy : Ty
+  modelElTy = interpPos modelLinTy
+
+  @0 stepElCode : Ty
+  stepElCode = tAll (tArr (tArr (tVar dZero) (tVar dZero)) (tArr modelElTy modelElTy))
+
   @0 optCtx : Ctx
   @0 optCtx = (ε ∷ᶜ (○ (↓ (↑ 𝟙)) , ■)) ∷ᶜ (● (↑ 𝟙) , □)
 
   @0 optIx : optCtx ∋ (○ (↓ (↑ 𝟙)))
   @0 optIx = sVar (zVar {g = ε} {t = ○ (↓ (↑ 𝟙))} {u = ■})
 
-  optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
+  @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
   optCert = var optIx
 
 open Metatheory public
+
+
+
+
+-- The runtime entrypoint carries the canonical compile-time semantic witness.
+-- Church's thesis remains an explicit part of this learner's type-level contract.
+record CanonicalLearnerSemantics : Set where
+  no-eta-equality
+  constructor mkCanonicalLearnerSemantics
+  field
+    @0 churchThesis :
+      ∀ (f : Int -> Int) ->
+      Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x)))
+
+open CanonicalLearnerSemantics public
+
+@0 canonicalLearnerSemantics : CanonicalLearnerSemantics
+canonicalLearnerSemantics = mkCanonicalLearnerSemantics canonCT
 
 -- ============================================================================
 -- PART III. EXECUTABLE AFFINE NEURAL NETWORK & COMBINATOR KERNELS (AGDA2HS)
@@ -973,13 +1177,63 @@ learnerRuntimeManifest =
   ∷ []
 
 stepModelConnected :
+  @0 (semantics : CanonicalLearnerSemantics) ->
   Hyper -> Bool ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->  
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model -> Model
-stepModelConnected h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m =
+stepModelConnected _ h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m =
   stepModelRaw h m l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad
 
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 stepModelConnectedAffProof = checkAffineFn learnerRuntimeManifest stepModelConnected
 
 {-# COMPILE AGDA2HS stepModelConnected #-}
+
+-- Constructive dependent choice for the live deterministic model transition.
+-- The successor witness is explicit, so the selected trajectory is canonical.
+@0 stepTrajectoryDC :
+  (stepFn : Model -> Model) ->
+  (m0 : Model) ->
+  Exists (Nat -> Model)
+    (\ seqFn -> AffPair (seqFn zero ≡ m0)
+      (∀ n -> seqFn (suc n) ≡ stepFn (seqFn n)))
+stepTrajectoryDC stepFn m0 =
+  dcNat (\ cur nxt -> nxt ≡ stepFn cur) m0
+    (\ cur -> witness (stepFn cur) refl)
+
+@0 connectedRolloutDC :
+  (h : Hyper) -> (l2Coupled : Bool) ->
+  (x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad : Int) ->
+  (m0 : Model) ->
+  Exists (Nat -> Model)
+    (\ seqFn -> AffPair (seqFn zero ≡ m0)
+      (∀ n -> seqFn (suc n) ≡
+        stepModelConnected canonicalLearnerSemantics h l2Coupled
+          x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad (seqFn n)))
+connectedRolloutDC h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m0 =
+  stepTrajectoryDC
+    (stepModelConnected canonicalLearnerSemantics h l2Coupled
+      x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad)
+    m0
+
+@0 connectedTailStableDC :
+  (inv : Model -> Set) ->
+  (h : Hyper) -> (l2Coupled : Bool) ->
+  (x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad : Int) ->
+  (m0 : Model) ->
+  inv m0 ->
+  (∀ m -> inv m -> inv
+    (stepModelConnected canonicalLearnerSemantics h l2Coupled
+      x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m)) ->
+  ∀ n -> inv (Exists.val
+    (connectedRolloutDC h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m0) n)
+connectedTailStableDC inv h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m0 initOk stepOk n =
+  let stepFn = stepModelConnected canonicalLearnerSemantics h l2Coupled
+        x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad
+      dcCert = stepTrajectoryDC stepFn m0
+  in inductiveInvariantDC inv stepFn m0 initOk stepOk
+       (Exists.val dcCert)
+       (AffPair.affFst (Exists.prf dcCert))
+       (AffPair.affSnd (Exists.prf dcCert))
+       n
+
