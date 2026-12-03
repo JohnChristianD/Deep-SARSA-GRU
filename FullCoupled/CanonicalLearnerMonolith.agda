@@ -1094,8 +1094,18 @@ module ReflectionAudit where
 
   -- Data representations may occur in reconstructed implicit arguments.
   -- They carry no executable body and are distinct from trusted functions.
+  -- Non-runtime metadata referenced by Agda's reconstructed level
+  -- arguments. Level expressions erase before learner extraction.
   trustedType : Name -> Bool
-  trustedType nm = primQNameEquality nm (quote Int)
+  trustedType nm =
+    primQNameEquality nm (quote Int) ||
+    primQNameEquality nm (quote Agda.Primitive.Level)
+
+  trustedUniverse : Name -> Bool
+  trustedUniverse nm =
+    primQNameEquality nm (quote Agda.Primitive.lzero) ||
+    primQNameEquality nm (quote Agda.Primitive.lsuc) ||
+    primQNameEquality nm (quote Agda.Primitive._⊔_)
 
   -- Agda2HS exposes the canonical Int Num dictionary in reconstructed
   -- applications; this exact instance is inert metadata for the checked ops.
@@ -1117,6 +1127,7 @@ module ReflectionAudit where
     trustedAxiom fn ||
     trustedPrimitive fn ||
     trustedType fn ||
+    trustedUniverse fn ||
     trustedInstance fn ||
     (isCopyBoundary owner && primQNameEquality fn (quote dupInt))
 
