@@ -877,11 +877,11 @@ pullMulAff sh dy a b =
     split2 dy (\ dy0 dy1 ->
       (qmulAff sh0 dy0 b , qmulAff sh1 dy1 a)))
 
-pullQm4Aff : Int -> Int -> Int -> Int -> Int -> Int
+pullQm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int
 pullQm4Aff sh q1a q1b dy z0 z1 =
   qmulAff sh dy (monusAff q1a q1b (absAff z0) (absAff z1))
 
-pullHuberPinAff : Int -> Int -> Int -> Int -> Int -> Int
+pullHuberPinAff : Int -> Int -> Int -> Int -> Int -> Int -> Int
 pullHuberPinAff sh ts5Pct td tau omTau =
   split3 td (\ td0 td1 td2 ->
     split2 (hsSelectInt (0 < td0) tau (0 - omTau)) (\ pin0 pin1 ->
