@@ -233,7 +233,7 @@ module Metatheory where
         (RunsTo e (qPair idx x) v ->
          RunsTo (qSmn e idx) x v)
 
-    canonCT :
+    @0 canonCT :
       ∀ (f : Nat -> Nat) ->
       Exists Nat (\ e -> ∀ x -> RunsTo e x (f x))
 
@@ -253,7 +253,7 @@ module Metatheory where
            RunsTo e (qPair idx x) v)
           (RunsTo e (qPair idx x) v ->
            RunsTo (qSmn e idx) x v)
-      semanticsCT :
+      @0 semanticsCT :
         ∀ (f : Nat -> Nat) ->
         Exists Nat (\ e -> ∀ x ->
           Exists Nat (\ fuel -> qStep e x fuel ≡ halt (f x)))
@@ -303,7 +303,7 @@ module Metatheory where
   ... | noneNat   = if p (suc h) then someNat (suc h) else noneNat
 
   congIfBool : ∀ {a : Set} {b1 b2 : Bool} {x y : a} -> b1 ≡ b2 -> (if b1 then x else y) ≡ (if b2 then x else y)
-  @0 congIfBool refl = refl
+  congIfBool refl = refl
 
   @0 boundedMarkovUnifCont :
     ∀ (h : Nat) (p q : Nat -> Bool) ->
