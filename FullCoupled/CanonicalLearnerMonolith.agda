@@ -1137,7 +1137,7 @@ module ReflectionAudit where
     where
       caseDef : Definition -> TC (List Occur)
       caseDef (function cs) =
-        let (occs , affineOK) = auditTopClauses (isCopyBoundary fn) cs
+        let (occs , affineOK) = auditTopClauses (isPrimitiveCopyBoundary fn) cs
             refs = refsClauses cs
             closed = refsCovered fn manifest refs
         in if not closed then
