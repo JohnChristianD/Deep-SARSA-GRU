@@ -4,10 +4,7 @@
 --confluence-check
 --no-eta-equality
 --no-projection-like
---exact-split
 --no-fast-reduce
---with-K
---no-infer-absurd-clauses
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
