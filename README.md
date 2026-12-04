@@ -1,4 +1,4 @@
-### Constructive Payoff-and-Deadline Replacement for 3SRD Matt Parker Gun Physics
+### Constructive Payoff-and-Deadline Replacement for 3SRD Matt Parker Hasktorch Physics
 
 Never evaluate a game mechanic at its average roll ($`f(\mathbb{E}[X])`$). Evaluate the exact rational payoff functional $`\mathbb{E}[\Phi(X)]`$ directly on the discrete roll distribution $`p(x)`$, then optimize finite-horizon survival against ruin.
 
