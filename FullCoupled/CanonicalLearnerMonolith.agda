@@ -1302,12 +1302,21 @@ module ReflectionAudit where
     primQNameEquality nm (quote Haskell.Prelude.iEqInt) ||
     primQNameEquality nm (quote Haskell.Prelude.iOrdInt)
 
+  -- Erased universe algebra reconstructed in dependent runtime signatures.
+  -- These three names are the complete metadata allowance, not runtime code.
+  trustedUniverse : Name -> Bool
+  trustedUniverse nm =
+    primQNameEquality nm (quote Agda.Primitive.lzero) ||
+    primQNameEquality nm (quote Agda.Primitive.lsuc) ||
+    primQNameEquality nm (quote Agda.Primitive._⊔_)
+
   isLeafAllowed : Name -> Name -> Bool
   isLeafAllowed owner fn =
     trustedAxiom fn ||
     trustedPrimitive fn ||
     trustedType fn ||
     trustedInstance fn ||
+    trustedUniverse fn ||
     (isPrimitiveCopyBoundary owner && isRawDup fn)
 
   appendNames : List Name -> List Name -> List Name
