@@ -29,7 +29,7 @@ where the piecewise outcome map $`\Phi(x)`$ instantiates every D&D 3.x / PF1e me
 
 - **Iterative Full-Attack Sequence** ($`k = 1 \dots N_{\mathrm{atk}}`$ swings at descending BAB thresholds $`T_k = T_1 + 5(k-1)`$): sum $`\mathbb{E}[\Phi_{\mathrm{atk}}^{(k)}]`$ (or convolve the discrete damage PMFs when checking exact kill probabilities).
 
-#### 2. Multi-Round Combat & $G/G/1/K$ Replacement (Bar-Bounded Cap-Safe Survival)
+#### 2. Multi-Round Convex Payoff & $G/G/1/K$ Replacement (Bar-Bounded Cap-Safe Survival)
 
 Let $`K_{\mathrm{you}}`$ be your finite HP / save-survival buffer, $`h`$ the round horizon bar, and $`B_t`$ the cumulative damage/incapacitation load at round $`t`$. Replace unbounded $`\min \mathbb{E}[\mathrm{TTK}_{\mathrm{enemy}}]`$ with:
 
