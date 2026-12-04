@@ -1034,10 +1034,7 @@ module ReflectionAudit where
     primQNameEquality nm (quote hsSeq) ||
     primQNameEquality nm (quote hsSelectInt) ||
     primQNameEquality nm (quote hsAbsInt) ||
-    primQNameEquality nm (quote hsMaxInt) ||
-    primQNameEquality nm (quote hsAndInt) ||
-    primQNameEquality nm (quote hsOrInt) ||
-    primQNameEquality nm (quote hsComplementInt)
+    primQNameEquality nm (quote hsMaxInt)
 
   trustedPrimitive : Name -> Bool
   trustedPrimitive nm =
