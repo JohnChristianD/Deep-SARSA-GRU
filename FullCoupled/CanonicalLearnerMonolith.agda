@@ -486,8 +486,9 @@ postulate
   @0 cotMulZeroL : ∀ x -> cotMul cotZero x ↦ cotZero
   @0 cotMulZeroR : ∀ x -> cotMul x cotZero ↦ cotZero
   @0 cotMulOneL  : ∀ x -> cotMul cotOne x ↦ x
+  @0 cotMulOneR  : ∀ x -> cotMul x cotOne ↦ x
 
-{-# REWRITE cotAddZeroL cotAddZeroR cotMulZeroL cotMulZeroR cotMulOneL #-}
+{-# REWRITE cotAddZeroL cotAddZeroR cotMulZeroL cotMulZeroR cotMulOneL cotMulOneR #-}
 
 withPair : ∀ {@0 a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
 withPair (x , y) k = k x y
@@ -535,48 +536,37 @@ split2Spec x k = eqSubst (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) 
 
 @0 split3Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> Int -> a) -> split3 x k ≡ k x x x
 split3Spec x k =
-  eqTrans
-    (split2Spec x (\ x0 x12 -> split2 x12 (\ x1 x2 -> k x0 x1 x2)))
+  eqTrans (split2Spec x (\ x0 x12 -> split2 x12 (\ x1 x2 -> k x0 x1 x2)))
     (split2Spec x (\ x1 x2 -> k x x1 x2))
 
 @0 split4Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> a) -> split4 x k ≡ k x x x x
 split4Spec x k =
-  eqTrans
-    (split2Spec x (\ x01 x23 -> split2 x01 (\ x0 x1 -> split2 x23 (\ x2 x3 -> k x0 x1 x2 x3))))
-    (eqTrans
-      (split2Spec x (\ x0 x1 -> split2 x (\ x2 x3 -> k x0 x1 x2 x3)))
+  eqTrans (split2Spec x (\ x01 x23 -> split2 x01 (\ x0 x1 -> split2 x23 (\ x2 x3 -> k x0 x1 x2 x3))))
+    (eqTrans (split2Spec x (\ x0 x1 -> split2 x (\ x2 x3 -> k x0 x1 x2 x3)))
       (split2Spec x (\ x2 x3 -> k x x x2 x3)))
 
 @0 split5Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> a) -> split5 x k ≡ k x x x x x
 split5Spec x k =
-  eqTrans
-    (split2Spec x (\ x01 x24 -> split2 x01 (\ x0 x1 -> split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4))))
-    (eqTrans
-      (split2Spec x (\ x0 x1 -> split3 x (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
+  eqTrans (split2Spec x (\ x01 x24 -> split2 x01 (\ x0 x1 -> split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4))))
+    (eqTrans (split2Spec x (\ x0 x1 -> split3 x (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
       (split3Spec x (\ x2 x3 x4 -> k x x x2 x3 x4)))
 
 @0 split6Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> Int -> a) -> split6 x k ≡ k x x x x x x
 split6Spec x k =
-  eqTrans
-    (split2Spec x (\ x02 x35 -> split3 x02 (\ x0 x1 x2 -> split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5))))
-    (eqTrans
-      (split3Spec x (\ x0 x1 x2 -> split3 x (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
+  eqTrans (split2Spec x (\ x02 x35 -> split3 x02 (\ x0 x1 x2 -> split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5))))
+    (eqTrans (split3Spec x (\ x0 x1 x2 -> split3 x (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
       (split3Spec x (\ x3 x4 x5 -> k x x x x3 x4 x5)))
 
 @0 split7Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> split7 x k ≡ k x x x x x x x
 split7Spec x k =
-  eqTrans
-    (split2Spec x (\ x02 x36 -> split3 x02 (\ x0 x1 x2 -> split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6))))
-    (eqTrans
-      (split3Spec x (\ x0 x1 x2 -> split4 x (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
+  eqTrans (split2Spec x (\ x02 x36 -> split3 x02 (\ x0 x1 x2 -> split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6))))
+    (eqTrans (split3Spec x (\ x0 x1 x2 -> split4 x (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
       (split4Spec x (\ x3 x4 x5 x6 -> k x x x x3 x4 x5 x6)))
 
 @0 split8Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> split8 x k ≡ k x x x x x x x x
 split8Spec x k =
-  eqTrans
-    (split2Spec x (\ x03 x47 -> split4 x03 (\ x0 x1 x2 x3 -> split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7))))
-    (eqTrans
-      (split4Spec x (\ x0 x1 x2 x3 -> split4 x (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
+  eqTrans (split2Spec x (\ x03 x47 -> split4 x03 (\ x0 x1 x2 x3 -> split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7))))
+    (eqTrans (split4Spec x (\ x0 x1 x2 x3 -> split4 x (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
       (split4Spec x (\ x4 x5 x6 x7 -> k x x x x x4 x5 x6 x7)))
 
 {-# COMPILE AGDA2HS withPair #-}
@@ -619,12 +609,10 @@ absAff : Int -> Int
 absAff = hsAbsInt
 
 monusAff : Int -> Int -> Int -> Int -> Int
-monusAff a0 a1 b0 b1 =
-  hsSelectInt (b0 < a0) (a1 - b1) 0
+monusAff a0 a1 b0 b1 = hsSelectInt (b0 < a0) (a1 - b1) 0
 
 reluAff : Int -> Int -> Int
-reluAff signInput magnitude =
-  hsSelectInt (0 < signInput) magnitude 0
+reluAff signInput magnitude = hsSelectInt (0 < signInput) magnitude 0
 
 qmulAff : Int -> Int -> Int -> Int
 qmulAff sh a b = hsShiftR (a * b) sh
@@ -741,6 +729,13 @@ qm4GeLUSame q1 s v7 =
     split7 v7 (\ a b c d e f g ->
       qm4GeLUAff q1a q1b q1c q1d q1e s a b c d e f g))
 
+qm4GeLUDerivSame : Int -> Int -> Int -> Int
+qm4GeLUDerivSame q1 sh z =
+  split2 q1 (\ q1a q1b ->
+    split4 z (\ z0 z1 z2 z3 ->
+      split2 q1b (\ q1c q1d ->
+        qm4Same q1a z0 + qmulAff sh z1 (monusAff q1c q1d (absAff z2) (absAff z3)))))
+
 qcosPiAff : Int -> Int -> Int -> Int
 qcosPiAff q1 tauQ26 idxInt =
   split4 q1 (\ q1a q1b q1c q1d ->
@@ -755,12 +750,13 @@ qcosPiAff q1 tauQ26 idxInt =
 coupledL2PairAff : Int -> Int -> Int -> Int -> (Int × Int)
 coupledL2PairAff sh eps x0 x1 =
   split2 sh (\ sh0 sh1 ->
-    split3 x0 (\ x0a x0b x0c ->
-      split3 x1 (\ x1a x1b x1c ->
-        let n2 = hsShiftR (x0a * x0b + x1a * x1b) sh0 + eps
-        in split2 (invSqrtClzNrAff 26 n2) (\ inv0 inv1 ->
-             split2 sh1 (\ sh1a sh1b ->
-               (qmulAff sh1a x0c inv0 , qmulAff sh1b x1c inv1))))))
+    split2 sh0 (\ sh0a sh0b ->
+      split3 x0 (\ x0a x0b x0c ->
+        split3 x1 (\ x1a x1b x1c ->
+          let n2 = qmulAff sh0a x0a x0b + qmulAff sh0b x1a x1b + eps
+          in split2 (invSqrtClzNrAff 26 n2) (\ inv0 inv1 ->
+               split2 sh1 (\ sh1a sh1b ->
+                 (qmulAff sh1a x0c inv0 , qmulAff sh1b x1c inv1)))))))
 
 qlogUnitAff : Int -> Int -> Int -> Int
 qlogUnitAff q1 pQ26 lnEps =
@@ -812,6 +808,10 @@ minLstmMonoidComposeAff sh a1 b1 a2 b2 =
     split2 a2 (\ a2a a2b ->
       (qmulAff sh0 a2a a1 , qmulAff sh1 a2b b1 + b2)))
 
+minLstmApplyMonoidAff : Int -> Int -> Int -> Int -> Int
+minLstmApplyMonoidAff sh aMon bMon cPrev =
+  qmulAff sh aMon cPrev + bMon
+
 pullMulAff : Int -> Int -> Int -> Int -> (Int × Int)
 pullMulAff sh dy a b =
   split2 sh (\ sh0 sh1 ->
@@ -827,6 +827,10 @@ pullHuberPinAff sh ts5Pct td tau omTau =
   split3 td (\ td0 td1 td2 ->
     split2 (hsSelectInt (0 < td0) tau (0 - omTau)) (\ pin0 pin1 ->
       hsSelectInt (absAff td1 < ts5Pct) (qmulAff sh pin0 (absAff td2 * 20)) pin1))
+
+munchBonusAff : Int -> Int -> Int
+munchBonusAff lpAct munchSh =
+  hsMaxInt (hsShiftR lpAct munchSh) (0 - 67108864)
 
 streamStepParamAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
@@ -859,6 +863,7 @@ streamStepParamAff s0 s1 s2 s3 gammaLam betaQ l2Decay lr eps (MkParam w e v) gra
 {-# COMPILE AGDA2HS whbfPairAff #-}
 {-# COMPILE AGDA2HS qm4Aff #-}
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
+{-# COMPILE AGDA2HS qm4GeLUDerivSame #-}
 {-# COMPILE AGDA2HS bitLenStepAff #-}
 {-# COMPILE AGDA2HS bitLenPos62Aff #-}
 {-# COMPILE AGDA2HS nrStep30Aff #-}
@@ -873,9 +878,11 @@ streamStepParamAff s0 s1 s2 s3 gammaLam betaQ l2Decay lr eps (MkParam w e v) gra
 {-# COMPILE AGDA2HS qlogUnitAff #-}
 {-# COMPILE AGDA2HS quantmoid4max2Aff #-}
 {-# COMPILE AGDA2HS minLstmMonoidComposeAff #-}
+{-# COMPILE AGDA2HS minLstmApplyMonoidAff #-}
 {-# COMPILE AGDA2HS pullMulAff #-}
 {-# COMPILE AGDA2HS pullQm4Aff #-}
 {-# COMPILE AGDA2HS pullHuberPinAff #-}
+{-# COMPILE AGDA2HS munchBonusAff #-}
 {-# COMPILE AGDA2HS streamStepParamAff #-}
 
 data Model : Set where
@@ -914,8 +921,9 @@ stepModelRaw
   split8 sh (\ sA sB sC sD sE sF sG sMag ->
   split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
   split8 q1 (\ q1a q1b q1c q1d q1e q1f q1g q1h ->
-  split2 q1g (\ q1g0 q1g2 ->
-  split6 q1g2 (\ q1i0 q1i1 q1f0 q1f1 q1o0 q1o1 ->
+  split3 q1g (\ q1g0 q1g1 q1g2 ->
+  split7 q1g2 (\ q1i0 q1i1 q1f0 q1f1 q1o0 q1o1 q1t ->
+  split2 q1t (\ q1t0 q1t1 ->
   split8 betaQ (\ b0 b1 b2 b3 b4 b5 b6 b7 ->
   split8 (q1h - l2Keep) (\ d0 d1 d2 d3 d4 d5 d6 d7 ->
   split8 epsQ (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 iv7 ->
@@ -938,8 +946,10 @@ stepModelRaw
   split2 wi (\ wia wib ->
   let candIn = hsShiftR (f0a - f1a) 1
   in split2 candIn (\ ci0 ci1 ->
-       let cCand = qtanhSame q1g0 (qmulAff 26 wia ci0)
-       in split2 cCand (\ cc0 cc1 ->
+       let candPre = qmulAff 26 wia ci0
+       in split2 candPre (\ cp0 cp1 ->
+            let cCand = qtanhSame q1g0 cp0
+            in split3 cCand (\ cc0 cc1 cc2 ->
             split2 wig (\ wiga wigb ->
             split2 wfg (\ wfga wfgb ->
             split2 wog (\ woga wogb ->
@@ -959,10 +969,12 @@ stepModelRaw
                     in split2 igNorm (\ igNa igNb ->
                        split2 ogAct (\ ogAa ogAb ->
                        split2 c (\ ca cb ->
-                       withPair (minLstmMonoidComposeAff 26 fgNorm (qmulAff 26 igNa cc0) 67108864 0) (\ aMon _ ->
-                       let cNext = qmulAff 26 aMon ca + qmulAff 26 igNb cc1
-                       in split4 cNext (\ cn0 cn1 cn2 cn3 ->
-                            let hNext = qm4GeLUSame q1e 26 (qmulAff 26 ogAa cn0)
+                       withPair (minLstmMonoidComposeAff 26 fgNorm (qmulAff 26 igNa cc0) 67108864 0) (\ aMon bMon ->
+                       let cNext = minLstmApplyMonoidAff 26 aMon bMon ca
+                       in split7 cNext (\ cn0 cn1 cn2 cn3 cn4 cn5 cn6 ->
+                            let zGeLU = qmulAff 26 ogAa cn0
+                            in split2 zGeLU (\ zg0 zg1 ->
+                            let hNext = qm4GeLUSame q1e 26 zg0
                             in split4 hNext (\ hn0 hn1 hn2 hn3 ->
                                  withPair (coupledL2PairAff 26 iv0b hn0 cn1) (\ hnL2 _ ->
                                  split3 tau (\ tau0 tau1 tau2 ->
@@ -987,39 +999,39 @@ stepModelRaw
                                                  withPair lpPair (\ lp0 lp1 ->
                                                  split2 lp0 (\ lp0a lp0b ->
                                                  split3 munchSh (\ ms0 ms1 ms2 ->
-                                                 let munchBonus = hsShiftR (hsMaxInt lp0a (0 - 67108864)) ms0
+                                                 let munchBonus = munchBonusAff lp0a ms0
                                                      rMunch = r3 + munchBonus
                                                      vSoft  = qmulAff 26 pi0 (q0b - hsShiftR lp0b ms1) + qmulAff 26 pi1 (q1Ob - hsShiftR lp1 ms2)
-                                                 in split2 (rMunch + qmulAff 26 gm1 vSoft - q0c) (\ td0 td1 ->
-                                                    split8 td0 (\ tdA tdB tdC tdD tdE tdF tdG tdH ->
-                                                    let dk = pullHuberPinAff sC ts5Pct td1 tau1 (67108864 - tau2)
-                                                    in split3 dk (\ dk0 dk1 dk2 ->
-                                                         let dHiqn = qmulAff sD (qmulAff sE dk0 (vwb + awb)) cosM1
-                                                         in split2 dHiqn (\ dH0 dH1 ->
-                                                              let dOg = pullQm4Aff sF q1o0 q1o1 dH1 ogP1 ogP2
-                                                                  dC  = qmulAff 26 dH0 ogAb
-                                                              in split3 dC (\ dC0 dC1 dC2 ->
-                                                                   let dCand = qmulAff 26 dC0 67108864
-                                                                       dIg   = pullQm4Aff 26 q1i0 q1i1 dC1 igP1 igP2
-                                                                       dFg   = pullQm4Aff 26 q1f0 q1f1 (qmulAff 26 dC2 cb) fgP1 fgP2
-                                                                   in split3 dCand (\ dCa dCb dCc ->
-                                                                        let gWi  = qmulAff 26 dCa ci1
-                                                                            gK0  = qmulAff 26 dCb nx0b
-                                                                            gK1  = qmulAff 26 (qmulAff 26 dCc nx0c) nx1b
-                                                                            gVw  = qmulAff 26 dk1 hIqn2
-                                                                            gAw  = qmulAff 26 dk2 hIqn3
-                                                                            gWig = qmulAff 26 dIg f0e
-                                                                            gWfg = qmulAff 26 dFg f0f
-                                                                            gWog = qmulAff 26 dOg cn2
-                                                                            k0N  = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr2a iv0c (MkParam k0c ke0 kv0) gK0 tdA optCert
-                                                                            k1N  = streamStepParamAff sm1 26 26 26 gl1 b1 d1 lr2b iv1  (MkParam k1c ke1 kv1) gK1 tdB optCert
-                                                                            wiN  = streamStepParamAff sm2 26 26 26 gl2 b2 d2 lr2c iv2  (MkParam wib wei wiv) gWi tdC optCert
-                                                                            wigN = streamStepParamAff sm3 26 26 26 gl3 b3 d3 lr2d iv3  (MkParam wigb weig wigv) gWig tdD optCert
-                                                                            wfgN = streamStepParamAff sm4 26 26 26 gl4 b4 d4 lr2e iv4  (MkParam wfgb wefg wfgv) gWfg tdE optCert
-                                                                            wogN = streamStepParamAff sm5 26 26 26 gl5 b5 d5 lr2f iv5  (MkParam wogb weog wogv) gWog tdF optCert
-                                                                            vwN  = streamStepParamAff sm6 26 26 26 gl6 b6 d6 lrA  iv6  (MkParam vwc ve vwv) gVw tdG optCert
-                                                                            awN  = streamStepParamAff sm7 26 26 26 gl7 b7 d7 lrB  iv7  (MkParam awc ae awv) gAw tdH optCert
-                                                                        in hsSeq hn2 (MkModel k0N k1N wiN wigN wfgN wogN vwN awN cn3 hn3))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+                                                     td     = rMunch + qmulAff 26 gm1 vSoft - q0c
+                                                     dk     = pullHuberPinAff sC ts5Pct td tau1 (67108864 - tau2)
+                                                 in split8 dk (\ dkA dkB dkC dkD dkE dkF dkG dkH ->
+                                                    let dHiqn = qmulAff sD (qmulAff sE 67108864 (vwb + awb)) cosM1
+                                                        dZg   = qmulAff 26 dHiqn (qm4GeLUDerivSame q1g1 26 zg1)
+                                                    in split2 dZg (\ dZ0 dZ1 ->
+                                                         let dOg = pullQm4Aff sF q1o0 q1o1 (qmulAff 26 dZ1 cn5) ogP1 ogP2
+                                                             dC  = qmulAff 26 dZ0 ogAb
+                                                         in split3 dC (\ dC0 dC1 dC2 ->
+                                                              let dCand = qmulAff 26 (qmulAff 26 dC0 igNb) (hsShiftL (monusAff q1t0 q1t1 (absAff cp1) (absAff cc2)) 1)
+                                                                  dIg   = pullQm4Aff 26 q1i0 q1i1 (qmulAff 26 dC1 (cc1 - cn4)) igP1 igP2
+                                                                  dFg   = pullQm4Aff 26 q1f0 q1f1 (qmulAff 26 dC2 (cb - cn6)) fgP1 fgP2
+                                                              in split3 dCand (\ dCa dCb dCc ->
+                                                                   let gWi  = qmulAff 26 dCa ci1
+                                                                       gK0  = qmulAff 26 dCb nx0b
+                                                                       gK1  = qmulAff 26 (qmulAff 26 dCc nx0c) nx1b
+                                                                       gVw  = hIqn2
+                                                                       gAw  = hIqn3
+                                                                       gWig = qmulAff 26 dIg f0e
+                                                                       gWfg = qmulAff 26 dFg f0f
+                                                                       gWog = qmulAff 26 dOg cn2
+                                                                       k0N  = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr2a iv0c (MkParam k0c ke0 kv0) gK0 dkA optCert
+                                                                       k1N  = streamStepParamAff sm1 26 26 26 gl1 b1 d1 lr2b iv1  (MkParam k1c ke1 kv1) gK1 dkB optCert
+                                                                       wiN  = streamStepParamAff sm2 26 26 26 gl2 b2 d2 lr2c iv2  (MkParam wib wei wiv) gWi dkC optCert
+                                                                       wigN = streamStepParamAff sm3 26 26 26 gl3 b3 d3 lr2d iv3  (MkParam wigb weig wigv) gWig dkD optCert
+                                                                       wfgN = streamStepParamAff sm4 26 26 26 gl4 b4 d4 lr2e iv4  (MkParam wfgb wefg wfgv) gWfg dkE optCert
+                                                                       wogN = streamStepParamAff sm5 26 26 26 gl5 b5 d5 lr2f iv5  (MkParam wogb weog wogv) gWog dkF optCert
+                                                                       vwN  = streamStepParamAff sm6 26 26 26 gl6 b6 d6 lrA  iv6  (MkParam vwc ve vwv) gVw dkG optCert
+                                                                       awN  = streamStepParamAff sm7 26 26 26 gl7 b7 d7 lrB  iv7  (MkParam awc ae awv) gAw dkH optCert
+                                                                   in hsSeq hn2 (MkModel k0N k1N wiN wigN wfgN wogN vwN awN cn3 hn3)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 {-# COMPILE AGDA2HS initModel #-}
 {-# COMPILE AGDA2HS stepModelRaw #-}
@@ -1043,63 +1055,6 @@ module ReflectionAudit where
 
   _>>TC_ : ∀ {a b : Set} -> TC a -> TC b -> TC b
   m >>TC n = m >>=TC (\ _ -> n)
-
-  isForbiddenRawDup : Name -> Bool
-  isForbiddenRawDup nm = primQNameEquality nm (quote dupInt)
-
-  isForbiddenDeadRef : Name -> Bool
-  isForbiddenDeadRef nm =
-    primQNameEquality nm (quote resize) ||
-    primQNameEquality nm (quote resize-in) ||
-    primQNameEquality nm (quote resize-out) ||
-    primQNameEquality nm (quote resize-id) ||
-    primQNameEquality nm (quote resize-in-id) ||
-    primQNameEquality nm (quote resize-out-id) ||
-    primQNameEquality nm (quote _↦_) ||
-    primQNameEquality nm (quote El) ||
-    primQNameEquality nm (quote elZero) ||
-    primQNameEquality nm (quote elInt) ||
-    primQNameEquality nm (quote elArr) ||
-    primQNameEquality nm (quote elProd) ||
-    primQNameEquality nm (quote elVar) ||
-    primQNameEquality nm (quote elAll) ||
-    primQNameEquality nm (quote Not) ||
-    primQNameEquality nm (quote Bot) ||
-    primQNameEquality nm (quote Exists) ||
-    primQNameEquality nm (quote LeNat) ||
-    primQNameEquality nm (quote StepRes) ||
-    primQNameEquality nm (quote RunsTo) ||
-    primQNameEquality nm (quote qStep) ||
-    primQNameEquality nm (quote qSmn) ||
-    primQNameEquality nm (quote qPair) ||
-    primQNameEquality nm (quote qStepZero) ||
-    primQNameEquality nm (quote qStepSmnRule) ||
-    primQNameEquality nm (quote qStepStationary) ||
-    primQNameEquality nm (quote canonCT) ||
-    primQNameEquality nm (quote pending≢halt) ||
-    primQNameEquality nm (quote botElim) ||
-    primQNameEquality nm (quote qStepSmn) ||
-    primQNameEquality nm (quote CanonicalLearnerSemantics) ||
-    primQNameEquality nm (quote canonicalLearnerSemantics) ||
-    primQNameEquality nm (quote ddcNat) ||
-    primQNameEquality nm (quote dcNat) ||
-    primQNameEquality nm (quote inductiveInvariantDC) ||
-    primQNameEquality nm (quote bellmanSelectAff) ||
-    primQNameEquality nm (quote hsQuot) ||
-    primQNameEquality nm (quote hsRem) ||
-    primQNameEquality nm (quote mkAffCert) ||
-    primQNameEquality nm (quote optCert) ||
-    primQNameEquality nm (quote CotExpr) ||
-    primQNameEquality nm (quote cotZero) ||
-    primQNameEquality nm (quote cotOne) ||
-    primQNameEquality nm (quote cotVar) ||
-    primQNameEquality nm (quote cotAdd) ||
-    primQNameEquality nm (quote cotMul) ||
-    primQNameEquality nm (quote cotAddZeroL) ||
-    primQNameEquality nm (quote cotAddZeroR) ||
-    primQNameEquality nm (quote cotMulZeroL) ||
-    primQNameEquality nm (quote cotMulZeroR) ||
-    primQNameEquality nm (quote cotMulOneL)
 
   isQuantityRuntime : Quantity -> Bool
   isQuantityRuntime quantity-0 = False
@@ -1172,203 +1127,8 @@ module ReflectionAudit where
   isPrimitiveCopyBoundary : Name -> Bool
   isPrimitiveCopyBoundary fn = primQNameEquality fn (quote split2)
 
-  mutual
-    auditDotTerm : Term -> Bool
-    auditDotTerm (var _ es)                       = auditDotElims es
-    auditDotTerm (con c es)                       = not (isForbiddenRawDup c) && not (isForbiddenDeadRef c) && auditDotElims es
-    auditDotTerm (def f es)                       = not (isForbiddenRawDup f) && not (isForbiddenDeadRef f) && auditDotElims es
-    auditDotTerm (lam _ (reflAbs _ b))            = auditDotTerm b
-    auditDotTerm (pat-lam cs es)                  = auditDotElims es && auditDotClauses cs
-    auditDotTerm (reflPi (arg _ d) (reflAbs _ c)) = auditDotTerm d && auditDotTerm c
-    auditDotTerm (agda-sort _)                    = True
-    auditDotTerm (lit _)                          = True
-    auditDotTerm (meta _ _)                       = False
-    auditDotTerm unknown                          = False
-
-    auditDotElims : List (Arg Term) -> Bool
-    auditDotElims [] = True
-    auditDotElims (arg _ t ∷ es) = auditDotTerm t && auditDotElims es
-
-    auditDotClauses : List Clause -> Bool
-    auditDotClauses [] = True
-    auditDotClauses (absurd-clause _ ps ∷ cs) = auditPatterns ps && auditDotClauses cs
-    auditDotClauses (clause _ ps t ∷ cs) = auditPatterns ps && auditDotTerm t && auditDotClauses cs
-
-    auditPattern : Refl.Pattern -> Bool
-    auditPattern (Refl.con c ps) = not (isForbiddenRawDup c) && not (isForbiddenDeadRef c) && auditPatterns ps
-    auditPattern (Refl.dot t)    = auditDotTerm t
-    auditPattern (Refl.var _)    = True
-    auditPattern (Refl.lit _)    = True
-    auditPattern (Refl.proj _)   = False
-    auditPattern (Refl.absurd _) = True
-
-    auditPatterns : List (Arg Refl.Pattern) -> Bool
-    auditPatterns [] = True
-    auditPatterns (arg _ p ∷ ps) = auditPattern p && auditPatterns ps
-
-    auditTermVec : Bool -> Term -> (List Nat × Bool)
-    auditTermVec _ (var x es) =
-      let (ec , ok) = auditElimsVec False es
-      in (incAt x ec , ok)
-    auditTermVec _ (con c es) =
-      let (ec , ok) = auditElimsVec False es
-      in (ec , ok && not (isForbiddenRawDup c) && not (isForbiddenDeadRef c))
-    auditTermVec allowDup (def f es) =
-      if allowDup && primQNameEquality f (quote withPair)
-        then auditCopyPairSpine es
-        else
-          let (ec , ok) = auditElimsVec False es
-          in (ec , ok && not (isForbiddenRawDup f) && not (isForbiddenDeadRef f))
-    auditTermVec _ (lam _ (reflAbs _ body)) =
-      popLam0 (auditTermVec False body)
-    auditTermVec _ (pat-lam [] es) =
-      let (ec , _) = auditElimsVec False es
-      in (ec , False)
-    auditTermVec _ (pat-lam (c ∷ cs) es) =
-      let (ec , eok) = auditElimsVec False es
-          (cc , cok) = auditClausesVec False (c ∷ cs)
-      in (vecAdd ec cc , eok && cok)
-    auditTermVec _ (lit _)       = ([] , True)
-    auditTermVec _ (meta _ _)    = ([] , False)
-    auditTermVec _ unknown       = ([] , False)
-    auditTermVec _ (reflPi _ _)  = ([] , False)
-    auditTermVec _ (agda-sort _) = ([] , False)
-
-    auditCopyPairSpine : List (Arg Term) -> (List Nat × Bool)
-    auditCopyPairSpine [] = ([] , False)
-    auditCopyPairSpine (arg info term ∷ es) with isRuntimeArg info
-    ... | False = auditCopyPairSpine es
-    ... | True with isVisibleArg info
-    ...   | False = ([] , False)
-    ...   | True =
-      let (c1 , ok1) = auditCopyArgument term
-          (c2 , ok2) = auditElimsVec False es
-      in (vecAdd c1 c2 , ok1 && ok2)
-
-    auditCopyArgument : Term -> (List Nat × Bool)
-    auditCopyArgument (def f (a ∷ es)) =
-      let (ec , ok) = auditElimsVec False (a ∷ es)
-      in (ec , ok && isForbiddenRawDup f)
-    auditCopyArgument (def _ [])    = ([] , False)
-    auditCopyArgument (var _ _)     = ([] , False)
-    auditCopyArgument (con _ _)     = ([] , False)
-    auditCopyArgument (lam _ _)     = ([] , False)
-    auditCopyArgument (pat-lam _ _) = ([] , False)
-    auditCopyArgument (lit _)       = ([] , False)
-    auditCopyArgument (meta _ _)    = ([] , False)
-    auditCopyArgument unknown       = ([] , False)
-    auditCopyArgument (reflPi _ _)  = ([] , False)
-    auditCopyArgument (agda-sort _) = ([] , False)
-
-    auditElimsVec : Bool -> List (Arg Term) -> (List Nat × Bool)
-    auditElimsVec _ [] = ([] , True)
-    auditElimsVec allowDup (arg info t ∷ es) =
-      if isRuntimeArg info
-        then (let (c1 , ok1) = auditTermVec allowDup t
-                  (c2 , ok2) = auditElimsVec allowDup es
-              in (vecAdd c1 c2 , ok1 && ok2))
-        else auditElimsVec allowDup es
-
-    auditClausesVec : Bool -> List Clause -> (List Nat × Bool)
-    auditClausesVec _ [] = ([] , True)
-    auditClausesVec allowDup (absurd-clause _ ps ∷ cs) =
-      let (ccs , cok) = auditClausesVec allowDup cs
-      in (ccs , auditPatterns ps && cok)
-    auditClausesVec allowDup (clause tel ps body ∷ cs) =
-      let pok                    = auditPatterns ps
-          (bcs , bok)            = auditTermVec allowDup body
-          (_ , (inOk , outerCs)) = peelTel (reverseList tel) bcs
-          (ccs , cok)            = auditClausesVec allowDup cs
-      in (vecMax outerCs ccs , pok && bok && inOk && cok)
-
-  mergeOcc : Occur -> Occur -> Occur
-  mergeOcc □ □ = □
-  mergeOcc □ ■ = ■
-  mergeOcc ■ □ = ■
-  mergeOcc ■ ■ = ■
-
-  lubOccs : List Occur -> List Occur -> (List Occur × Bool)
-  lubOccs []       []       = ([] , True)
-  lubOccs []       (_ ∷ _)  = ([] , False)
-  lubOccs (_ ∷ _)  []       = ([] , False)
-  lubOccs (x ∷ xs) (y ∷ ys) =
-    let (zs , ok) = lubOccs xs ys
-    in (mergeOcc x y ∷ zs , ok)
-
-  auditClauseBody : Bool -> List (Σ ReflString (\ _ -> Arg ReflType)) -> List (Arg Refl.Pattern) -> Term -> (List Occur × Bool)
-  auditClauseBody allowDup tel ps body =
-    let pok                 = auditPatterns ps
-        (bcs , bok)         = auditTermVec allowDup body
-        (occs , (inOk , _)) = peelTel (reverseList tel) bcs
-    in (reverseList occs , pok && bok && inOk)
-
-  auditTopClausesAcc : Bool -> List Occur -> List Clause -> (List Occur × Bool)
-  auditTopClausesAcc _ acc [] = (acc , True)
-  auditTopClausesAcc allowDup acc (absurd-clause _ ps ∷ cs) =
-    let (res , ok) = auditTopClausesAcc allowDup acc cs
-    in (res , auditPatterns ps && ok)
-  auditTopClausesAcc allowDup acc (clause tel ps body ∷ cs) =
-    let (o1 , ok1)  = auditClauseBody allowDup tel ps body
-        (m , okM)   = lubOccs acc o1
-        (res , okR) = auditTopClausesAcc allowDup m cs
-    in (res , ok1 && okM && okR)
-
-  auditTopClauses : Bool -> List Clause -> (List Occur × Bool)
-  auditTopClauses _ [] = ([] , False)
-  auditTopClauses allowDup (absurd-clause _ ps ∷ cs) =
-    let (res , ok) = auditTopClauses allowDup cs
-    in (res , auditPatterns ps && ok)
-  auditTopClauses allowDup (clause tel ps body ∷ cs) =
-    let (o1 , ok1)  = auditClauseBody allowDup tel ps body
-        (res , okR) = auditTopClausesAcc allowDup o1 cs
-    in (res , ok1 && okR)
-
-  appendNames : List Name -> List Name -> List Name
-  appendNames [] ys = ys
-  appendNames (x ∷ xs) ys = x ∷ appendNames xs ys
-
-  nameMember : Name -> List Name -> Bool
-  nameMember _ [] = False
-  nameMember x (y ∷ ys) =
-    primQNameEquality x y || nameMember x ys
-
-  mutual
-    refsTerm : Term -> List Name
-    refsTerm (var _ es) = refsElims es
-    refsTerm (con c es) = c ∷ refsElims es
-    refsTerm (def f es) = f ∷ refsElims es
-    refsTerm (lam _ (reflAbs _ body)) = refsTerm body
-    refsTerm (pat-lam cs es) = appendNames (refsElims es) (refsClauses cs)
-    refsTerm (lit _) = []
-    refsTerm (meta _ es) = refsElims es
-    refsTerm unknown = []
-    refsTerm (reflPi _ _) = []
-    refsTerm (agda-sort _) = []
-
-    refsElims : List (Arg Term) -> List Name
-    refsElims [] = []
-    refsElims (arg info term ∷ es) =
-      if isRuntimeArg info
-        then appendNames (refsTerm term) (refsElims es)
-        else refsElims es
-
-    refsPat : Refl.Pattern -> List Name
-    refsPat (Refl.con c ps) = c ∷ refsPats ps
-    refsPat (Refl.dot t)    = refsTerm t
-    refsPat (Refl.var _)    = []
-    refsPat (Refl.lit _)    = []
-    refsPat (Refl.proj f)   = f ∷ []
-    refsPat (Refl.absurd _) = []
-
-    refsPats : List (Arg Refl.Pattern) -> List Name
-    refsPats [] = []
-    refsPats (arg _ p ∷ ps) = appendNames (refsPat p) (refsPats ps)
-
-    refsClauses : List Clause -> List Name
-    refsClauses [] = []
-    refsClauses (absurd-clause _ ps ∷ cs) = appendNames (refsPats ps) (refsClauses cs)
-    refsClauses (clause _ ps body ∷ cs) =
-      appendNames (refsPats ps) (appendNames (refsTerm body) (refsClauses cs))
+  isRawDup : Name -> Bool
+  isRawDup nm = primQNameEquality nm (quote dupInt)
 
   trustedAxiom : Name -> Bool
   trustedAxiom nm =
@@ -1387,25 +1147,12 @@ module ReflectionAudit where
     primQNameEquality nm (quote Haskell.Prelude.Num._-_) ||
     primQNameEquality nm (quote Haskell.Prelude.Num._*_) ||
     primQNameEquality nm (quote Haskell.Prelude.Ord._<_) ||
-    primQNameEquality nm (quote Haskell.Prelude.Ord._<=_) ||
-    primQNameEquality nm (quote _+_) ||
-    primQNameEquality nm (quote _-_) ||
-    primQNameEquality nm (quote _*_) ||
-    primQNameEquality nm (quote _<_ ) ||
-    primQNameEquality nm (quote _<=_) ||
-    primQNameEquality nm (quote _||_) ||
-    primQNameEquality nm (quote _&&_)
+    primQNameEquality nm (quote Haskell.Prelude.Ord._<=_)
 
   trustedType : Name -> Bool
   trustedType nm =
     primQNameEquality nm (quote Int) ||
-    primQNameEquality nm (quote Agda.Primitive.Level)
-
-  trustedUniverse : Name -> Bool
-  trustedUniverse nm =
-    primQNameEquality nm (quote Agda.Primitive.lzero) ||
-    primQNameEquality nm (quote Agda.Primitive.lsuc) ||
-    primQNameEquality nm (quote Agda.Primitive._⊔_)
+    primQNameEquality nm (quote Bool)
 
   trustedInstance : Name -> Bool
   trustedInstance nm =
@@ -1419,16 +1166,198 @@ module ReflectionAudit where
     trustedAxiom fn ||
     trustedPrimitive fn ||
     trustedType fn ||
-    trustedUniverse fn ||
     trustedInstance fn ||
-    (isPrimitiveCopyBoundary owner && primQNameEquality fn (quote dupInt))
+    (isPrimitiveCopyBoundary owner && isRawDup fn)
+
+  appendNames : List Name -> List Name -> List Name
+  appendNames [] ys = ys
+  appendNames (x ∷ xs) ys = x ∷ appendNames xs ys
+
+  nameMember : Name -> List Name -> Bool
+  nameMember _ [] = False
+  nameMember x (y ∷ ys) = primQNameEquality x y || nameMember x ys
+
+  extractArgNames : List (Arg Name) -> List Name
+  extractArgNames [] = []
+  extractArgNames (arg _ n ∷ ns) = n ∷ extractArgNames ns
+
+  mutual
+    auditDotTerm : List Name -> Term -> Bool
+    auditDotTerm banned (var _ es)                       = auditDotElims banned es
+    auditDotTerm banned (con c es)                       = not (isRawDup c) && not (nameMember c banned) && auditDotElims banned es
+    auditDotTerm banned (def f es)                       = not (isRawDup f) && not (nameMember f banned) && auditDotElims banned es
+    auditDotTerm banned (lam _ (reflAbs _ b))            = auditDotTerm banned b
+    auditDotTerm banned (pat-lam cs es)                  = auditDotElims banned es && auditDotClauses banned cs
+    auditDotTerm banned (reflPi (arg _ d) (reflAbs _ c)) = auditDotTerm banned d && auditDotTerm banned c
+    auditDotTerm _      (agda-sort _)                    = True
+    auditDotTerm _      (lit _)                          = True
+    auditDotTerm _      (meta _ _)                       = False
+    auditDotTerm _      unknown                          = False
+
+    auditDotElims : List Name -> List (Arg Term) -> Bool
+    auditDotElims _      []           = True
+    auditDotElims banned (arg _ t ∷ es) = auditDotTerm banned t && auditDotElims banned es
+
+    auditDotClauses : List Name -> List Clause -> Bool
+    auditDotClauses _      [] = True
+    auditDotClauses banned (absurd-clause _ ps ∷ cs) = auditPatterns banned ps && auditDotClauses banned cs
+    auditDotClauses banned (clause _ ps t ∷ cs)      = auditPatterns banned ps && auditDotTerm banned t && auditDotClauses banned cs
+
+    auditPattern : List Name -> Refl.Pattern -> Bool
+    auditPattern banned (Refl.con c ps) = not (isRawDup c) && not (nameMember c banned) && auditPatterns banned ps
+    auditPattern banned (Refl.dot t)    = auditDotTerm banned t
+    auditPattern _      (Refl.var _)    = True
+    auditPattern _      (Refl.lit _)    = True
+    auditPattern _      (Refl.proj _)   = False
+    auditPattern _      (Refl.absurd _) = False
+
+    auditPatterns : List Name -> List (Arg Refl.Pattern) -> Bool
+    auditPatterns _      []           = True
+    auditPatterns banned (arg _ p ∷ ps) = auditPattern banned p && auditPatterns banned ps
+
+    auditTermVec : List Name -> Bool -> Term -> (List Nat × Bool)
+    auditTermVec banned _ (var x es) =
+      let (ec , ok) = auditElimsVec banned False es
+      in (incAt x ec , ok)
+    auditTermVec banned _ (con c es) =
+      let (ec , ok) = auditElimsVec banned False es
+      in (ec , ok && not (isRawDup c) && not (nameMember c banned))
+    auditTermVec banned allowDup (def f es) =
+      if allowDup && primQNameEquality f (quote withPair)
+        then auditCopyPairSpine banned es
+        else if primQNameEquality f (quote if_then_else_)
+          then auditIfSpine banned es
+          else
+            let (ec , ok) = auditElimsVec banned False es
+            in (ec , ok && not (isRawDup f) && not (nameMember f banned))
+    auditTermVec banned _ (lam _ (reflAbs _ body)) =
+      popLam0 (auditTermVec banned False body)
+    auditTermVec _ _ (pat-lam [] _) = ([] , False)
+    auditTermVec banned _ (pat-lam (c ∷ cs) es) =
+      let (ec , eok) = auditElimsVec banned False es
+          (cc , cok) = auditClausesVec banned False (c ∷ cs)
+      in (vecAdd ec cc , eok && cok)
+    auditTermVec _ _ (lit _)       = ([] , True)
+    auditTermVec _ _ (meta _ _)    = ([] , False)
+    auditTermVec _ _ unknown       = ([] , False)
+    auditTermVec _ _ (reflPi _ _)  = ([] , False)
+    auditTermVec _ _ (agda-sort _) = ([] , False)
+
+    auditIfSpine : List Name -> List (Arg Term) -> (List Nat × Bool)
+    auditIfSpine banned (arg i0 c ∷ arg i1 t ∷ arg i2 f ∷ []) =
+      if isRuntimeArg i0 && isRuntimeArg i1 && isRuntimeArg i2
+        then (let (cc , okc) = auditTermVec banned False c
+                  (ct , okt) = auditTermVec banned False t
+                  (cf , okf) = auditTermVec banned False f
+              in (vecAdd cc (vecMax ct cf) , okc && okt && okf))
+        else ([] , False)
+    auditIfSpine banned (arg info _ ∷ es) =
+      if isRuntimeArg info then ([] , False) else auditIfSpine banned es
+    auditIfSpine _ [] = ([] , False)
+
+    auditCopyPairSpine : List Name -> List (Arg Term) -> (List Nat × Bool)
+    auditCopyPairSpine _ [] = ([] , False)
+    auditCopyPairSpine banned (arg info term ∷ es) with isRuntimeArg info
+    ... | False = auditCopyPairSpine banned es
+    ... | True with isVisibleArg info
+    ...   | False = ([] , False)
+    ...   | True =
+      let (c1 , ok1) = auditCopyArgument banned term
+          (c2 , ok2) = auditElimsVec banned False es
+      in (vecAdd c1 c2 , ok1 && ok2)
+
+    auditCopyArgument : List Name -> Term -> (List Nat × Bool)
+    auditCopyArgument banned (def f (a ∷ es)) =
+      let (ec , ok) = auditElimsVec banned False (a ∷ es)
+      in (ec , ok && isRawDup f)
+    auditCopyArgument _ _ = ([] , False)
+
+    auditElimsVec : List Name -> Bool -> List (Arg Term) -> (List Nat × Bool)
+    auditElimsVec _ _ [] = ([] , True)
+    auditElimsVec banned allowDup (arg info t ∷ es) =
+      if isRuntimeArg info
+        then (let (c1 , ok1) = auditTermVec banned allowDup t
+                  (c2 , ok2) = auditElimsVec banned allowDup es
+              in (vecAdd c1 c2 , ok1 && ok2))
+        else auditElimsVec banned allowDup es
+
+    auditClausesVec : List Name -> Bool -> List Clause -> (List Nat × Bool)
+    auditClausesVec _ _ [] = ([] , True)
+    auditClausesVec _ _ (absurd-clause _ _ ∷ _) = ([] , False)
+    auditClausesVec banned allowDup (clause tel ps body ∷ cs) =
+      let pok                    = auditPatterns banned ps
+          (bcs , bok)            = auditTermVec banned allowDup body
+          (_ , (inOk , outerCs)) = peelTel (reverseList tel) bcs
+          (ccs , cok)            = auditClausesVec banned allowDup cs
+      in (vecMax outerCs ccs , pok && bok && inOk && cok)
+
+  mergeOcc : Occur -> Occur -> Occur
+  mergeOcc □ □ = □
+  mergeOcc _ _ = ■
+
+  lubOccs : List Occur -> List Occur -> (List Occur × Bool)
+  lubOccs []       []       = ([] , True)
+  lubOccs (x ∷ xs) (y ∷ ys) = let (zs , ok) = lubOccs xs ys in (mergeOcc x y ∷ zs , ok)
+  lubOccs _        _        = ([] , False)
+
+  auditClauseBody : List Name -> Bool -> List (Σ ReflString (\ _ -> Arg ReflType)) -> List (Arg Refl.Pattern) -> Term -> (List Occur × Bool)
+  auditClauseBody banned allowDup tel ps body =
+    let pok                 = auditPatterns banned ps
+        (bcs , bok)         = auditTermVec banned allowDup body
+        (occs , (inOk , _)) = peelTel (reverseList tel) bcs
+    in (reverseList occs , pok && bok && inOk)
+
+  auditTopClausesAcc : List Name -> Bool -> List Occur -> List Clause -> (List Occur × Bool)
+  auditTopClausesAcc _ _ acc [] = (acc , True)
+  auditTopClausesAcc _ _ _ (absurd-clause _ _ ∷ _) = ([] , False)
+  auditTopClausesAcc banned allowDup acc (clause tel ps body ∷ cs) =
+    let (o1 , ok1)  = auditClauseBody banned allowDup tel ps body
+        (m , okM)   = lubOccs acc o1
+        (res , okR) = auditTopClausesAcc banned allowDup m cs
+    in (res , ok1 && okM && okR)
+
+  auditTopClauses : List Name -> Bool -> List Clause -> (List Occur × Bool)
+  auditTopClauses _ _ [] = ([] , False)
+  auditTopClauses _ _ (absurd-clause _ _ ∷ _) = ([] , False)
+  auditTopClauses banned allowDup (clause tel ps body ∷ cs) =
+    let (o1 , ok1)  = auditClauseBody banned allowDup tel ps body
+        (res , okR) = auditTopClausesAcc banned allowDup o1 cs
+    in (res , ok1 && okR)
+
+  mutual
+    refsTerm : Term -> List Name
+    refsTerm (var _ es) = refsElims es
+    refsTerm (con c es) = c ∷ refsElims es
+    refsTerm (def f es) = f ∷ refsElims es
+    refsTerm (lam _ (reflAbs _ body)) = refsTerm body
+    refsTerm (pat-lam cs es) = appendNames (refsElims es) (refsClauses cs)
+    refsTerm (meta _ es) = refsElims es
+    refsTerm _ = []
+
+    refsElims : List (Arg Term) -> List Name
+    refsElims [] = []
+    refsElims (arg info term ∷ es) =
+      if isRuntimeArg info then appendNames (refsTerm term) (refsElims es) else refsElims es
+
+    refsPat : Refl.Pattern -> List Name
+    refsPat (Refl.con c ps) = c ∷ refsPats ps
+    refsPat (Refl.dot t)    = refsTerm t
+    refsPat (Refl.proj f)   = f ∷ []
+    refsPat _               = []
+
+    refsPats : List (Arg Refl.Pattern) -> List Name
+    refsPats [] = []
+    refsPats (arg _ p ∷ ps) = appendNames (refsPat p) (refsPats ps)
+
+    refsClauses : List Clause -> List Name
+    refsClauses [] = []
+    refsClauses (absurd-clause _ ps ∷ cs) = appendNames (refsPats ps) (refsClauses cs)
+    refsClauses (clause _ ps body ∷ cs) = appendNames (refsPats ps) (appendNames (refsTerm body) (refsClauses cs))
 
   countName : Name -> List Name -> Nat
   countName _ [] = zero
   countName target (fn ∷ fns) =
-    natAdd
-      (if primQNameEquality target fn then suc zero else zero)
-      (countName target fns)
+    natAdd (if primQNameEquality target fn then suc zero else zero) (countName target fns)
 
   checkDupPolicy : Name -> List Name -> Bool
   checkDupPolicy owner refs =
@@ -1436,165 +1365,133 @@ module ReflectionAudit where
       then natEq (countName (quote dupInt) refs) (suc zero)
       else natEq (countName (quote dupInt) refs) zero
 
-  isVarTerm : Term -> Bool
-  isVarTerm (var _ [])      = True
-  isVarTerm (var _ (_ ∷ _)) = False
-  isVarTerm (con _ _)       = False
-  isVarTerm (def _ _)       = False
-  isVarTerm (lam _ _)       = False
-  isVarTerm (pat-lam _ _)   = False
-  isVarTerm (reflPi _ _)    = False
-  isVarTerm (agda-sort _)   = False
-  isVarTerm (lit _)         = False
-  isVarTerm (meta _ _)      = False
-  isVarTerm unknown         = False
-
   isZeroSort : Refl.Sort -> Bool
-  isZeroSort (Refl.set t)       = isVarTerm t
-  isZeroSort (Refl.lit zero)    = True
-  isZeroSort (Refl.lit (suc _)) = False
-  isZeroSort (Refl.prop _)      = False
-  isZeroSort (Refl.propLit _)   = False
-  isZeroSort (Refl.inf _)       = False
-  isZeroSort Refl.unknown       = False
+  isZeroSort (Refl.lit zero) = True
+  isZeroSort _               = False
 
   isSet0Sort : Term -> Bool
   isSet0Sort (agda-sort s) = isZeroSort s
-  isSet0Sort (var _ _)     = False
-  isSet0Sort (con _ _)     = False
-  isSet0Sort (def _ _)     = False
-  isSet0Sort (lam _ _)     = False
-  isSet0Sort (pat-lam _ _) = False
-  isSet0Sort (reflPi _ _)  = False
-  isSet0Sort (lit _)       = False
-  isSet0Sort (meta _ _)    = False
-  isSet0Sort unknown       = False
+  isSet0Sort _             = False
 
   mutual
+    noOccIn : Name -> Term -> Bool
+    noOccIn d (var _ es) = noOccInArgs d es
+    noOccIn d (con c es) = not (primQNameEquality d c) && noOccInArgs d es
+    noOccIn d (def f es) = not (primQNameEquality d f) && noOccInArgs d es
+    noOccIn d (lam _ (reflAbs _ b)) = noOccIn d b
+    noOccIn d (reflPi (arg _ a) (reflAbs _ b)) = noOccIn d a && noOccIn d b
+    noOccIn _ (lit _) = True
+    noOccIn _ (agda-sort _) = True
+    noOccIn _ _ = False
+
+    noOccInArgs : Name -> List (Arg Term) -> Bool
+    noOccInArgs _ [] = True
+    noOccInArgs d (arg info t ∷ es) =
+      if isRuntimeArg info then noOccIn d t && noOccInArgs d es else noOccInArgs d es
+
+    posField : Name -> Term -> Bool
+    posField d (reflPi (arg info dom) (reflAbs _ cod)) =
+      if isRuntimeArg info then noOccIn d dom && posField d cod else posField d cod
+    posField _ t = auditValType t
+
+    auditStrictlyPositive : Name -> ReflType -> Bool
+    auditStrictlyPositive d (reflPi (arg info dom) (reflAbs _ cod)) =
+      if isRuntimeArg info then posField d dom && auditStrictlyPositive d cod
+      else auditStrictlyPositive d cod
+    auditStrictlyPositive _ t = auditValType t
+
     auditValType : Term -> Bool
     auditValType (var _ es)                       = auditValTypeArgs es
-    auditValType (def d es)                       = not (isForbiddenDeadRef d) && auditValTypeArgs es
+    auditValType (def _ es)                       = auditValTypeArgs es
     auditValType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
     ... | False = auditValType c
     ... | True  = auditValType d && auditValType c
     auditValType (lam _ (reflAbs _ b))            = auditValType b
-    auditValType (con _ _)                        = False
-    auditValType (pat-lam _ _)                    = False
-    auditValType (agda-sort _)                    = False
-    auditValType (lit _)                          = False
-    auditValType (meta _ _)                       = False
-    auditValType unknown                          = False
+    auditValType _                                = False
 
     auditValTypeArgs : List (Arg Term) -> Bool
     auditValTypeArgs [] = True
     auditValTypeArgs (arg info t ∷ es) =
-      if isRuntimeArg info
-        then auditValType t && auditValTypeArgs es
-        else auditValTypeArgs es
+      if isRuntimeArg info then auditValType t && auditValTypeArgs es else auditValTypeArgs es
 
     refsValType : Term -> List Name
-    refsValType (var _ es)                       = refsTypeArgs es
-    refsValType (def d es)                       = d ∷ refsTypeArgs es
-    refsValType (con c es)                       = c ∷ refsTypeArgs es
+    refsValType (var _ es) = refsTypeArgs es
+    refsValType (def d es) = d ∷ refsTypeArgs es
+    refsValType (con c es) = c ∷ refsTypeArgs es
     refsValType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
     ... | False = refsValType c
     ... | True  = appendNames (refsValType d) (refsValType c)
-    refsValType (lam _ (reflAbs _ b))            = refsValType b
-    refsValType (pat-lam _ _)                    = []
-    refsValType (agda-sort _)                    = []
-    refsValType (lit _)                          = []
-    refsValType (meta _ _)                       = []
-    refsValType unknown                          = []
+    refsValType (lam _ (reflAbs _ b)) = refsValType b
+    refsValType _ = []
 
     refsTypeArgs : List (Arg Term) -> List Name
     refsTypeArgs [] = []
     refsTypeArgs (arg info t ∷ es) =
-      if isRuntimeArg info
-        then appendNames (refsValType t) (refsTypeArgs es)
-        else refsTypeArgs es
+      if isRuntimeArg info then appendNames (refsValType t) (refsTypeArgs es) else refsTypeArgs es
 
     refsPolType : ReflType -> List Name
     refsPolType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
     ... | False = refsPolType c
-    ... | True  =
-      if not (isVisibleArg info) && isSet0Sort d
-        then refsPolType c
-        else appendNames (refsValType d) (refsPolType c)
+    ... | True  = appendNames (refsValType d) (refsPolType c)
     refsPolType (var _ es)            = refsTypeArgs es
     refsPolType (def d es)            = d ∷ refsTypeArgs es
     refsPolType (con c es)            = c ∷ refsTypeArgs es
     refsPolType (lam _ (reflAbs _ b)) = refsValType b
-    refsPolType (pat-lam _ _)         = []
-    refsPolType (agda-sort _)         = []
-    refsPolType (lit _)               = []
-    refsPolType (meta _ _)            = []
-    refsPolType unknown               = []
+    refsPolType _                     = []
 
   auditPolType : ReflType -> Bool
   auditPolType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
   ... | False = auditPolType c
-  ... | True  = ((not (isVisibleArg info) && isSet0Sort d) || auditValType d) && auditPolType c
+  ... | True  = auditValType d && auditPolType c
   auditPolType (var _ es)            = auditValTypeArgs es
-  auditPolType (def d es)            = not (isForbiddenDeadRef d) && auditValTypeArgs es
+  auditPolType (def _ es)            = auditValTypeArgs es
   auditPolType (lam _ (reflAbs _ b)) = auditValType b
-  auditPolType (con _ _)             = False
-  auditPolType (pat-lam _ _)         = False
-  auditPolType (agda-sort _)         = False
-  auditPolType (lit _)               = False
-  auditPolType (meta _ _)            = False
-  auditPolType unknown               = False
+  auditPolType _                     = False
 
-  auditSingleFn : Name -> TC (List Occur × List Name)
-  auditSingleFn fn =
+  auditSingleFn : List Name -> Name -> TC (List Occur × (List Name × List Name))
+  auditSingleFn banned fn =
     Agda.Builtin.Reflection.withReconstructed True (getDefinition fn)
       >>=TC \ d -> caseDef d
     where
-      caseDef : Definition -> TC (List Occur × List Name)
+      caseDef : Definition -> TC (List Occur × (List Name × List Name))
       caseDef (function cs) =
         Agda.Builtin.Reflection.withReconstructed True (getType fn)
           >>=TC \ ty ->
-            let (occs , affineOK) = auditTopClauses (isPrimitiveCopyBoundary fn) cs
+            let (occs , affineOK) = auditTopClauses banned (isPrimitiveCopyBoundary fn) cs
                 refs = appendNames (refsClauses cs) (refsPolType ty)
                 dupOK = checkDupPolicy fn refs
                 polOK = auditPolType ty
             in if not dupOK then
-                 typeError
-                   ( strErr "Affine copy policy violation in "
-                   ∷ strErr (primShowQName fn)
-                   ∷ strErr ": forbidden dupInt outside split2"
-                   ∷ [] )
+                 typeError (strErr "Affine copy policy violation in " ∷ strErr (primShowQName fn) ∷ [])
                else if not polOK then
-                 typeError
-                   ( strErr "Bend live/dead or polarized type wall violation in "
-                   ∷ strErr (primShowQName fn)
-                   ∷ [] )
+                 typeError (strErr "Bend/QTT live-dead wall violation in " ∷ strErr (primShowQName fn) ∷ [])
                else if not affineOK then
-                 typeError
-                   ( strErr "Affine violation in "
-                   ∷ strErr (primShowQName fn)
-                   ∷ strErr ": binder duplication, copattern, dead ref, runtime Pi/Sort, or meta"
-                   ∷ [] )
-               else returnTC (occs , refs)
+                 typeError (strErr "Affine violation in " ∷ strErr (primShowQName fn) ∷ [])
+               else returnTC (occs , (refs , []))
       caseDef (data-type _ cs) =
-        if isForbiddenDeadRef fn
-          then typeError (strErr "Forbidden dead datatype in affine closure: " ∷ strErr (primShowQName fn) ∷ [])
-          else returnTC ([] , cs)
-      caseDef (record-type c _) =
-        if isForbiddenDeadRef fn
-          then typeError (strErr "Forbidden dead record in affine closure: " ∷ strErr (primShowQName fn) ∷ [])
-          else returnTC ([] , (c ∷ []))
+        Agda.Builtin.Reflection.withReconstructed True (getType fn)
+          >>=TC \ ty ->
+            if not (isSet0Sort ty)
+              then typeError (strErr "Non-Set0 datatype in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
+              else returnTC ([] , (cs , []))
+      caseDef (record-type c fs) =
+        Agda.Builtin.Reflection.withReconstructed True (getType fn)
+          >>=TC \ ty ->
+            if not (isSet0Sort ty)
+              then typeError (strErr "Non-Set0 record in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
+              else returnTC ([] , (c ∷ [] , extractArgNames fs))
       caseDef (data-cons d _) =
         Agda.Builtin.Reflection.withReconstructed True (getType fn)
           >>=TC \ ty ->
-            if isForbiddenDeadRef d || not (auditPolType ty)
-              then typeError (strErr "Dead or invalid constructor in affine closure: " ∷ strErr (primShowQName fn) ∷ [])
-              else returnTC ([] , (d ∷ refsPolType ty))
+            if not (auditStrictlyPositive d ty)
+              then typeError (strErr "Non-positive or dead-wall constructor: " ∷ strErr (primShowQName fn) ∷ [])
+              else returnTC ([] , (d ∷ refsPolType ty , []))
       caseDef axiom =
-        if trustedAxiom fn || trustedType fn then returnTC ([] , []) else
-          typeError (strErr "Untrusted axiom in affine closure: " ∷ strErr (primShowQName fn) ∷ [])
+        if trustedAxiom fn || trustedType fn then returnTC ([] , ([] , [])) else
+          typeError (strErr "Un-whitelisted axiom in affine runtime closure: " ∷ strErr (primShowQName fn) ∷ [])
       caseDef prim-fun =
-        if trustedPrimitive fn then returnTC ([] , []) else
-          typeError (strErr "Untrusted primitive in affine closure: " ∷ strErr (primShowQName fn) ∷ [])
+        if trustedPrimitive fn then returnTC ([] , ([] , [])) else
+          typeError (strErr "Un-whitelisted primitive in affine runtime closure: " ∷ strErr (primShowQName fn) ∷ [])
 
   filterUnseen : Name -> List Name -> List Name -> List Name
   filterUnseen _ _ [] = []
@@ -1603,27 +1500,30 @@ module ReflectionAudit where
       then filterUnseen owner seen rs
       else r ∷ filterUnseen owner (r ∷ seen) rs
 
-  checkClosure : Nat -> List Name -> List Name -> TC ReflUnit
-  checkClosure zero _ (_ ∷ _) =
-    typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
-  checkClosure zero _ [] = returnTC reflTT
-  checkClosure (suc _) _ [] = returnTC reflTT
-  checkClosure (suc fuel) seen (fn ∷ queue) =
-    if nameMember fn seen then checkClosure fuel seen queue
-    else if isLeafAllowed fn fn then checkClosure fuel (fn ∷ seen) queue
-    else
-      auditSingleFn fn >>=TC \ (_ , refs) ->
-        let nextSeen = fn ∷ seen
-            newQueue = appendNames (filterUnseen fn nextSeen refs) queue
-        in checkClosure fuel nextSeen newQueue
+  collectAndCheck : Nat -> List Name -> List Name -> List Name -> TC (List Name)
+  collectAndCheck zero _ _ (_ ∷ _) = typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
+  collectAndCheck _ banned _ [] = returnTC banned
+  collectAndCheck (suc fuel) banned seen (fn ∷ queue) =
+    if nameMember fn seen then collectAndCheck fuel banned seen queue
+    else if isLeafAllowed fn fn then collectAndCheck fuel banned (fn ∷ seen) queue
+    else auditSingleFn banned fn >>=TC \ (_ , (refs , newBanned)) ->
+      let nextSeen   = fn ∷ seen
+          nextBanned = appendNames newBanned banned
+          newQueue   = appendNames (filterUnseen fn nextSeen refs) queue
+      in collectAndCheck fuel nextBanned nextSeen newQueue
+
+  checkClosure2Pass : List Name -> TC ReflUnit
+  checkClosure2Pass roots =
+    collectAndCheck 4096 [] [] roots >>=TC \ bans ->
+      collectAndCheck 4096 bans [] roots >>TC returnTC reflTT
 
 open ReflectionAudit public
 
 macro
   checkAffineFn : List Name -> Name -> Term -> TC ReflUnit
   checkAffineFn manifest fn hole =
-    checkClosure 1024 [] (fn ∷ manifest) >>TC
-      (auditSingleFn fn >>=TC \ (occs , _) ->
+    checkClosure2Pass (fn ∷ manifest) >>TC
+      (auditSingleFn [] fn >>=TC \ (occs , _) ->
         quoteTC occs >>=TC \ qOccs ->
           unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
 
@@ -1651,6 +1551,7 @@ learnerRuntimeManifest =
   ∷ quote whbfPairAff
   ∷ quote qm4Aff
   ∷ quote qm4GeLUAff
+  ∷ quote qm4GeLUDerivSame
   ∷ quote bitLenStepAff
   ∷ quote bitLenPos62Aff
   ∷ quote nrStep30Aff
@@ -1665,9 +1566,11 @@ learnerRuntimeManifest =
   ∷ quote qlogUnitAff
   ∷ quote quantmoid4max2Aff
   ∷ quote minLstmMonoidComposeAff
+  ∷ quote minLstmApplyMonoidAff
   ∷ quote pullMulAff
   ∷ quote pullQm4Aff
   ∷ quote pullHuberPinAff
+  ∷ quote munchBonusAff
   ∷ quote streamStepParamAff
   ∷ quote initModel
   ∷ quote stepModelRaw
@@ -1684,6 +1587,9 @@ stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx m =
 
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 stepModelConnectedAffProof = checkAffineFn learnerRuntimeManifest stepModelConnected
+
+@0 initModelAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+initModelAffProof = checkAffineFn learnerRuntimeManifest initModel
 
 {-# COMPILE AGDA2HS stepModelConnected #-}
 
