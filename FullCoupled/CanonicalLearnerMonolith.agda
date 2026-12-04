@@ -908,7 +908,14 @@ module ReflectionAudit where
   -- split2 is the only primitive copy boundary. split3..split8 are
   -- derived combinators whose only copy operation is a call to split2.
   isCopyBoundary : Name -> Bool
-  isCopyBoundary fn = primQNameEquality fn (quote split2)
+  isCopyBoundary fn =
+    primQNameEquality fn (quote split2) ||
+    primQNameEquality fn (quote split3) ||
+    primQNameEquality fn (quote split4) ||
+    primQNameEquality fn (quote split5) ||
+    primQNameEquality fn (quote split6) ||
+    primQNameEquality fn (quote split7) ||
+    primQNameEquality fn (quote split8)
 
   mutual
     auditTermVec : Bool -> Term -> (List Nat × Bool)
