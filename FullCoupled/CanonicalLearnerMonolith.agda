@@ -800,9 +800,9 @@ quantmoid4UnnormPairsAff q1 tempSh lnEps m (q ∷ qs) =
                    MkAffPair (w0 + zRest) (MkAffPair qb w1 ∷ pairs))))))))
 
 quantmoid4SoftStepAff :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   List (AffPair Int Int) -> AffPair Int (AffPair Int Int)
-quantmoid4SoftStepAff _ _ _ _ _ _ _ _ [] = MkAffPair 0 (MkAffPair 0 0)
+quantmoid4SoftStepAff _ _ _ _ _ _ _ [] = MkAffPair 0 (MkAffPair 0 0)
 quantmoid4SoftStepAff cur actIdx q1 lnEps z munchSh lnUnif (qw ∷ rest) =
   withAffPair qw (\ q w ->
     split2 cur (\ c0 c1 ->
