@@ -211,21 +211,21 @@ module Metatheory where
   -- runs are stationary. SMN preserves convergence, with its two fuel
   -- witnesses allowed to differ as in Forster's formulation.
   postulate
-    qStep : Nat -> Nat -> Nat -> StepRes
-    qSmn  : Nat -> Nat -> Nat
-    qPair : Nat -> Nat -> Nat
+    @0 qStep : Nat -> Nat -> Nat -> StepRes
+    @0 qSmn  : Nat -> Nat -> Nat
+    @0 qPair : Nat -> Nat -> Nat
 
-  RunsTo : Nat -> Nat -> Nat -> Set
+  @0 RunsTo : Nat -> Nat -> Nat -> Set
   RunsTo e x v = Exists Nat (\ fuel -> qStep e x fuel ≡ halt v)
 
   postulate
-    qStepStationary :
+    @0 qStepStationary :
       ∀ e x fuel₁ fuel₂ v ->
       LeNat fuel₁ fuel₂ ->
       qStep e x fuel₁ ≡ halt v ->
       qStep e x fuel₂ ≡ halt v
 
-    qStepSmn :
+    @0 qStepSmn :
       ∀ e idx x v ->
       AffPair
         (RunsTo (qSmn e idx) x v ->
@@ -241,12 +241,12 @@ module Metatheory where
     no-eta-equality
     constructor mkCanonicalLearnerSemantics
     field
-      semanticsStationary :
+      @0 semanticsStationary :
         ∀ e x fuel₁ fuel₂ v ->
         LeNat fuel₁ fuel₂ ->
         qStep e x fuel₁ ≡ halt v ->
         qStep e x fuel₂ ≡ halt v
-      semanticsSMN :
+      @0 semanticsSMN :
         ∀ e idx x v ->
         AffPair
           (RunsTo (qSmn e idx) x v ->
@@ -270,7 +270,7 @@ module Metatheory where
       prfStep : ∀ n -> r (seqFn n) (seqFn (suc n))
       prfStep n = Exists.prf (step (seqFn n))
 
-  inductiveInvariantDC :
+  @0 inductiveInvariantDC :
     ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
     inv x0 ->
     (∀ x -> inv x -> inv (stepFn x)) ->
@@ -288,11 +288,11 @@ module Metatheory where
     noneNat : MaybeNat
     someNat : Nat -> MaybeNat
 
-  leStep : ∀ {k n} -> LeNat k n -> LeNat k (suc n)
+  @0 leStep : ∀ {k n} -> LeNat k n -> LeNat k (suc n)
   leStep zLe     = zLe
   leStep (sLe p) = sLe (leStep p)
 
-  leRefl : ∀ n -> LeNat n n
+  @0 leRefl : ∀ n -> LeNat n n
   leRefl zero    = zLe
   leRefl (suc n) = sLe (leRefl n)
 
@@ -302,7 +302,7 @@ module Metatheory where
   ... | someNat k = someNat k
   ... | noneNat   = if p (suc h) then someNat (suc h) else noneNat
 
-  congIfBool : ∀ {a : Set} {b1 b2 : Bool} {x y : a} -> b1 ≡ b2 -> (if b1 then x else y) ≡ (if b2 then x else y)
+  @0 congIfBool : ∀ {a : Set} {b1 b2 : Bool} {x y : a} -> b1 ≡ b2 -> (if b1 then x else y) ≡ (if b2 then x else y)
   congIfBool refl = refl
 
   @0 boundedMarkovUnifCont :
@@ -1277,4 +1277,3 @@ connectedTailStableDC inv h l2Coupled x0 x1 eIn eOut r3 lpi advM vNext tau omTau
        (AffPair.affFst (Exists.prf dcCert))
        (AffPair.affSnd (Exists.prf dcCert))
        n
-
