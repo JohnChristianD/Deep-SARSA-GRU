@@ -211,21 +211,21 @@ module Metatheory where
   -- runs are stationary. SMN preserves convergence, with its two fuel
   -- witnesses allowed to differ as in Forster's formulation.
   postulate
-    @0 qStep : Nat -> Nat -> Nat -> StepRes
-    @0 qSmn  : Nat -> Nat -> Nat
-    @0 qPair : Nat -> Nat -> Nat
+    qStep : Nat -> Nat -> Nat -> StepRes
+    qSmn  : Nat -> Nat -> Nat
+    qPair : Nat -> Nat -> Nat
 
-  @0 RunsTo : Nat -> Nat -> Nat -> Set
+  RunsTo : Nat -> Nat -> Nat -> Set
   RunsTo e x v = Exists Nat (\ fuel -> qStep e x fuel ≡ halt v)
 
   postulate
-    @0 qStepStationary :
+    qStepStationary :
       ∀ e x fuel₁ fuel₂ v ->
       LeNat fuel₁ fuel₂ ->
       qStep e x fuel₁ ≡ halt v ->
       qStep e x fuel₂ ≡ halt v
 
-    @0 qStepSmn :
+    qStepSmn :
       ∀ e idx x v ->
       AffPair
         (RunsTo (qSmn e idx) x v ->
@@ -233,7 +233,7 @@ module Metatheory where
         (RunsTo e (qPair idx x) v ->
          RunsTo (qSmn e idx) x v)
 
-    @0 canonCT :
+    canonCT :
       ∀ (f : Nat -> Nat) ->
       Exists Nat (\ e -> ∀ x -> RunsTo e x (f x))
 
@@ -241,19 +241,19 @@ module Metatheory where
     no-eta-equality
     constructor mkCanonicalLearnerSemantics
     field
-      @0 semanticsStationary :
+      semanticsStationary :
         ∀ e x fuel₁ fuel₂ v ->
         LeNat fuel₁ fuel₂ ->
         qStep e x fuel₁ ≡ halt v ->
         qStep e x fuel₂ ≡ halt v
-      @0 semanticsSMN :
+      semanticsSMN :
         ∀ e idx x v ->
         AffPair
           (RunsTo (qSmn e idx) x v ->
            RunsTo e (qPair idx x) v)
           (RunsTo e (qPair idx x) v ->
            RunsTo (qSmn e idx) x v)
-      @0 semanticsCT :
+      semanticsCT :
         ∀ (f : Nat -> Nat) ->
         Exists Nat (\ e -> ∀ x ->
           Exists Nat (\ fuel -> qStep e x fuel ≡ halt (f x)))
@@ -270,7 +270,7 @@ module Metatheory where
       prfStep : ∀ n -> r (seqFn n) (seqFn (suc n))
       prfStep n = Exists.prf (step (seqFn n))
 
-  @0 inductiveInvariantDC :
+  inductiveInvariantDC :
     ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
     inv x0 ->
     (∀ x -> inv x -> inv (stepFn x)) ->
@@ -288,11 +288,11 @@ module Metatheory where
     noneNat : MaybeNat
     someNat : Nat -> MaybeNat
 
-  @0 leStep : ∀ {k n} -> LeNat k n -> LeNat k (suc n)
+  leStep : ∀ {k n} -> LeNat k n -> LeNat k (suc n)
   leStep zLe     = zLe
   leStep (sLe p) = sLe (leStep p)
 
-  @0 leRefl : ∀ n -> LeNat n n
+  leRefl : ∀ n -> LeNat n n
   leRefl zero    = zLe
   leRefl (suc n) = sLe (leRefl n)
 
@@ -302,7 +302,7 @@ module Metatheory where
   ... | someNat k = someNat k
   ... | noneNat   = if p (suc h) then someNat (suc h) else noneNat
 
-  @0 congIfBool : ∀ {a : Set} {b1 b2 : Bool} {x y : a} -> b1 ≡ b2 -> (if b1 then x else y) ≡ (if b2 then x else y)
+  congIfBool : ∀ {a : Set} {b1 b2 : Bool} {x y : a} -> b1 ≡ b2 -> (if b1 then x else y) ≡ (if b2 then x else y)
   congIfBool refl = refl
 
   @0 boundedMarkovUnifCont :
