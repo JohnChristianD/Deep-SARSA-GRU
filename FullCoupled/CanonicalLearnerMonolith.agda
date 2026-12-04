@@ -915,6 +915,11 @@ module ReflectionAudit where
     primQNameEquality fn (quote split7) ||
     primQNameEquality fn (quote split8)
 
+  -- Only split2 owns the raw dupInt capability. Higher-arity helpers
+  -- compose split2 and must not name dupInt directly.
+  isPrimitiveCopyBoundary : Name -> Bool
+  isPrimitiveCopyBoundary fn = primQNameEquality fn (quote split2)
+
   mutual
     auditTermVec : Bool -> Term -> (List Nat × Bool)
     auditTermVec _ (var x es) =
@@ -1105,7 +1110,7 @@ module ReflectionAudit where
     trustedType fn ||
     trustedUniverse fn ||
     trustedInstance fn ||
-    (isCopyBoundary owner && primQNameEquality fn (quote dupInt))
+    (isPrimitiveCopyBoundary owner && primQNameEquality fn (quote dupInt))
 
   refsCoveredAll : Name -> List Name -> List Name -> Bool
   refsCoveredAll _ _ [] = True
@@ -1115,7 +1120,7 @@ module ReflectionAudit where
   refsCovered : Name -> List Name -> List Name -> Bool
   refsCovered owner manifest refs =
     refsCoveredAll owner manifest refs &&
-    (if isCopyBoundary owner
+    (if isPrimitiveCopyBoundary owner
        then natEq (countName (quote dupInt) refs) (suc zero)
        else natEq (countName (quote dupInt) refs) zero)
 
