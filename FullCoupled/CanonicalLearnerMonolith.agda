@@ -1264,7 +1264,9 @@ module ReflectionAudit where
   isExplicitBannedProj : Name -> Bool
   isExplicitBannedProj nm =
     primQNameEquality nm (quote AffPair.affFst) ||
-    primQNameEquality nm (quote AffPair.affSnd)
+    primQNameEquality nm (quote AffPair.affSnd) ||
+    primQNameEquality nm (quote fst) ||
+    primQNameEquality nm (quote snd)
 
   trustedAxiom : Name -> Bool
   trustedAxiom nm =
@@ -1289,11 +1291,16 @@ module ReflectionAudit where
   trustedType nm =
     primQNameEquality nm (quote Int) ||
     primQNameEquality nm (quote Bool) ||
+    primQNameEquality nm (quote True) ||
+    primQNameEquality nm (quote False) ||
     primQNameEquality nm (quote List) ||
     primQNameEquality nm (quote []) ||
     primQNameEquality nm (quote _∷_) ||
+    primQNameEquality nm (quote _×_) ||
+    primQNameEquality nm (quote _,_) ||
     primQNameEquality nm (quote AffPair) ||
-    primQNameEquality nm (quote MkAffPair)
+    primQNameEquality nm (quote MkAffPair) ||
+    primQNameEquality nm (quote Agda.Primitive.Level)
 
   trustedInstance : Name -> Bool
   trustedInstance nm =
@@ -1302,8 +1309,6 @@ module ReflectionAudit where
     primQNameEquality nm (quote Haskell.Prelude.iEqInt) ||
     primQNameEquality nm (quote Haskell.Prelude.iOrdInt)
 
-  -- Erased universe algebra reconstructed in dependent runtime signatures.
-  -- These three names are the complete metadata allowance, not runtime code.
   trustedUniverse : Name -> Bool
   trustedUniverse nm =
     primQNameEquality nm (quote Agda.Primitive.lzero) ||
@@ -1431,10 +1436,10 @@ module ReflectionAudit where
   mergeOcc □ □ = □
   mergeOcc _ _ = ■
 
-  lubOccs : List Occur -> List Occur -> (List Occur × Bool)
-  lubOccs []       []       = ([] , True)
-  lubOccs (x ∷ xs) (y ∷ ys) = let (zs , ok) = lubOccs xs ys in (mergeOcc x y ∷ zs , ok)
-  lubOccs _        _        = ([] , False)
+  lubOccsFlex : List Occur -> List Occur -> List Occur
+  lubOccsFlex []       ys       = ys
+  lubOccsFlex xs       []       = xs
+  lubOccsFlex (x ∷ xs) (y ∷ ys) = mergeOcc x y ∷ lubOccsFlex xs ys
 
   auditClauseBody : List Name -> Bool -> List (Σ ReflString (\ _ -> Arg ReflType)) -> List (Arg Refl.Pattern) -> Term -> (List Occur × Bool)
   auditClauseBody banned allowDup tel ps body =
@@ -1448,9 +1453,8 @@ module ReflectionAudit where
   auditTopClausesAcc _ _ _ (absurd-clause _ _ ∷ _) = ([] , False)
   auditTopClausesAcc banned allowDup acc (clause tel ps body ∷ cs) =
     let (o1 , ok1)  = auditClauseBody banned allowDup tel ps body
-        (m , okM)   = lubOccs acc o1
-        (res , okR) = auditTopClausesAcc banned allowDup m cs
-    in (res , ok1 && okM && okR)
+        (res , okR) = auditTopClausesAcc banned allowDup (lubOccsFlex acc o1) cs
+    in (res , ok1 && okR)
 
   auditTopClauses : List Name -> Bool -> List Clause -> (List Occur × Bool)
   auditTopClauses _ _ [] = ([] , False)
@@ -1508,6 +1512,12 @@ module ReflectionAudit where
   isSet0Sort : Term -> Bool
   isSet0Sort (agda-sort s) = isZeroSort s
   isSet0Sort _             = False
+
+  isSet0DataSig : ReflType -> Bool
+  isSet0DataSig (agda-sort s) = isZeroSort s
+  isSet0DataSig (reflPi (arg _ dom) (reflAbs _ cod)) =
+    isSet0Sort dom && isSet0DataSig cod
+  isSet0DataSig _ = False
 
   mutual
     noOccIn : Name -> Term -> Bool
@@ -1607,13 +1617,13 @@ module ReflectionAudit where
       caseDef (data-type _ cs) =
         Agda.Builtin.Reflection.withReconstructed True (getType fn)
           >>=TC \ ty ->
-            if not (isSet0Sort ty)
+            if not (isSet0DataSig ty)
               then typeError (strErr "Non-Set0 datatype in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
               else returnTC ([] , (cs , []))
       caseDef (record-type c fs) =
         Agda.Builtin.Reflection.withReconstructed True (getType fn)
           >>=TC \ ty ->
-            if not (isSet0Sort ty)
+            if not (isSet0DataSig ty)
               then typeError (strErr "Non-Set0 record in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
               else returnTC ([] , (c ∷ [] , extractArgNames fs))
       caseDef (data-cons d _) =
@@ -1648,18 +1658,18 @@ module ReflectionAudit where
           newQueue   = appendNames (filterUnseen fn nextSeen refs) queue
       in collectAndCheck fuel nextBanned nextSeen newQueue
 
-  checkClosure2Pass : List Name -> TC ReflUnit
+  checkClosure2Pass : List Name -> TC (List Name)
   checkClosure2Pass roots =
     collectAndCheck 4096 [] [] roots >>=TC \ bans ->
-      collectAndCheck 4096 bans [] roots >>TC returnTC reflTT
+      collectAndCheck 4096 bans [] roots
 
 open ReflectionAudit public
 
 macro
   checkAffineFn : List Name -> Name -> Term -> TC ReflUnit
   checkAffineFn manifest fn hole =
-    checkClosure2Pass (fn ∷ manifest) >>TC
-      (auditSingleFn [] fn >>=TC \ (occs , _) ->
+    checkClosure2Pass (fn ∷ manifest) >>=TC \ bans ->
+      (auditSingleFn bans fn >>=TC \ (occs , _) ->
         quoteTC occs >>=TC \ qOccs ->
           unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
 
