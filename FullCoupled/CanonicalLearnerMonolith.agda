@@ -5,6 +5,8 @@
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
+--with-K
+--cubical=no-glue
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -30,6 +32,7 @@ import Agda.Builtin.Reflection as Refl
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.Unit public renaming (⊤ to ReflUnit; tt to reflTT)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
+open import Agda.Builtin.Cubical public
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
