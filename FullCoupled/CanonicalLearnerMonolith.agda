@@ -6,7 +6,6 @@
 --no-projection-like
 --exact-split
 --no-fast-reduce
---cubical=no-glue
 --with-K
 --no-infer-absurd-clauses
 #-}
@@ -31,7 +30,7 @@ open import Agda.Builtin.Reflection public
     )
   renaming (Type to ReflType; abs to reflAbs; pi to reflPi)
 import Agda.Builtin.Reflection as Refl
-open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_; fst to sigFst; snd to sigSnd)
+open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.Unit public renaming (⊤ to ReflUnit; tt to reflTT)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
 open import Haskell.Prelude public
@@ -188,10 +187,6 @@ module Metatheory where
     halt    : Nat -> StepRes
     pending : StepRes
 
-  -- Impredicative resizing rules (Voevodsky / TypeTopology UF.Size style).
-  -- Consistency is preserved by Bend's strict live/dead wall enforced globally
-  -- in ReflectionAudit: live runtime code is strictly affine and cannot
-  -- invoke resize/dead metatheory, blocking Girard/Hurkens contraction.
   postulate
     _↦_ : {i j : Level}{A : Set i}{B : Set j} → A → B → Set (i ⊔ j)
 
@@ -209,7 +204,6 @@ module Metatheory where
   {-# REWRITE resize-in-id #-}
   {-# REWRITE resize-out-id #-}
 
-  -- Step-indexed CT (erased @0) + computable confluent SMN interface (unerased).
   postulate
     qStep : Nat -> Nat -> Nat -> StepRes
     qSmn  : Nat -> Nat -> Nat
@@ -278,8 +272,6 @@ module Metatheory where
         Exists Nat (\ e -> ∀ x ->
           Exists Nat (\ fuel -> qStep e x fuel ≡ halt (f x)))
 
-  -- Purely inductive intuitionistic Dependently-Typed Dependent Choice (Escardo-Oliva DDC).
-  -- Holds definitionally by structural recursion on Nat (no postulates or rewrite rules).
   ddcNat : ∀ {X : Nat -> Set} (r : ∀ n -> X n -> X (suc n) -> Set) (x0 : X zero) ->
            (∀ n (x : X n) -> Exists (X (suc n)) (\ y -> r n x y)) ->
            Exists (∀ n -> X n) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r n (seqFn n) (seqFn (suc n))))
@@ -470,7 +462,6 @@ module Metatheory where
   @0 optCert : optCtx ⊢ :- (○ (↓ (↑ 𝟙)))
   optCert = var optIx
 
-
 open Metatheory public
 open CanonicalLearnerSemantics public
 
@@ -480,11 +471,23 @@ canonicalLearnerSemantics =
 
 -- ============================================================================
 -- PART III. EXECUTABLE AFFINE NEURAL NETWORK & COMBINATOR KERNELS (AGDA2HS)
---   * Erased polymorphic type params {@0 a : Set} for strict reflection
---   * Bounded symmetric QuantMoid4 + QTanh LSTM + pure algebraic IQN cos + Huber ts5Pct
---   * Division-free CLZ+NR bit-shift reciprocal (zero hsQuot, zero transcendentals)
---   * Coupled L2 velocity-normalized step (Gallici et al. / CleanRL / Lux.jl)
 -- ============================================================================
+
+data CotExpr : Set where
+  cotZero : CotExpr
+  cotOne  : CotExpr
+  cotVar  : Nat -> CotExpr
+  cotAdd  : CotExpr -> CotExpr -> CotExpr
+  cotMul  : CotExpr -> CotExpr -> CotExpr
+
+postulate
+  @0 cotAddZeroL : ∀ x -> cotAdd cotZero x ↦ x
+  @0 cotAddZeroR : ∀ x -> cotAdd x cotZero ↦ x
+  @0 cotMulZeroL : ∀ x -> cotMul cotZero x ↦ cotZero
+  @0 cotMulZeroR : ∀ x -> cotMul x cotZero ↦ cotZero
+  @0 cotMulOneL  : ∀ x -> cotMul cotOne x ↦ x
+
+{-# REWRITE cotAddZeroL cotAddZeroR cotMulZeroL cotMulZeroR cotMulOneL #-}
 
 withPair : ∀ {@0 a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
 withPair (x , y) k = k x y
@@ -599,6 +602,19 @@ champHyper = MkHyper 67108864 26 24 31 3 5 66437775 67107840 262144 1048576 3355
 
 {-# COMPILE AGDA2HS champHyper #-}
 
+record ParamState : Set where
+  no-eta-equality; pattern
+  constructor MkParam
+  field
+    pWeight pTrace pVel : Int
+open ParamState public
+
+withParam : ∀ {@0 a : Set} -> ParamState -> (Int -> Int -> Int -> a) -> a
+withParam (MkParam w e v) k = k w e v
+
+{-# COMPILE AGDA2HS ParamState #-}
+{-# COMPILE AGDA2HS withParam #-}
+
 absAff : Int -> Int
 absAff = hsAbsInt
 
@@ -681,53 +697,32 @@ divClzNrAff num s0 denom =
                              mag  = hsSelectInt (r2 < 0) (hsShiftL p0 rshL) (hsShiftR p1 rshR)
                          in sgn * mag)))))))
 
--- Exact 14 Int args + 1 erased optCert -> (Int × Int), division-free via divClzNrAff
-magStreamStepAff :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  @0 (optCtx ⊢ :- (○ (↓ (↑ 𝟙)))) ->
-  (Int × Int)
-magStreamStepAff s0 s1 s2 s4 betaQ l2DecayQ w v grad0 x0 grad1 x1 lr epsilon _ =
-  split2 s1 (\ s1a s1b ->
-    split2 s1a (\ s1a0 s1a1 ->
-      split2 w (\ wForDecay wForUpdate ->
-        let g = qmulAff s1a0 grad0 x0 + qmulAff s1a1 grad1 x1 - qmulAff s4 l2DecayQ wForDecay
-        in split2 g (\ gForAbs gForUpdate ->
-          let absG = absAff gForAbs
-              betaV = qmulAff s1b betaQ v
-              velocityNext = hsMaxInt betaV absG
-          in split2 velocityNext (\ velocityForDenominator velocityForState ->
-            let denominator = hsMaxInt (velocityForDenominator + epsilon) 1
-                normalized = divClzNrAff gForUpdate s0 denominator
-                update = qmulAff s2 lr normalized
-            in (wForUpdate + update , velocityForState))))))
+invSqrtStep30Aff : Int -> Int -> Int
+invSqrtStep30Aff m y =
+  split3 y (\ y0 y1 y2 ->
+    let y2q = hsShiftR (y0 * y1) 30
+        my2 = hsShiftR (m * y2q) 30
+    in hsShiftR (y2 * (hsShiftL 3 30 - my2)) 31)
 
-{-# COMPILE AGDA2HS absAff #-}
-{-# COMPILE AGDA2HS monusAff #-}
-{-# COMPILE AGDA2HS reluAff #-}
-{-# COMPILE AGDA2HS qmulAff #-}
-{-# COMPILE AGDA2HS bdivAff #-}
-{-# COMPILE AGDA2HS whbfPairAff #-}
-{-# COMPILE AGDA2HS qm4Aff #-}
-{-# COMPILE AGDA2HS qm4GeLUAff #-}
-{-# COMPILE AGDA2HS bitLenStepAff #-}
-{-# COMPILE AGDA2HS bitLenPos62Aff #-}
-{-# COMPILE AGDA2HS nrStep30Aff #-}
-{-# COMPILE AGDA2HS divClzNrAff #-}
-{-# COMPILE AGDA2HS magStreamStepAff #-}
-
-data Model : Set where
-  MkModel :
-    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-    Int -> Int -> Int -> Int -> Int -> Int ->
-    Model
-
-{-# COMPILE AGDA2HS Model #-}
-
-initModel : Hyper -> Int -> Model
-initModel _ s0 =
-  split8 s0 (\ a b c d e f g h ->
-    MkModel a 0 b 0 c 0 d 0 e 0 f 0 g 0 h 0 0 0)
+invSqrtClzNrAff : Int -> Int -> Int
+invSqrtClzNrAff sh xQ26 =
+  split2 (hsMaxInt xQ26 1) (\ x0 x1 ->
+    split2 sh (\ sh0 sh1 ->
+      let eEven = hsShiftL (hsShiftR ((bitLenPos62Aff x0 - 1 - sh0) + 1) 1) 1
+      in split2 eEven (\ ee0 ee1 ->
+           split3 (4 - ee0) (\ sft0 sft1 sft2 ->
+             split2 x1 (\ x1a x1b ->
+               let m = hsSelectInt (sft0 < 0) (hsShiftR x1a (hsMaxInt (0 - sft1) 0)) (hsShiftL x1b (hsMaxInt sft2 0))
+               in split6 m (\ m0 m1 m2 m3 m4 m5 ->
+                    let y0 = hsShiftL 3 29 - hsShiftR m0 1
+                        y1 = invSqrtStep30Aff m1 y0
+                        y2 = invSqrtStep30Aff m2 y1
+                        y3 = invSqrtStep30Aff m3 y2
+                        y4 = invSqrtStep30Aff m4 y3
+                        y5 = invSqrtStep30Aff m5 y4
+                    in split3 (4 + hsShiftR ee1 1 + (26 - sh1)) (\ r0 r1 r2 ->
+                         split2 y5 (\ ya yb ->
+                           hsSelectInt (r0 < 0) (hsShiftL ya (hsMaxInt (0 - r1) 0)) (hsShiftR yb (hsMaxInt r2 0))))))))))
 
 qm4Same : Int -> Int -> Int
 qm4Same q1 v6 =
@@ -757,106 +752,280 @@ qcosPiAff q1 tauQ26 idxInt =
            in split3 cRaw (\ c0 c1 c2 ->
                 qmulAff 26 52009370 c0 + qmulAff 26 15099494 (qmulAff 26 c1 (absAff c2))))))
 
-magStep4 : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> (Int × Int)
-magStep4 s4 b l2d w v g0 x0 g1 x1 lr epsilon =
-  split4 s4 (\ sa sb sc sd ->
-    magStreamStepAff sa sb sc sd b l2d w v g0 x0 g1 x1 lr epsilon optCert)
+coupledL2PairAff : Int -> Int -> Int -> Int -> (Int × Int)
+coupledL2PairAff sh eps x0 x1 =
+  split2 sh (\ sh0 sh1 ->
+    split3 x0 (\ x0a x0b x0c ->
+      split3 x1 (\ x1a x1b x1c ->
+        let n2 = hsShiftR (x0a * x0b + x1a * x1b) sh0 + eps
+        in split2 (invSqrtClzNrAff 26 n2) (\ inv0 inv1 ->
+             split2 sh1 (\ sh1a sh1b ->
+               (qmulAff sh1a x0c inv0 , qmulAff sh1b x1c inv1))))))
 
-stepModelRaw :
-  Hyper -> Model ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Model
-stepModelRaw
-  (MkHyper q1 sh _ _ _ lrSh betaQ l2KeepQ epsQ _ ts5Pct gammaQ munchSh _ noisySh)
-  (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c h)
-  x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad =
-  split7 sh (\ sA sB sC sD sE sF sMag ->
-  split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
-  split8 q1 (\ q1a q1b q1c q1d q1e q1f q1g q1h ->
-  split3 q1g (\ q1g0 q1g1 q1g2 ->
-  split2 q1g1 (\ q1g1a q1g1b ->
-  split6 q1g2 (\ q1i0 q1i1 q1f0 q1f1 q1o0 q1o1 ->
-  split8 betaQ (\ b0 b1 b2 b3 b4 b5 b6 b7 ->
-  split8 (q1h - l2KeepQ) (\ d0 d1 d2 d3 d4 d5 d6 d7 ->
-  split8 epsQ (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 iv7 ->
-  split3 (hsShiftR q1a lrSh) (\ lrA lrB lr2raw ->
-  split6 (hsShiftR lr2raw 1) (\ lr2a lr2b lr2c lr2d lr2e lr2f ->
-  split2 x0 (\ x0a x0b ->
-  split2 x1 (\ x1a x1b ->
-  withPair (whbfPairAff x0a x1a x0b x1b) (\ wx0 wx1 ->
-  split3 (wx0 + h) (\ wx0a wx0b wx0c ->
-  split3 k0 (\ k0a k0b k0c ->
-  split3 k1 (\ k1a k1b k1c ->
-  split3 wi (\ wia wib wic ->
-  split2 wig (\ wiga wigb ->
-  split2 wfg (\ wfga wfgb ->
-  split2 wog (\ woga wogb ->
-  split3 vw (\ vwa vwb vwc ->
-  split3 aw (\ awa awb awc ->
-  split3 c (\ ca cb cc ->
-  split4 sA (\ sA0 sA1 sA2 sA3 ->
-  split4 sB (\ sB0 sB1 sB2 sB3 ->
-  split6 (qmulAff sA1 k1a (qmulAff sA0 k0a wx0a)) (\ f0a f0b f0c f0d f0e f0f ->
-  split3 (qmulAff sA3 k1b (qmulAff sA2 k0b wx1)) (\ f1a f1b f1c ->
-  split2 (qmulAff sB0 wia f0a) (\ p0a p0b ->
-  split3 (bdivAff (p0b - hsShiftR (p0a + qmulAff sB1 wib f1a) 1) invMad 28) (\ rna rnb rnc ->
-  split4 sC (\ sC0 sC1 sC2 sC3 ->
-  split4 sD (\ sD0 sD1 _ sD3 ->
-  split3 (qmulAff sB2 wiga f0b) (\ igP0 igP1 igP2 ->
-  split3 (qmulAff sB3 wfga f0c) (\ fgP0 fgP1 fgP2 ->
-  split3 (qmulAff sC0 woga f0d) (\ ogP0 ogP1 ogP2 ->
-  split2 (qm4Same q1b igP0) (\ iga igb ->
-  split2 (qm4Same q1d ogP0) (\ oga ogb ->
-  split3 (qmulAff sC1 (qm4Same q1c fgP0) ca + qmulAff sC2 iga rna) (\ cLin0 cLin1 cLin2 ->
-  split4 (qtanhSame q1g0 cLin0) (\ cNxt0 cNxt1 cNxt2 cNxt3 ->
-  split3 (qmulAff sC3 oga cNxt0) (\ hNxtA hNxtB hNxtC ->
-  split2 (qm4GeLUSame q1e sD0 hNxtA) (\ hOut0 hOut1 ->
-  split2 cosT (\ cosTa cosTb ->
-  split2 (q1f + reluAff cosTa cosTb) (\ cosM0 cosM1 ->
-  split6 (qmulAff sD3 hOut0 cosM0) (\ hIqn0 hIqn1 hIqn2 hIqn3 hIqn4 hIqn5 ->
-  split8 sE (\ sE0 sE1 sE2 sE3 sE4 sE5 sE6 sE7 ->
-  split3
-    ((r3 + hsShiftR lpi munchSh + qmulAff sE4 gammaQ vNext) -
-     (qmulAff sE2 vwa hIqn0 + (qmulAff sE3 awa hIqn1 - advM) + hsShiftR (qmulAff sE0 hOut1 (qmulAff sE1 eIn eOut)) noisySh))
-    (\ td0 td1 td2 ->
-  split2 (hsSelectInt (0 < td0) tau (0 - omTau)) (\ pin0 pin1 ->
-  split5 (hsSelectInt (absAff td1 < ts5Pct) (qmulAff sD1 pin0 (absAff td2 * 20)) pin1) (\ dk0 dk1 dk2 dk3 dk4 ->
-  split2 (qmulAff sE7 (qmulAff sE6 dk0 (vwb + awb)) cosM1) (\ dH0 dH1 ->
-  split5 sF (\ sF0 sF1 sF2 sF3 sF4 ->
-  split3 (qmulAff sF2 (qmulAff sF0 dH0 ogb) (hsShiftL (monusAff q1g1a q1g1b (absAff cLin1) (absAff cLin2)) 1)) (\ dC0 dC1 dC2 ->
-  split2 (qmulAff sF3 dC1 (monusAff q1i0 q1i1 (absAff igP1) (absAff igP2))) (\ dIg0 dIg1 ->
-  split2 (qmulAff sF4 dC2 (monusAff q1f0 q1f1 (absAff fgP1) (absAff fgP2))) (\ dFg0 dFg1 ->
-  split2 (qmulAff sE5 dH1 (monusAff q1o0 q1o1 (absAff ogP1) (absAff ogP2))) (\ dOg0 dOg1 ->
-  split6 (qmulAff sF1 dC0 igb) (\ dRn0 dRn1 dRn2 dRn3 dRn4 dRn5 ->
-  withPair (magStep4 sm0 b0 d0 vwc  vwv  dk1  hIqn2 dk2  hIqn3 lrA  iv0) (\ vwn  vwvn  ->
-  withPair (magStep4 sm1 b1 d1 awc  awv  dk3  hIqn4 dk4  hIqn5 lrB  iv1) (\ awn  awvn  ->
-  withPair (magStep4 sm2 b2 d2 wic  wiv  dRn0 f0e   dRn1 f0f   lr2a iv2) (\ win  wivn  ->
-  withPair (magStep4 sm3 b3 d3 k0c  kv0  dRn2 wx0b  dRn3 wx0c  lr2b iv3) (\ k0n  kv0n  ->
-  withPair (magStep4 sm4 b4 d4 k1c  kv1  dRn4 f1b   dRn5 f1c   lr2c iv4) (\ k1n  kv1n  ->
-  withPair (magStep4 sm5 b5 d5 wigb wigv dIg0 rnb   dIg1 rnc   lr2d iv5) (\ wign wigvn ->
-  withPair (magStep4 sm6 b6 d6 wfgb wfgv dFg0 cb    dFg1 cc    lr2e iv6) (\ wfgn wfgvn ->
-  withPair (magStep4 sm7 b7 d7 wogb wogv dOg0 cNxt1 dOg1 cNxt2 lr2f iv7) (\ wogn wogvn ->
-    hsSeq hNxtB
-      (MkModel
-        k0n  kv0n  k1n  kv1n
-        win  wivn  wign wigvn
-        wfgn wfgvn wogn wogvn
-        vwn  vwvn  awn  awvn
-        cNxt3 hNxtC))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+qlogUnitAff : Int -> Int -> Int -> Int
+qlogUnitAff q1 pQ26 lnEps =
+  split2 q1 (\ q1a q1b ->
+    split2 (hsMaxInt pQ26 lnEps) (\ pc0 pc1 ->
+      let pUnit = hsSelectInt (pc0 < q1a) pc1 q1b
+      in split2 pUnit (\ pu0 pu1 ->
+           let k = (bitLenPos62Aff pu0 - 1) - 26
+           in split4 k (\ k0 k1 k2 k3 ->
+                split2 pu1 (\ pu1a pu1b ->
+                  let m = hsSelectInt (k0 < 0) (hsShiftL pu1a (hsMaxInt (0 - k1) 0)) (hsShiftR pu1b (hsMaxInt k2 0))
+                  in split2 m (\ ma mb ->
+                       let t = divClzNrAff (ma - 67108864) 26 (mb + 67108864)
+                       in split4 t (\ t0 t1 t2 t3 ->
+                            let tSq = qmulAff 26 t0 t1
+                            in split2 tSq (\ t2a t2b ->
+                                 let tCub = qmulAff 26 t2 t2a
+                                 in split2 tCub (\ t3a t3b ->
+                                      let t5  = qmulAff 26 t3a t2b
+                                          lnM = hsShiftL (t3 + qmulAff 26 t3b 22369621 + qmulAff 26 t5 13421773) 1
+                                      in k3 * 46516244 + lnM)))))))))
 
-{-# COMPILE AGDA2HS initModel #-}
+quantmoid4max2Aff : Int -> Int -> Int -> Int -> Int -> AffPair (Int × Int) (Int × Int)
+quantmoid4max2Aff q1 tempSh lnEps q0 q1v =
+  split4 q1 (\ q1a q1b q1c q1d ->
+    split2 tempSh (\ ts0 ts1 ->
+      split3 lnEps (\ le0 le1 le2 ->
+        split2 q0 (\ q0a q0b ->
+          split2 q1v (\ q1va q1vb ->
+            let m = hsMaxInt q0a q1va
+            in split2 m (\ ma mb ->
+                 let d0 = hsShiftL (q0b - ma) ts0 + hsShiftR q1a 1
+                     d1 = hsShiftL (q1vb - mb) ts1 + hsShiftR q1b 1
+                     w0 = hsMaxInt (qm4Same q1c d0) le0
+                     w1 = hsMaxInt (qm4Same q1d d1) le1
+                 in split2 w0 (\ w0a w0b ->
+                      let z   = w0a + w1
+                          pi0 = divClzNrAff w0b 26 z
+                      in split3 pi0 (\ p0a p0b p0c ->
+                           split2 le2 (\ le2a le2b ->
+                             split2 (67108864 - p0a) (\ p1a p1b ->
+                               let lp0 = qlogUnitAff 67108864 p0b le2a
+                                   lp1 = qlogUnitAff 67108864 p1a le2b
+                               in MkAffPair (p0c , p1b) (lp0 , lp1)))))))))))
+
+minLstmMonoidComposeAff : Int -> Int -> Int -> Int -> Int -> (Int × Int)
+minLstmMonoidComposeAff sh a1 b1 a2 b2 =
+  split2 sh (\ sh0 sh1 ->
+    split2 a2 (\ a2a a2b ->
+      (qmulAff sh0 a2a a1 , qmulAff sh1 a2b b1 + b2)))
+
+pullMulAff : Int -> Int -> Int -> Int -> (Int × Int)
+pullMulAff sh dy a b =
+  split2 sh (\ sh0 sh1 ->
+    split2 dy (\ dy0 dy1 ->
+      (qmulAff sh0 dy0 b , qmulAff sh1 dy1 a)))
+
+pullQm4Aff : Int -> Int -> Int -> Int -> Int -> Int
+pullQm4Aff sh q1a q1b dy z0 z1 =
+  qmulAff sh dy (monusAff q1a q1b (absAff z0) (absAff z1))
+
+pullHuberPinAff : Int -> Int -> Int -> Int -> Int -> Int
+pullHuberPinAff sh ts5Pct td tau omTau =
+  split3 td (\ td0 td1 td2 ->
+    split2 (hsSelectInt (0 < td0) tau (0 - omTau)) (\ pin0 pin1 ->
+      hsSelectInt (absAff td1 < ts5Pct) (qmulAff sh pin0 (absAff td2 * 20)) pin1))
+
+streamStepParamAff :
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  ParamState -> Int -> Int ->
+  @0 (optCtx ⊢ :- (○ (↓ (↑ 𝟙)))) ->
+  ParamState
+streamStepParamAff s0 s1 s2 s3 gammaLam betaQ l2Decay lr eps (MkParam w e v) grad delta _ =
+  split2 s1 (\ s1a s1b ->
+    split2 s2 (\ s2a s2b ->
+      split2 s3 (\ s3a s3b ->
+        split2 delta (\ d0 d1 ->
+          split2 w (\ wDecay wUpd ->
+            let eNext = qmulAff s1a gammaLam e + grad
+            in split2 eNext (\ eA eB ->
+                 let deltaE = qmulAff s2a d0 eA
+                 in split2 deltaE (\ de0 de1 ->
+                      let vNext = hsMaxInt (qmulAff s1b betaQ v) (absAff de0)
+                      in split2 vNext (\ vDen vState ->
+                           let denom  = hsMaxInt (vDen + eps) 1
+                               scaleW = qmulAff s3a l2Decay (qmulAff s3b (absAff d1 + 4194304) wDecay)
+                               normG  = divClzNrAff (de1 - scaleW) s0 denom
+                               wNext  = wUpd + qmulAff s2b lr normG
+                           in MkParam wNext eB vState))))))))
+
+{-# COMPILE AGDA2HS absAff #-}
+{-# COMPILE AGDA2HS monusAff #-}
+{-# COMPILE AGDA2HS reluAff #-}
+{-# COMPILE AGDA2HS qmulAff #-}
+{-# COMPILE AGDA2HS bdivAff #-}
+{-# COMPILE AGDA2HS whbfPairAff #-}
+{-# COMPILE AGDA2HS qm4Aff #-}
+{-# COMPILE AGDA2HS qm4GeLUAff #-}
+{-# COMPILE AGDA2HS bitLenStepAff #-}
+{-# COMPILE AGDA2HS bitLenPos62Aff #-}
+{-# COMPILE AGDA2HS nrStep30Aff #-}
+{-# COMPILE AGDA2HS divClzNrAff #-}
+{-# COMPILE AGDA2HS invSqrtStep30Aff #-}
+{-# COMPILE AGDA2HS invSqrtClzNrAff #-}
 {-# COMPILE AGDA2HS qm4Same #-}
 {-# COMPILE AGDA2HS qtanhSame #-}
 {-# COMPILE AGDA2HS qm4GeLUSame #-}
 {-# COMPILE AGDA2HS qcosPiAff #-}
-{-# COMPILE AGDA2HS magStep4 #-}
+{-# COMPILE AGDA2HS coupledL2PairAff #-}
+{-# COMPILE AGDA2HS qlogUnitAff #-}
+{-# COMPILE AGDA2HS quantmoid4max2Aff #-}
+{-# COMPILE AGDA2HS minLstmMonoidComposeAff #-}
+{-# COMPILE AGDA2HS pullMulAff #-}
+{-# COMPILE AGDA2HS pullQm4Aff #-}
+{-# COMPILE AGDA2HS pullHuberPinAff #-}
+{-# COMPILE AGDA2HS streamStepParamAff #-}
+
+data Model : Set where
+  MkModel :
+    ParamState -> ParamState -> ParamState -> ParamState ->
+    ParamState -> ParamState -> ParamState -> ParamState ->
+    Int -> Int ->
+    Model
+
+{-# COMPILE AGDA2HS Model #-}
+
+initModel : Hyper -> Int -> Model
+initModel _ s0 =
+  split8 s0 (\ a b c d e f g h ->
+    MkModel
+      (MkParam a 0 0) (MkParam b 0 0) (MkParam c 0 0) (MkParam d 0 0)
+      (MkParam e 0 0) (MkParam f 0 0) (MkParam g 0 0) (MkParam h 0 0)
+      0 0)
+
+stepModelRaw :
+  Hyper -> Model ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Model
+stepModelRaw
+  (MkHyper q1 sh _ _ horizon lrSh betaQ l2Keep epsQ lnEps ts5Pct gammaQ munchSh tempSh noisySh)
+  (MkModel k0P k1P wiP wigP wfgP wogP vwP awP c _)
+  x0 x1 eIn eOut r3 tau qIdx =
+  withParam k0P  (\ k0  ke0  kv0  ->
+  withParam k1P  (\ k1  ke1  kv1  ->
+  withParam wiP  (\ wi  wei  wiv  ->
+  withParam wigP (\ wig weig wigv ->
+  withParam wfgP (\ wfg wefg wfgv ->
+  withParam wogP (\ wog weog wogv ->
+  withParam vwP  (\ vw  ve   vwv  ->
+  withParam awP  (\ aw  ae   awv  ->
+  split8 sh (\ sA sB sC sD sE sF sG sMag ->
+  split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
+  split8 q1 (\ q1a q1b q1c q1d q1e q1f q1g q1h ->
+  split2 q1g (\ q1g0 q1g2 ->
+  split6 q1g2 (\ q1i0 q1i1 q1f0 q1f1 q1o0 q1o1 ->
+  split8 betaQ (\ b0 b1 b2 b3 b4 b5 b6 b7 ->
+  split8 (q1h - l2Keep) (\ d0 d1 d2 d3 d4 d5 d6 d7 ->
+  split8 epsQ (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 iv7 ->
+  split3 (hsShiftR q1a lrSh) (\ lrA lrB lr2raw ->
+  split6 (hsShiftR lr2raw 1) (\ lr2a lr2b lr2c lr2d lr2e lr2f ->
+  split2 gammaQ (\ gm0 gm1 ->
+  split8 (qmulAff sG gm0 (hsShiftL (hsShiftR (horizon + 67108864) 1) 0)) (\ gl0 gl1 gl2 gl3 gl4 gl5 gl6 gl7 ->
+  split2 x0 (\ x0a x0b ->
+  split2 x1 (\ x1a x1b ->
+  withPair (whbfPairAff x0a x1a x0b x1b) (\ wx0 wx1 ->
+  split3 sA (\ sA0 sA1 sA2 ->
+  split3 iv0 (\ iv0a iv0b iv0c ->
+  withPair (coupledL2PairAff sA0 iv0a wx0 wx1) (\ nx0 nx1 ->
+  split3 nx0 (\ nx0a nx0b nx0c ->
+  split2 nx1 (\ nx1a nx1b ->
+  split3 k0 (\ k0a k0b k0c ->
+  split3 k1 (\ k1a k1b k1c ->
+  split6 (qmulAff sA1 k1a (qmulAff sA2 k0a nx0a)) (\ f0a f0b f0c f0d f0e f0f ->
+  split2 (qmulAff sB k1b (qmulAff 26 k0b nx1a)) (\ f1a _ ->
+  split2 wi (\ wia wib ->
+  let candIn = hsShiftR (f0a - f1a) 1
+  in split2 candIn (\ ci0 ci1 ->
+       let cCand = qtanhSame q1g0 (qmulAff 26 wia ci0)
+       in split2 cCand (\ cc0 cc1 ->
+            split2 wig (\ wiga wigb ->
+            split2 wfg (\ wfga wfgb ->
+            split2 wog (\ woga wogb ->
+            split3 (qmulAff 26 wiga f0b) (\ igP0 igP1 igP2 ->
+            split3 (qmulAff 26 wfga f0c) (\ fgP0 fgP1 fgP2 ->
+            split3 (qmulAff 26 woga f0d) (\ ogP0 ogP1 ogP2 ->
+            split4 lnEps (\ le0 le1 le2 le3 ->
+            let igRaw = hsMaxInt (qm4Same q1b igP0) le0
+                fgRaw = hsMaxInt (qm4Same q1c fgP0) le1
+            in split2 igRaw (\ igRa igRb ->
+               split2 fgRaw (\ fgRa fgRb ->
+               let gateSum = fgRa + igRa + le2
+               in split2 gateSum (\ gs0 gs1 ->
+                    let fgNorm = divClzNrAff fgRb 26 gs0
+                        igNorm = divClzNrAff igRb 26 gs1
+                        ogAct  = qm4Same q1d ogP0
+                    in split2 igNorm (\ igNa igNb ->
+                       split2 ogAct (\ ogAa ogAb ->
+                       split2 c (\ ca cb ->
+                       withPair (minLstmMonoidComposeAff 26 fgNorm (qmulAff 26 igNa cc0) 67108864 0) (\ aMon _ ->
+                       let cNext = qmulAff 26 aMon ca + qmulAff 26 igNb cc1
+                       in split4 cNext (\ cn0 cn1 cn2 cn3 ->
+                            let hNext = qm4GeLUSame q1e 26 (qmulAff 26 ogAa cn0)
+                            in split4 hNext (\ hn0 hn1 hn2 hn3 ->
+                                 withPair (coupledL2PairAff 26 iv0b hn0 cn1) (\ hnL2 _ ->
+                                 split3 tau (\ tau0 tau1 tau2 ->
+                                 let cosT = qcosPiAff q1f tau0 qIdx
+                                 in split2 cosT (\ cosTa cosTb ->
+                                      let cosM = 67108864 + reluAff cosTa cosTb
+                                      in split2 cosM (\ cosM0 cosM1 ->
+                                           split4 (qmulAff 26 hnL2 cosM0) (\ hIqn0 hIqn1 hIqn2 hIqn3 ->
+                                           split3 vw (\ vwa vwb vwc ->
+                                           split3 aw (\ awa awb awc ->
+                                           let vEst = qmulAff 26 vwa hIqn0
+                                               aEst = qmulAff 26 awa hIqn1
+                                           in split2 vEst (\ ve0 ve1 ->
+                                              split2 aEst (\ ae0 ae1 ->
+                                              let noisyTerm = hsShiftR (qmulAff 26 hn1 (qmulAff 26 eIn eOut)) noisySh
+                                                  q0 = ve0 + ae0 + noisyTerm
+                                                  q1Out = ve1 - ae1
+                                              in split3 q0 (\ q0a q0b q0c ->
+                                                 split2 q1Out (\ q1Oa q1Ob ->
+                                                 withAffPair (quantmoid4max2Aff 67108864 tempSh le3 q0a q1Oa) (\ piPair lpPair ->
+                                                 withPair piPair (\ pi0 pi1 ->
+                                                 withPair lpPair (\ lp0 lp1 ->
+                                                 split2 lp0 (\ lp0a lp0b ->
+                                                 split3 munchSh (\ ms0 ms1 ms2 ->
+                                                 let munchBonus = hsShiftR (hsMaxInt lp0a (0 - 67108864)) ms0
+                                                     rMunch = r3 + munchBonus
+                                                     vSoft  = qmulAff 26 pi0 (q0b - hsShiftR lp0b ms1) + qmulAff 26 pi1 (q1Ob - hsShiftR lp1 ms2)
+                                                 in split2 (rMunch + qmulAff 26 gm1 vSoft - q0c) (\ td0 td1 ->
+                                                    split8 td0 (\ tdA tdB tdC tdD tdE tdF tdG tdH ->
+                                                    let dk = pullHuberPinAff sC ts5Pct td1 tau1 (67108864 - tau2)
+                                                    in split3 dk (\ dk0 dk1 dk2 ->
+                                                         let dHiqn = qmulAff sD (qmulAff sE dk0 (vwb + awb)) cosM1
+                                                         in split2 dHiqn (\ dH0 dH1 ->
+                                                              let dOg = pullQm4Aff sF q1o0 q1o1 dH1 ogP1 ogP2
+                                                                  dC  = qmulAff 26 dH0 ogAb
+                                                              in split3 dC (\ dC0 dC1 dC2 ->
+                                                                   let dCand = qmulAff 26 dC0 67108864
+                                                                       dIg   = pullQm4Aff 26 q1i0 q1i1 dC1 igP1 igP2
+                                                                       dFg   = pullQm4Aff 26 q1f0 q1f1 (qmulAff 26 dC2 cb) fgP1 fgP2
+                                                                   in split3 dCand (\ dCa dCb dCc ->
+                                                                        let gWi  = qmulAff 26 dCa ci1
+                                                                            gK0  = qmulAff 26 dCb nx0b
+                                                                            gK1  = qmulAff 26 (qmulAff 26 dCc nx0c) nx1b
+                                                                            gVw  = qmulAff 26 dk1 hIqn2
+                                                                            gAw  = qmulAff 26 dk2 hIqn3
+                                                                            gWig = qmulAff 26 dIg f0e
+                                                                            gWfg = qmulAff 26 dFg f0f
+                                                                            gWog = qmulAff 26 dOg cn2
+                                                                            k0N  = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr2a iv0c (MkParam k0c ke0 kv0) gK0 tdA optCert
+                                                                            k1N  = streamStepParamAff sm1 26 26 26 gl1 b1 d1 lr2b iv1  (MkParam k1c ke1 kv1) gK1 tdB optCert
+                                                                            wiN  = streamStepParamAff sm2 26 26 26 gl2 b2 d2 lr2c iv2  (MkParam wib wei wiv) gWi tdC optCert
+                                                                            wigN = streamStepParamAff sm3 26 26 26 gl3 b3 d3 lr2d iv3  (MkParam wigb weig wigv) gWig tdD optCert
+                                                                            wfgN = streamStepParamAff sm4 26 26 26 gl4 b4 d4 lr2e iv4  (MkParam wfgb wefg wfgv) gWfg tdE optCert
+                                                                            wogN = streamStepParamAff sm5 26 26 26 gl5 b5 d5 lr2f iv5  (MkParam wogb weog wogv) gWog tdF optCert
+                                                                            vwN  = streamStepParamAff sm6 26 26 26 gl6 b6 d6 lrA  iv6  (MkParam vwc ve vwv) gVw tdG optCert
+                                                                            awN  = streamStepParamAff sm7 26 26 26 gl7 b7 d7 lrB  iv7  (MkParam awc ae awv) gAw tdH optCert
+                                                                        in hsSeq hn2 (MkModel k0N k1N wiN wigN wfgN wogN vwN awN cn3 hn3))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
+
+{-# COMPILE AGDA2HS initModel #-}
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
 -- ============================================================================
 -- PART IV. BEND-WALL STRICT GLOBAL AFFINE REFLECTION CHECKER & ENTRYPOINT
---   * Impredicativity/resizing/CT strictly quarantined to dead/erased @0 sector
---   * Live runtime code enforces unconditional <= 1 affinity + no copatterns + no division
---   * Transitive closure discovery + polarized type wall + constructor audit
 -- ============================================================================
 
 module ReflectionAudit where
@@ -911,6 +1080,7 @@ module ReflectionAudit where
     primQNameEquality nm (quote botElim) ||
     primQNameEquality nm (quote qStepSmn) ||
     primQNameEquality nm (quote CanonicalLearnerSemantics) ||
+    primQNameEquality nm (quote canonicalLearnerSemantics) ||
     primQNameEquality nm (quote ddcNat) ||
     primQNameEquality nm (quote dcNat) ||
     primQNameEquality nm (quote inductiveInvariantDC) ||
@@ -918,7 +1088,18 @@ module ReflectionAudit where
     primQNameEquality nm (quote hsQuot) ||
     primQNameEquality nm (quote hsRem) ||
     primQNameEquality nm (quote mkAffCert) ||
-    primQNameEquality nm (quote optCert)
+    primQNameEquality nm (quote optCert) ||
+    primQNameEquality nm (quote CotExpr) ||
+    primQNameEquality nm (quote cotZero) ||
+    primQNameEquality nm (quote cotOne) ||
+    primQNameEquality nm (quote cotVar) ||
+    primQNameEquality nm (quote cotAdd) ||
+    primQNameEquality nm (quote cotMul) ||
+    primQNameEquality nm (quote cotAddZeroL) ||
+    primQNameEquality nm (quote cotAddZeroR) ||
+    primQNameEquality nm (quote cotMulZeroL) ||
+    primQNameEquality nm (quote cotMulZeroR) ||
+    primQNameEquality nm (quote cotMulOneL)
 
   isQuantityRuntime : Quantity -> Bool
   isQuantityRuntime quantity-0 = False
@@ -968,10 +1149,6 @@ module ReflectionAudit where
   vecMax (x ∷ xs) []       = x ∷ xs
   vecMax (x ∷ xs) (y ∷ ys) = natMax x y ∷ vecMax xs ys
 
-  appOccs : List Occur -> List Occur -> List Occur
-  appOccs []       ys = ys
-  appOccs (x ∷ xs) ys = x ∷ appOccs xs ys
-
   revAcc : ∀ {@0 A : Set} -> List A -> List A -> List A
   revAcc acc []       = acc
   revAcc acc (x ∷ xs) = revAcc (x ∷ acc) xs
@@ -982,10 +1159,6 @@ module ReflectionAudit where
   popLam0 : (List Nat × Bool) -> (List Nat × Bool)
   popLam0 ([]      , ok) = ([] , ok)
   popLam0 (c0 ∷ cs , ok) = (cs , ok && natLe c0 (suc zero))
-
-  popLamErased : (List Nat × Bool) -> (List Nat × Bool)
-  popLamErased ([]      , ok) = ([] , ok)
-  popLamErased (c0 ∷ cs , ok) = (cs , ok && natEq c0 zero)
 
   peelTel : List (Σ ReflString (\ _ -> Arg ReflType)) -> List Nat -> (List Occur × (Bool × List Nat))
   peelTel [] bcs = ([] , (True , bcs))
@@ -1002,7 +1175,7 @@ module ReflectionAudit where
   mutual
     auditDotTerm : Term -> Bool
     auditDotTerm (var _ es)                       = auditDotElims es
-    auditDotTerm (con _ es)                       = auditDotElims es
+    auditDotTerm (con c es)                       = not (isForbiddenRawDup c) && not (isForbiddenDeadRef c) && auditDotElims es
     auditDotTerm (def f es)                       = not (isForbiddenRawDup f) && not (isForbiddenDeadRef f) && auditDotElims es
     auditDotTerm (lam _ (reflAbs _ b))            = auditDotTerm b
     auditDotTerm (pat-lam cs es)                  = auditDotElims es && auditDotClauses cs
@@ -1022,7 +1195,7 @@ module ReflectionAudit where
     auditDotClauses (clause _ ps t ∷ cs) = auditPatterns ps && auditDotTerm t && auditDotClauses cs
 
     auditPattern : Refl.Pattern -> Bool
-    auditPattern (Refl.con _ ps) = auditPatterns ps
+    auditPattern (Refl.con c ps) = not (isForbiddenRawDup c) && not (isForbiddenDeadRef c) && auditPatterns ps
     auditPattern (Refl.dot t)    = auditDotTerm t
     auditPattern (Refl.var _)    = True
     auditPattern (Refl.lit _)    = True
@@ -1037,17 +1210,17 @@ module ReflectionAudit where
     auditTermVec _ (var x es) =
       let (ec , ok) = auditElimsVec False es
       in (incAt x ec , ok)
-    auditTermVec _ (con _ es) = auditElimsVec False es
+    auditTermVec _ (con c es) =
+      let (ec , ok) = auditElimsVec False es
+      in (ec , ok && not (isForbiddenRawDup c) && not (isForbiddenDeadRef c))
     auditTermVec allowDup (def f es) =
       if allowDup && primQNameEquality f (quote withPair)
         then auditCopyPairSpine es
         else
           let (ec , ok) = auditElimsVec False es
           in (ec , ok && not (isForbiddenRawDup f) && not (isForbiddenDeadRef f))
-    auditTermVec _ (lam info (reflAbs _ body)) =
-      if isRuntimeArg info
-        then popLam0 (auditTermVec False body)
-        else popLamErased (auditTermVec False body)
+    auditTermVec _ (lam _ (reflAbs _ body)) =
+      popLam0 (auditTermVec False body)
     auditTermVec _ (pat-lam [] es) =
       let (ec , _) = auditElimsVec False es
       in (ec , False)
@@ -1073,9 +1246,10 @@ module ReflectionAudit where
       in (vecAdd c1 c2 , ok1 && ok2)
 
     auditCopyArgument : Term -> (List Nat × Bool)
-    auditCopyArgument (def f es) =
-      let (ec , ok) = auditElimsVec False es
+    auditCopyArgument (def f (a ∷ es)) =
+      let (ec , ok) = auditElimsVec False (a ∷ es)
       in (ec , ok && isForbiddenRawDup f)
+    auditCopyArgument (def _ [])    = ([] , False)
     auditCopyArgument (var _ _)     = ([] , False)
     auditCopyArgument (con _ _)     = ([] , False)
     auditCopyArgument (lam _ _)     = ([] , False)
@@ -1318,6 +1492,44 @@ module ReflectionAudit where
         then auditValType t && auditValTypeArgs es
         else auditValTypeArgs es
 
+    refsValType : Term -> List Name
+    refsValType (var _ es)                       = refsTypeArgs es
+    refsValType (def d es)                       = d ∷ refsTypeArgs es
+    refsValType (con c es)                       = c ∷ refsTypeArgs es
+    refsValType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
+    ... | False = refsValType c
+    ... | True  = appendNames (refsValType d) (refsValType c)
+    refsValType (lam _ (reflAbs _ b))            = refsValType b
+    refsValType (pat-lam _ _)                    = []
+    refsValType (agda-sort _)                    = []
+    refsValType (lit _)                          = []
+    refsValType (meta _ _)                       = []
+    refsValType unknown                          = []
+
+    refsTypeArgs : List (Arg Term) -> List Name
+    refsTypeArgs [] = []
+    refsTypeArgs (arg info t ∷ es) =
+      if isRuntimeArg info
+        then appendNames (refsValType t) (refsTypeArgs es)
+        else refsTypeArgs es
+
+    refsPolType : ReflType -> List Name
+    refsPolType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
+    ... | False = refsPolType c
+    ... | True  =
+      if not (isVisibleArg info) && isSet0Sort d
+        then refsPolType c
+        else appendNames (refsValType d) (refsPolType c)
+    refsPolType (var _ es)            = refsTypeArgs es
+    refsPolType (def d es)            = d ∷ refsTypeArgs es
+    refsPolType (con c es)            = c ∷ refsTypeArgs es
+    refsPolType (lam _ (reflAbs _ b)) = refsValType b
+    refsPolType (pat-lam _ _)         = []
+    refsPolType (agda-sort _)         = []
+    refsPolType (lit _)               = []
+    refsPolType (meta _ _)            = []
+    refsPolType unknown               = []
+
   auditPolType : ReflType -> Bool
   auditPolType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
   ... | False = auditPolType c
@@ -1342,7 +1554,7 @@ module ReflectionAudit where
         Agda.Builtin.Reflection.withReconstructed True (getType fn)
           >>=TC \ ty ->
             let (occs , affineOK) = auditTopClauses (isPrimitiveCopyBoundary fn) cs
-                refs = refsClauses cs
+                refs = appendNames (refsClauses cs) (refsPolType ty)
                 dupOK = checkDupPolicy fn refs
                 polOK = auditPolType ty
             in if not dupOK then
@@ -1363,10 +1575,10 @@ module ReflectionAudit where
                    ∷ strErr ": binder duplication, copattern, dead ref, runtime Pi/Sort, or meta"
                    ∷ [] )
                else returnTC (occs , refs)
-      caseDef (data-type _ _) =
+      caseDef (data-type _ cs) =
         if isForbiddenDeadRef fn
           then typeError (strErr "Forbidden dead datatype in affine closure: " ∷ strErr (primShowQName fn) ∷ [])
-          else returnTC ([] , [])
+          else returnTC ([] , cs)
       caseDef (record-type c _) =
         if isForbiddenDeadRef fn
           then typeError (strErr "Forbidden dead record in affine closure: " ∷ strErr (primShowQName fn) ∷ [])
@@ -1376,7 +1588,7 @@ module ReflectionAudit where
           >>=TC \ ty ->
             if isForbiddenDeadRef d || not (auditPolType ty)
               then typeError (strErr "Dead or invalid constructor in affine closure: " ∷ strErr (primShowQName fn) ∷ [])
-              else returnTC ([] , (d ∷ []))
+              else returnTC ([] , (d ∷ refsPolType ty))
       caseDef axiom =
         if trustedAxiom fn || trustedType fn then returnTC ([] , []) else
           typeError (strErr "Untrusted axiom in affine closure: " ∷ strErr (primShowQName fn) ∷ [])
@@ -1410,7 +1622,7 @@ open ReflectionAudit public
 macro
   checkAffineFn : List Name -> Name -> Term -> TC ReflUnit
   checkAffineFn manifest fn hole =
-    checkClosure 512 [] (fn ∷ manifest) >>TC
+    checkClosure 1024 [] (fn ∷ manifest) >>TC
       (auditSingleFn fn >>=TC \ (occs , _) ->
         quoteTC occs >>=TC \ qOccs ->
           unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
@@ -1419,6 +1631,8 @@ macro
 learnerRuntimeManifest =
     quote if_then_else_
   ∷ quote withPair
+  ∷ quote withParam
+  ∷ quote withAffPair
   ∷ quote split2
   ∷ quote hsSelectInt
   ∷ quote hsAbsInt
@@ -1441,13 +1655,21 @@ learnerRuntimeManifest =
   ∷ quote bitLenPos62Aff
   ∷ quote nrStep30Aff
   ∷ quote divClzNrAff
-  ∷ quote magStreamStepAff
-  ∷ quote initModel
+  ∷ quote invSqrtStep30Aff
+  ∷ quote invSqrtClzNrAff
   ∷ quote qm4Same
   ∷ quote qtanhSame
   ∷ quote qm4GeLUSame
   ∷ quote qcosPiAff
-  ∷ quote magStep4
+  ∷ quote coupledL2PairAff
+  ∷ quote qlogUnitAff
+  ∷ quote quantmoid4max2Aff
+  ∷ quote minLstmMonoidComposeAff
+  ∷ quote pullMulAff
+  ∷ quote pullQm4Aff
+  ∷ quote pullHuberPinAff
+  ∷ quote streamStepParamAff
+  ∷ quote initModel
   ∷ quote stepModelRaw
   ∷ quote champHyper
   ∷ []
@@ -1455,10 +1677,10 @@ learnerRuntimeManifest =
 stepModelConnected :
   (@0 semantics : CanonicalLearnerSemantics) ->
   Hyper ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model -> Model
-stepModelConnected _ h x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m =
-  stepModelRaw h m x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad
+stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx m =
+  stepModelRaw h m x0 x1 eIn eOut r3 tau qIdx
 
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 stepModelConnectedAffProof = checkAffineFn learnerRuntimeManifest stepModelConnected
@@ -1488,33 +1710,31 @@ stepTrajectoryStepRefl _ _ _ = refl
 
 connectedRolloutDC :
   (h : Hyper) ->
-  (x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad : Int) ->
+  (x0 x1 eIn eOut r3 tau qIdx : Int) ->
   (m0 : Model) ->
   Exists (Nat -> Model)
     (\ seqFn -> AffPair (seqFn zero ≡ m0)
       (∀ n -> seqFn (suc n) ≡
         stepModelConnected canonicalLearnerSemantics h
-          x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad (seqFn n)))
-connectedRolloutDC h x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m0 =
+          x0 x1 eIn eOut r3 tau qIdx (seqFn n)))
+connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx m0 =
   stepTrajectoryDC
-    (stepModelConnected canonicalLearnerSemantics h
-      x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad)
+    (stepModelConnected canonicalLearnerSemantics h x0 x1 eIn eOut r3 tau qIdx)
     m0
 
 @0 connectedTailStableDC :
   (inv : Model -> Set) ->
   (h : Hyper) ->
-  (x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad : Int) ->
+  (x0 x1 eIn eOut r3 tau qIdx : Int) ->
   (m0 : Model) ->
   inv m0 ->
   (∀ m -> inv m -> inv
     (stepModelConnected canonicalLearnerSemantics h
-      x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m)) ->
+      x0 x1 eIn eOut r3 tau qIdx m)) ->
   ∀ n -> inv (Exists.val
-    (connectedRolloutDC h x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m0) n)
-connectedTailStableDC inv h x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad m0 initOk stepOk n =
-  let stepFn = stepModelConnected canonicalLearnerSemantics h
-        x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad
+    (connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx m0) n)
+connectedTailStableDC inv h x0 x1 eIn eOut r3 tau qIdx m0 initOk stepOk n =
+  let stepFn = stepModelConnected canonicalLearnerSemantics h x0 x1 eIn eOut r3 tau qIdx
       dcCert = stepTrajectoryDC stepFn m0
   in inductiveInvariantDC inv stepFn m0 initOk stepOk
        (Exists.val dcCert)
