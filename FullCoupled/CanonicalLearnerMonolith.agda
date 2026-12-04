@@ -521,32 +521,9 @@ split8 x k =
     split4 x03 (\ x0 x1 x2 x3 ->
       split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
 
--- Scalar selection, absolute value, and maximum are expressed in Agda.
--- Every reused value passes through the audited split2 copy boundary; the
--- foreign implementations that duplicated intermediate binders are removed.
-hsSelectInt : Bool -> Int -> Int -> Int
-hsSelectInt b yes no =
-  split2 (if b then 0 - 1 else 0) (\ maskForYes maskForNo ->
-    hsOrInt
-      (hsAndInt yes maskForYes)
-      (hsAndInt no (hsComplementInt maskForNo)))
-
-{-# COMPILE AGDA2HS hsSelectInt #-}
-
-hsAbsInt : Int -> Int
-hsAbsInt x =
-  split2 x (\ xForSign xForMagnitude ->
-    split2 xForMagnitude (\ xForNegative xForPositive ->
-      hsSelectInt (xForSign < 0) (0 - xForNegative) xForPositive))
-
-hsMaxInt : Int -> Int -> Int
-hsMaxInt a b =
-  split2 a (\ aForCompare aForResult ->
-    split2 b (\ bForCompare bForResult ->
-      hsSelectInt (aForCompare < bForCompare) bForResult aForResult))
-
-{-# COMPILE AGDA2HS hsAbsInt #-}
-{-# COMPILE AGDA2HS hsMaxInt #-}
+-- Scalar selection, absolute value, and maximum are defined once at the
+-- Part-I Haskell FFI boundary. They remain explicit trusted primitives here;
+-- the duplicate Part-III Agda definitions were removed.
 
 splitBool8 : ∀ {a : Set} -> Bool -> (Bool -> Bool -> Bool -> Bool -> Bool -> Bool -> Bool -> Bool -> a) -> a
 splitBool8 False k = k False False False False False False False False
@@ -1055,6 +1032,9 @@ module ReflectionAudit where
     primQNameEquality nm (quote hsRem) ||
     primQNameEquality nm (quote hsBangApp) ||
     primQNameEquality nm (quote hsSeq) ||
+    primQNameEquality nm (quote hsSelectInt) ||
+    primQNameEquality nm (quote hsAbsInt) ||
+    primQNameEquality nm (quote hsMaxInt) ||
     primQNameEquality nm (quote hsAndInt) ||
     primQNameEquality nm (quote hsOrInt) ||
     primQNameEquality nm (quote hsComplementInt)
