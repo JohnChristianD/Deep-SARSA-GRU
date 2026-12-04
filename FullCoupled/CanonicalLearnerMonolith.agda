@@ -302,7 +302,7 @@ module Metatheory where
   ... | someNat k = someNat k
   ... | noneNat   = if p (suc h) then someNat (suc h) else noneNat
 
-  congIfBool : ∀ {a : Set} {b1 b2 : Bool} {x y : a} -> b1 ≡ b2 -> (if b1 then x else y) ≡ (if b2 then x else y)
+  @0 congIfBool : ∀ {a : Set} {b1 b2 : Bool} {x y : a} -> b1 ≡ b2 -> (if b1 then x else y) ≡ (if b2 then x else y)
   congIfBool refl = refl
 
   @0 boundedMarkovUnifCont :
