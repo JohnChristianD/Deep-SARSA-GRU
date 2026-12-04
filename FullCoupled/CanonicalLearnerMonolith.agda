@@ -6,6 +6,9 @@
 --no-projection-like
 --exact-split
 --no-fast-reduce
+--cubical=no-glue
+--with-K
+--no-infer-absurd-clauses
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -112,9 +115,9 @@ withAffPair (MkAffPair x y) k = k x y
 -- ============================================================================
 -- PART II. DEMARCATED METATHEORY MODULE (IMPREDICATIVITY + BEND AFFINE WALL)
 --   1. Depth-Stratified Set0 Codes + TypeTopology-style Impredicative Resizing
---   2. Positive Intensional Synthetic CT + Computational Confluent SMN + Nat-DC
+--   2. Erased (@0) Synthetic CT + Computational Confluent SMN + Inductive DDC
 --   3. Trebor-Huang agda-linear Core + El Bridge
---   4. Inductive Intuitionistic Tail-Stability Witness over dcNat Trajectories
+--   4. Inductive Intuitionistic Tail-Stability Witness over DDC/DC Trajectories
 -- ============================================================================
 
 module Metatheory where
@@ -170,9 +173,6 @@ module Metatheory where
   Not : Set -> Set
   Not p = p -> Bot
 
-  DNeg : Set -> Set
-  DNeg p = Not (Not p)
-
   record Exists (dom : Set) (pred : dom -> Set) : Set where
     no-eta-equality
     constructor witness
@@ -209,7 +209,7 @@ module Metatheory where
   {-# REWRITE resize-in-id #-}
   {-# REWRITE resize-out-id #-}
 
-  -- Step-indexed CT + computable confluent SMN interface.
+  -- Step-indexed CT (erased @0) + computable confluent SMN interface (unerased).
   postulate
     qStep : Nat -> Nat -> Nat -> StepRes
     qSmn  : Nat -> Nat -> Nat
@@ -278,17 +278,24 @@ module Metatheory where
         Exists Nat (\ e -> ∀ x ->
           Exists Nat (\ fuel -> qStep e x fuel ≡ halt (f x)))
 
+  -- Purely inductive intuitionistic Dependently-Typed Dependent Choice (Escardo-Oliva DDC).
+  -- Holds definitionally by structural recursion on Nat (no postulates or rewrite rules).
+  ddcNat : ∀ {X : Nat -> Set} (r : ∀ n -> X n -> X (suc n) -> Set) (x0 : X zero) ->
+           (∀ n (x : X n) -> Exists (X (suc n)) (\ y -> r n x y)) ->
+           Exists (∀ n -> X n) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r n (seqFn n) (seqFn (suc n))))
+  ddcNat {X} r x0 step = witness seqFn (MkAffPair refl prfStep)
+    where
+      seqFn : ∀ n -> X n
+      seqFn zero    = x0
+      seqFn (suc n) = Exists.val (step n (seqFn n))
+
+      prfStep : ∀ n -> r n (seqFn n) (seqFn (suc n))
+      prfStep n = Exists.prf (step n (seqFn n))
+
   dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
           (∀ x -> Exists a (\ y -> r x y)) ->
           Exists (Nat -> a) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r (seqFn n) (seqFn (suc n))))
-  dcNat r x0 step = witness seqFn (MkAffPair refl prfStep)
-    where
-      seqFn : Nat -> _
-      seqFn zero    = x0
-      seqFn (suc n) = Exists.val (step (seqFn n))
-
-      prfStep : ∀ n -> r (seqFn n) (seqFn (suc n))
-      prfStep n = Exists.prf (step (seqFn n))
+  dcNat {a} r x0 step = ddcNat {X = \ _ -> a} (\ _ -> r) x0 (\ _ -> step)
 
   @0 inductiveInvariantDC :
     ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
@@ -474,7 +481,8 @@ canonicalLearnerSemantics =
 -- ============================================================================
 -- PART III. EXECUTABLE AFFINE NEURAL NETWORK & COMBINATOR KERNELS (AGDA2HS)
 --   * Erased polymorphic type params {@0 a : Set} for strict reflection
---   * Bounded symmetric QuantMoid4 + QTanh LSTM + active IQN cosT + Huber ts5Pct
+--   * Bounded symmetric QuantMoid4 + QTanh LSTM + pure algebraic IQN cos + Huber ts5Pct
+--   * Division-free CLZ+NR bit-shift reciprocal (zero hsQuot, zero transcendentals)
 --   * Coupled L2 velocity-normalized step (Gallici et al. / CleanRL / Lux.jl)
 -- ============================================================================
 
@@ -627,7 +635,53 @@ qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int 
 qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
   qmulAff sh x0 (qm4Aff q1a q1b q1c q1d q1e x1 x2 x3 x4 x5 x6 0)
 
--- Exact 14 Int args + 1 erased optCert -> (Int × Int)
+bitLenStepAff : Int -> Int -> Int -> (Int × Int)
+bitLenStepAff sh x acc =
+  split2 sh (\ sh0 sh1 ->
+    split2 x (\ x0 x1 ->
+      split2 (hsSelectInt (0 < hsShiftR x0 sh0) sh1 0) (\ b0 b1 ->
+        (hsShiftR x1 b0 , acc + b1))))
+
+bitLenPos62Aff : Int -> Int
+bitLenPos62Aff d =
+  withPair (bitLenStepAff 32 d 1) (\ x0 a0 ->
+    withPair (bitLenStepAff 16 x0 a0) (\ x1 a1 ->
+      withPair (bitLenStepAff 8 x1 a1) (\ x2 a2 ->
+        withPair (bitLenStepAff 4 x2 a2) (\ x3 a3 ->
+          withPair (bitLenStepAff 2 x3 a3) (\ x4 a4 ->
+            withPair (bitLenStepAff 1 x4 a4) (\ _ a5 -> a5))))))
+
+nrStep30Aff : Int -> Int -> Int
+nrStep30Aff m y =
+  split2 y (\ y0 y1 ->
+    let my = hsShiftR (m * y0) 30
+    in hsShiftR (y1 * (hsShiftL 2 30 - my)) 30)
+
+divClzNrAff : Int -> Int -> Int -> Int
+divClzNrAff num s0 denom =
+  split2 (hsMaxInt denom 1) (\ d0 d1 ->
+    split4 (bitLenPos62Aff d0) (\ bl0 bl1 bl2 bl3 ->
+      let shL = hsMaxInt (30 - bl0) 0
+          shR = hsMaxInt (bl1 - 30) 0
+      in split2 d1 (\ d1a d1b ->
+           split5 (hsSelectInt (bl2 < 31) (hsShiftL d1a shL) (hsShiftR d1b shR)) (\ m0 m1 m2 m3 m4 ->
+             let y0 = hsShiftL 3 30 - hsShiftL m0 1
+                 y1 = nrStep30Aff m1 y0
+                 y2 = nrStep30Aff m2 y1
+                 y3 = nrStep30Aff m3 y2
+                 y4 = nrStep30Aff m4 y3
+             in split2 num (\ n0 n1 ->
+                  let absN = absAff n0
+                      sgn  = hsSelectInt (n1 < 0) (0 - 1) 1
+                      rsh  = 30 + bl3 - s0
+                  in split3 rsh (\ r0 r1 r2 ->
+                       split2 (absN * y4) (\ p0 p1 ->
+                         let rshL = hsMaxInt (0 - r0) 0
+                             rshR = hsMaxInt r1 0
+                             mag  = hsSelectInt (r2 < 0) (hsShiftL p0 rshL) (hsShiftR p1 rshR)
+                         in sgn * mag)))))))
+
+-- Exact 14 Int args + 1 erased optCert -> (Int × Int), division-free via divClzNrAff
 magStreamStepAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Int -> Int -> Int -> Int -> Int -> Int -> Int ->
@@ -644,7 +698,7 @@ magStreamStepAff s0 s1 s2 s4 betaQ l2DecayQ w v grad0 x0 grad1 x1 lr epsilon _ =
               velocityNext = hsMaxInt betaV absG
           in split2 velocityNext (\ velocityForDenominator velocityForState ->
             let denominator = hsMaxInt (velocityForDenominator + epsilon) 1
-                normalized = hsQuot (hsShiftL gForUpdate s0) denominator
+                normalized = divClzNrAff gForUpdate s0 denominator
                 update = qmulAff s2 lr normalized
             in (wForUpdate + update , velocityForState))))))
 
@@ -656,6 +710,10 @@ magStreamStepAff s0 s1 s2 s4 betaQ l2DecayQ w v grad0 x0 grad1 x1 lr epsilon _ =
 {-# COMPILE AGDA2HS whbfPairAff #-}
 {-# COMPILE AGDA2HS qm4Aff #-}
 {-# COMPILE AGDA2HS qm4GeLUAff #-}
+{-# COMPILE AGDA2HS bitLenStepAff #-}
+{-# COMPILE AGDA2HS bitLenPos62Aff #-}
+{-# COMPILE AGDA2HS nrStep30Aff #-}
+{-# COMPILE AGDA2HS divClzNrAff #-}
 {-# COMPILE AGDA2HS magStreamStepAff #-}
 
 data Model : Set where
@@ -687,6 +745,17 @@ qm4GeLUSame q1 s v7 =
   split5 q1 (\ q1a q1b q1c q1d q1e ->
     split7 v7 (\ a b c d e f g ->
       qm4GeLUAff q1a q1b q1c q1d q1e s a b c d e f g))
+
+qcosPiAff : Int -> Int -> Int -> Int
+qcosPiAff q1 tauQ26 idxInt =
+  split4 q1 (\ q1a q1b q1c q1d ->
+    split2 (tauQ26 * idxInt) (\ raw0 raw1 ->
+      let u = raw0 - hsShiftL (hsShiftR raw1 27) 27
+      in split3 u (\ u0 u1 u2 ->
+           let uFold = hsSelectInt (u0 < q1a) u1 (hsShiftL q1b 1 - u2)
+               cRaw  = 0 - qtanhSame q1c (hsShiftL uFold 1 - q1d)
+           in split3 cRaw (\ c0 c1 c2 ->
+                qmulAff 26 52009370 c0 + qmulAff 26 15099494 (qmulAff 26 c1 (absAff c2))))))
 
 magStep4 : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> (Int × Int)
 magStep4 s4 b l2d w v g0 x0 g1 x1 lr epsilon =
@@ -779,14 +848,15 @@ stepModelRaw
 {-# COMPILE AGDA2HS qm4Same #-}
 {-# COMPILE AGDA2HS qtanhSame #-}
 {-# COMPILE AGDA2HS qm4GeLUSame #-}
+{-# COMPILE AGDA2HS qcosPiAff #-}
 {-# COMPILE AGDA2HS magStep4 #-}
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
 -- ============================================================================
 -- PART IV. BEND-WALL STRICT GLOBAL AFFINE REFLECTION CHECKER & ENTRYPOINT
---   * Impredicativity/resizing strictly quarantined to dead/erased @0 sector
---   * Live runtime code enforces unconditional <= 1 affinity + no copatterns
---   * Transitive closure discovery + polarized type wall check
+--   * Impredicativity/resizing/CT strictly quarantined to dead/erased @0 sector
+--   * Live runtime code enforces unconditional <= 1 affinity + no copatterns + no division
+--   * Transitive closure discovery + polarized type wall + constructor audit
 -- ============================================================================
 
 module ReflectionAudit where
@@ -799,10 +869,10 @@ module ReflectionAudit where
 
   infixl 1 _>>=TC_ _>>TC_
 
-  _>>=TC_ : ∀ {@0 a b : Set} -> TC a -> (a -> TC b) -> TC b
+  _>>=TC_ : ∀ {a b : Set} -> TC a -> (a -> TC b) -> TC b
   _>>=TC_ = bindTC
 
-  _>>TC_ : ∀ {@0 a b : Set} -> TC a -> TC b -> TC b
+  _>>TC_ : ∀ {a b : Set} -> TC a -> TC b -> TC b
   m >>TC n = m >>=TC (\ _ -> n)
 
   isForbiddenRawDup : Name -> Bool
@@ -813,13 +883,42 @@ module ReflectionAudit where
     primQNameEquality nm (quote resize) ||
     primQNameEquality nm (quote resize-in) ||
     primQNameEquality nm (quote resize-out) ||
+    primQNameEquality nm (quote resize-id) ||
+    primQNameEquality nm (quote resize-in-id) ||
+    primQNameEquality nm (quote resize-out-id) ||
     primQNameEquality nm (quote _↦_) ||
     primQNameEquality nm (quote El) ||
+    primQNameEquality nm (quote elZero) ||
+    primQNameEquality nm (quote elInt) ||
+    primQNameEquality nm (quote elArr) ||
+    primQNameEquality nm (quote elProd) ||
+    primQNameEquality nm (quote elVar) ||
+    primQNameEquality nm (quote elAll) ||
     primQNameEquality nm (quote Not) ||
-    primQNameEquality nm (quote DNeg) ||
     primQNameEquality nm (quote Bot) ||
+    primQNameEquality nm (quote Exists) ||
+    primQNameEquality nm (quote LeNat) ||
+    primQNameEquality nm (quote StepRes) ||
+    primQNameEquality nm (quote RunsTo) ||
+    primQNameEquality nm (quote qStep) ||
+    primQNameEquality nm (quote qSmn) ||
+    primQNameEquality nm (quote qPair) ||
+    primQNameEquality nm (quote qStepZero) ||
+    primQNameEquality nm (quote qStepSmnRule) ||
+    primQNameEquality nm (quote qStepStationary) ||
     primQNameEquality nm (quote canonCT) ||
-    primQNameEquality nm (quote qStepStationary)
+    primQNameEquality nm (quote pending≢halt) ||
+    primQNameEquality nm (quote botElim) ||
+    primQNameEquality nm (quote qStepSmn) ||
+    primQNameEquality nm (quote CanonicalLearnerSemantics) ||
+    primQNameEquality nm (quote ddcNat) ||
+    primQNameEquality nm (quote dcNat) ||
+    primQNameEquality nm (quote inductiveInvariantDC) ||
+    primQNameEquality nm (quote bellmanSelectAff) ||
+    primQNameEquality nm (quote hsQuot) ||
+    primQNameEquality nm (quote hsRem) ||
+    primQNameEquality nm (quote mkAffCert) ||
+    primQNameEquality nm (quote optCert)
 
   isQuantityRuntime : Quantity -> Bool
   isQuantityRuntime quantity-0 = False
@@ -884,6 +983,10 @@ module ReflectionAudit where
   popLam0 ([]      , ok) = ([] , ok)
   popLam0 (c0 ∷ cs , ok) = (cs , ok && natLe c0 (suc zero))
 
+  popLamErased : (List Nat × Bool) -> (List Nat × Bool)
+  popLamErased ([]      , ok) = ([] , ok)
+  popLamErased (c0 ∷ cs , ok) = (cs , ok && natEq c0 zero)
+
   peelTel : List (Σ ReflString (\ _ -> Arg ReflType)) -> List Nat -> (List Occur × (Bool × List Nat))
   peelTel [] bcs = ([] , (True , bcs))
   peelTel ((_ Σ, arg info _) ∷ ts) [] with peelTel ts []
@@ -900,7 +1003,7 @@ module ReflectionAudit where
     auditDotTerm : Term -> Bool
     auditDotTerm (var _ es)                       = auditDotElims es
     auditDotTerm (con _ es)                       = auditDotElims es
-    auditDotTerm (def _ es)                       = auditDotElims es
+    auditDotTerm (def f es)                       = not (isForbiddenRawDup f) && not (isForbiddenDeadRef f) && auditDotElims es
     auditDotTerm (lam _ (reflAbs _ b))            = auditDotTerm b
     auditDotTerm (pat-lam cs es)                  = auditDotElims es && auditDotClauses cs
     auditDotTerm (reflPi (arg _ d) (reflAbs _ c)) = auditDotTerm d && auditDotTerm c
@@ -941,11 +1044,16 @@ module ReflectionAudit where
         else
           let (ec , ok) = auditElimsVec False es
           in (ec , ok && not (isForbiddenRawDup f) && not (isForbiddenDeadRef f))
-    auditTermVec _ (lam _ (reflAbs _ body)) =
-      popLam0 (auditTermVec False body)
-    auditTermVec _ (pat-lam cs es) =
+    auditTermVec _ (lam info (reflAbs _ body)) =
+      if isRuntimeArg info
+        then popLam0 (auditTermVec False body)
+        else popLamErased (auditTermVec False body)
+    auditTermVec _ (pat-lam [] es) =
+      let (ec , _) = auditElimsVec False es
+      in (ec , False)
+    auditTermVec _ (pat-lam (c ∷ cs) es) =
       let (ec , eok) = auditElimsVec False es
-          (cc , cok) = auditClausesVec False cs
+          (cc , cok) = auditClausesVec False (c ∷ cs)
       in (vecAdd ec cc , eok && cok)
     auditTermVec _ (lit _)       = ([] , True)
     auditTermVec _ (meta _ _)    = ([] , False)
@@ -1013,9 +1121,8 @@ module ReflectionAudit where
     let (zs , ok) = lubOccs xs ys
     in (mergeOcc x y ∷ zs , ok)
 
-  auditOneClause : Bool -> Clause -> (List Occur × Bool)
-  auditOneClause _ (absurd-clause _ ps) = ([] , auditPatterns ps)
-  auditOneClause allowDup (clause tel ps body) =
+  auditClauseBody : Bool -> List (Σ ReflString (\ _ -> Arg ReflType)) -> List (Arg Refl.Pattern) -> Term -> (List Occur × Bool)
+  auditClauseBody allowDup tel ps body =
     let pok                 = auditPatterns ps
         (bcs , bok)         = auditTermVec allowDup body
         (occs , (inOk , _)) = peelTel (reverseList tel) bcs
@@ -1026,8 +1133,8 @@ module ReflectionAudit where
   auditTopClausesAcc allowDup acc (absurd-clause _ ps ∷ cs) =
     let (res , ok) = auditTopClausesAcc allowDup acc cs
     in (res , auditPatterns ps && ok)
-  auditTopClausesAcc allowDup acc (c ∷ cs) =
-    let (o1 , ok1)  = auditOneClause allowDup c
+  auditTopClausesAcc allowDup acc (clause tel ps body ∷ cs) =
+    let (o1 , ok1)  = auditClauseBody allowDup tel ps body
         (m , okM)   = lubOccs acc o1
         (res , okR) = auditTopClausesAcc allowDup m cs
     in (res , ok1 && okM && okR)
@@ -1037,8 +1144,8 @@ module ReflectionAudit where
   auditTopClauses allowDup (absurd-clause _ ps ∷ cs) =
     let (res , ok) = auditTopClauses allowDup cs
     in (res , auditPatterns ps && ok)
-  auditTopClauses allowDup (c ∷ cs) =
-    let (o1 , ok1)  = auditOneClause allowDup c
+  auditTopClauses allowDup (clause tel ps body ∷ cs) =
+    let (o1 , ok1)  = auditClauseBody allowDup tel ps body
         (res , okR) = auditTopClausesAcc allowDup o1 cs
     in (res , ok1 && okR)
 
@@ -1093,8 +1200,6 @@ module ReflectionAudit where
   trustedAxiom nm =
     primQNameEquality nm (quote hsShiftR) ||
     primQNameEquality nm (quote hsShiftL) ||
-    primQNameEquality nm (quote hsQuot) ||
-    primQNameEquality nm (quote hsRem) ||
     primQNameEquality nm (quote hsBangApp) ||
     primQNameEquality nm (quote hsSeq) ||
     primQNameEquality nm (quote hsSelectInt) ||
@@ -1195,7 +1300,9 @@ module ReflectionAudit where
     auditValType : Term -> Bool
     auditValType (var _ es)                       = auditValTypeArgs es
     auditValType (def d es)                       = not (isForbiddenDeadRef d) && auditValTypeArgs es
-    auditValType (reflPi (arg _ d) (reflAbs _ c)) = auditValType d && auditValType c
+    auditValType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
+    ... | False = auditValType c
+    ... | True  = auditValType d && auditValType c
     auditValType (lam _ (reflAbs _ b))            = auditValType b
     auditValType (con _ _)                        = False
     auditValType (pat-lam _ _)                    = False
@@ -1214,7 +1321,7 @@ module ReflectionAudit where
   auditPolType : ReflType -> Bool
   auditPolType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
   ... | False = auditPolType c
-  ... | True  = (isSet0Sort d || auditValType d) && auditPolType c
+  ... | True  = ((not (isVisibleArg info) && isSet0Sort d) || auditValType d) && auditPolType c
   auditPolType (var _ es)            = auditValTypeArgs es
   auditPolType (def d es)            = not (isForbiddenDeadRef d) && auditValTypeArgs es
   auditPolType (lam _ (reflAbs _ b)) = auditValType b
@@ -1256,9 +1363,20 @@ module ReflectionAudit where
                    ∷ strErr ": binder duplication, copattern, dead ref, runtime Pi/Sort, or meta"
                    ∷ [] )
                else returnTC (occs , refs)
-      caseDef (data-type _ _) = returnTC ([] , [])
-      caseDef (record-type _ _) = returnTC ([] , [])
-      caseDef (data-cons d _) = returnTC ([] , (d ∷ []))
+      caseDef (data-type _ _) =
+        if isForbiddenDeadRef fn
+          then typeError (strErr "Forbidden dead datatype in affine closure: " ∷ strErr (primShowQName fn) ∷ [])
+          else returnTC ([] , [])
+      caseDef (record-type c _) =
+        if isForbiddenDeadRef fn
+          then typeError (strErr "Forbidden dead record in affine closure: " ∷ strErr (primShowQName fn) ∷ [])
+          else returnTC ([] , (c ∷ []))
+      caseDef (data-cons d _) =
+        Agda.Builtin.Reflection.withReconstructed True (getType fn)
+          >>=TC \ ty ->
+            if isForbiddenDeadRef d || not (auditPolType ty)
+              then typeError (strErr "Dead or invalid constructor in affine closure: " ∷ strErr (primShowQName fn) ∷ [])
+              else returnTC ([] , (d ∷ []))
       caseDef axiom =
         if trustedAxiom fn || trustedType fn then returnTC ([] , []) else
           typeError (strErr "Untrusted axiom in affine closure: " ∷ strErr (primShowQName fn) ∷ [])
@@ -1276,7 +1394,8 @@ module ReflectionAudit where
   checkClosure : Nat -> List Name -> List Name -> TC ReflUnit
   checkClosure zero _ (_ ∷ _) =
     typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
-  checkClosure _ _ [] = returnTC reflTT
+  checkClosure zero _ [] = returnTC reflTT
+  checkClosure (suc _) _ [] = returnTC reflTT
   checkClosure (suc fuel) seen (fn ∷ queue) =
     if nameMember fn seen then checkClosure fuel seen queue
     else if isLeafAllowed fn fn then checkClosure fuel (fn ∷ seen) queue
@@ -1291,7 +1410,7 @@ open ReflectionAudit public
 macro
   checkAffineFn : List Name -> Name -> Term -> TC ReflUnit
   checkAffineFn manifest fn hole =
-    checkClosure 256 [] (fn ∷ manifest) >>TC
+    checkClosure 512 [] (fn ∷ manifest) >>TC
       (auditSingleFn fn >>=TC \ (occs , _) ->
         quoteTC occs >>=TC \ qOccs ->
           unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
@@ -1318,11 +1437,16 @@ learnerRuntimeManifest =
   ∷ quote whbfPairAff
   ∷ quote qm4Aff
   ∷ quote qm4GeLUAff
+  ∷ quote bitLenStepAff
+  ∷ quote bitLenPos62Aff
+  ∷ quote nrStep30Aff
+  ∷ quote divClzNrAff
   ∷ quote magStreamStepAff
   ∷ quote initModel
   ∷ quote qm4Same
   ∷ quote qtanhSame
   ∷ quote qm4GeLUSame
+  ∷ quote qcosPiAff
   ∷ quote magStep4
   ∷ quote stepModelRaw
   ∷ quote champHyper
