@@ -88,7 +88,7 @@
         };
 
       isDoc = name:
-        builtins.match ".*\\\\.(md|markdown|rst|adoc|org)$" name != null;
+        builtins.match ".*\\.(md|markdown|rst|adoc|org)$" name != null;
 
       walkDocs = dir: prefix:
         let entries = builtins.readDir dir;
