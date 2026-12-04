@@ -1220,7 +1220,7 @@ learnerRuntimeManifest =
   ∷ []
 
 stepModelConnected :
-  @0 (semantics : CanonicalLearnerSemantics) ->
+  (@0 semantics : CanonicalLearnerSemantics) ->
   Hyper -> Bool ->
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model -> Model
