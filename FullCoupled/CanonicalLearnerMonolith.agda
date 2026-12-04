@@ -217,7 +217,7 @@ module Metatheory where
     @0 qSmn  : Nat -> Nat -> Nat
     @0 qPair : Nat -> Nat -> Nat
 
-  RunsTo : Nat -> Nat -> Nat -> Set
+  @0 RunsTo : Nat -> Nat -> Nat -> Set
   RunsTo e x v = Exists Nat (\ fuel -> qStep e x fuel ≡ halt v)
 
   postulate
