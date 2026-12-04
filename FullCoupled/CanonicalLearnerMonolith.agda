@@ -182,11 +182,16 @@ module Metatheory where
       val : dom
       prf : pred val
 
-  data StepRes : Set where
-    halt : Int -> StepRes
-    loop : StepRes
+  data LeNat : Nat -> Nat -> Set where
+    zLe : ∀ {n} -> LeNat zero n
+    sLe : ∀ {m n} -> LeNat m n -> LeNat (suc m) (suc n)
 
-  -- This is not Type:Type
+  data StepRes : Set where
+    halt    : Nat -> StepRes
+    pending : StepRes
+
+  -- Fuel is the natural-number step bound of the abstract evaluator.
+  -- A successful bounded run remains successful at every larger bound.
   postulate
     _↦_ : {i j : Level}{A : Set i}{B : Set j} → A → B → Set (i ⊔ j)
 
@@ -204,15 +209,45 @@ module Metatheory where
   {-# REWRITE resize-in-id #-}
   {-# REWRITE resize-out-id #-}
 
-  -- Positive intensional Synthetic CT (consistent in Intensional MLTT + Axiom K without FunExt/LEM)
+  -- Step-indexed CT + SMN interface. These are explicit assumptions about
+  -- an abstract evaluator, not a concrete interpreter implementation.
   postulate
-    @0 qStep    : Int -> Int -> Int -> StepRes
-    @0 qSmn     : Int -> Int -> Int
-    @0 qPair    : Int -> Int -> Int
-    @0 qStepSmn : ∀ e idx x s -> qStep (qSmn e idx) x s ≡ qStep e (qPair idx x) s
-    @0 canonCT  : ∀ (f : Int -> Int) ->
-                  Exists Int (\ e -> ∀ x -> Exists Int (\ s -> qStep e x s ≡ halt (f x)))
+    @0 qStep : Nat -> Nat -> Nat -> StepRes
+    @0 qSmn  : Nat -> Nat -> Nat
+    @0 qPair : Nat -> Nat -> Nat
+
+    @0 qStepStationary :
+      ∀ e x fuel₁ fuel₂ v ->
+      LeNat fuel₁ fuel₂ ->
+      qStep e x fuel₁ ≡ halt v ->
+      qStep e x fuel₂ ≡ halt v
+
+    @0 qStepSmn :
+      ∀ e idx x fuel ->
+      qStep (qSmn e idx) x fuel ≡ qStep e (qPair idx x) fuel
+
+    @0 canonCT :
+      ∀ (f : Nat -> Nat) ->
+      Exists Nat (\ e -> ∀ x ->
+        Exists Nat (\ fuel -> qStep e x fuel ≡ halt (f x)))
   {-# REWRITE qStepSmn #-}
+
+  record CanonicalLearnerSemantics : Set where
+    no-eta-equality
+    constructor mkCanonicalLearnerSemantics
+    field
+      @0 semanticsStationary :
+        ∀ e x fuel₁ fuel₂ v ->
+        LeNat fuel₁ fuel₂ ->
+        qStep e x fuel₁ ≡ halt v ->
+        qStep e x fuel₂ ≡ halt v
+      @0 semanticsSMN :
+        ∀ e idx x fuel ->
+        qStep (qSmn e idx) x fuel ≡ qStep e (qPair idx x) fuel
+      @0 semanticsCT :
+        ∀ (f : Nat -> Nat) ->
+        Exists Nat (\ e -> ∀ x ->
+          Exists Nat (\ fuel -> qStep e x fuel ≡ halt (f x)))
 
   dcNat : ∀ {a : Set} (r : a -> a -> Set) (x0 : a) ->
           (∀ x -> Exists a (\ y -> r x y)) ->
@@ -243,10 +278,6 @@ module Metatheory where
   data MaybeNat : Set where
     noneNat : MaybeNat
     someNat : Nat -> MaybeNat
-
-  data LeNat : Nat -> Nat -> Set where
-    zLe : ∀ {n} -> LeNat zero n
-    sLe : ∀ {m n} -> LeNat m n -> LeNat (suc m) (suc n)
 
   @0 leStep : ∀ {k n} -> LeNat k n -> LeNat k (suc n)
   leStep zLe     = zLe
@@ -435,10 +466,12 @@ module Metatheory where
   optCert = var optIx
 
 
+open Metatheory public
 open CanonicalLearnerSemantics public
 
 @0 canonicalLearnerSemantics : CanonicalLearnerSemantics
-canonicalLearnerSemantics = mkCanonicalLearnerSemantics canonCT
+canonicalLearnerSemantics =
+  mkCanonicalLearnerSemantics qStepStationary qStepSmn canonCT
 
 -- ============================================================================
 -- PART III. EXECUTABLE AFFINE NEURAL NETWORK & COMBINATOR KERNELS (AGDA2HS)
