@@ -861,27 +861,6 @@ duelingCenterAff vEst aMean (r ∷ rs) =
     split2 aMean (\ m0 m1 ->
       (v0 + r - m0) ∷ duelingCenterAff v1 m1 rs))
 
-stepActionHeadsAff :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  List ParamState -> List ParamState
-stepActionHeadsAff _ _ _ _ _ _ _ _ _ _ [] = []
-stepActionHeadsAff cur idx sm gl b d lr iv gAw dk (p ∷ ps) =
-  split2 cur (\ c0 c1 ->
-    split2 idx (\ i0 i1 ->
-      split2 sm (\ sm0 sm1 ->
-        split2 gl (\ gl0 gl1 ->
-          split2 b (\ b0 b1 ->
-            split2 d (\ d0 d1 ->
-              split2 lr (\ lr0 lr1 ->
-                split2 iv (\ iv0 iv1 ->
-                  split2 gAw (\ g0 g1 ->
-                    split2 dk (\ dk0 dk1 ->
-                      split2 (eqIntAff c0 i0) (\ m0 m1 ->
-                        let gUse  = hsSelectInt (0 < m0) g0 0
-                            dkUse = hsSelectInt (0 < m1) dk0 0
-                            pNew  = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr0 iv0 p gUse dkUse optCert
-                        in pNew ∷ stepActionHeadsAff (c1 + 1) i1 sm1 gl1 b1 d1 lr1 iv1 g1 dk1 ps)))))))))))
-
 minLstmMonoidComposeAff : Int -> Int -> Int -> Int -> Int -> (Int × Int)
 minLstmMonoidComposeAff sh a1 b1 a2 b2 =
   split2 sh (\ sh0 sh1 ->
@@ -934,6 +913,27 @@ streamStepParamAff s0 s1 s2 s3 gammaLam betaQ l2Decay lr eps (MkParam w e v) gra
                                normG  = divClzNrAff (de1 - scaleW) s0 denom
                                wNext  = wUpd + qmulAff s2b lr normG
                            in MkParam wNext eB vState))))))))
+
+stepActionHeadsAff :
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  List ParamState -> List ParamState
+stepActionHeadsAff _ _ _ _ _ _ _ _ _ _ [] = []
+stepActionHeadsAff cur idx sm gl b d lr iv gAw dk (p ∷ ps) =
+  split2 cur (\ c0 c1 ->
+    split2 idx (\ i0 i1 ->
+      split2 sm (\ sm0 sm1 ->
+        split2 gl (\ gl0 gl1 ->
+          split2 b (\ b0 b1 ->
+            split2 d (\ d0 d1 ->
+              split2 lr (\ lr0 lr1 ->
+                split2 iv (\ iv0 iv1 ->
+                  split2 gAw (\ g0 g1 ->
+                    split2 dk (\ dk0 dk1 ->
+                      split2 (eqIntAff c0 i0) (\ m0 m1 ->
+                        let gUse  = hsSelectInt (0 < m0) g0 0
+                            dkUse = hsSelectInt (0 < m1) dk0 0
+                            pNew  = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr0 iv0 p gUse dkUse optCert
+                        in pNew ∷ stepActionHeadsAff (c1 + 1) i1 sm1 gl1 b1 d1 lr1 iv1 g1 dk1 ps)))))))))))
 
 {-# COMPILE AGDA2HS eqIntAff #-}
 {-# COMPILE AGDA2HS absAff #-}
