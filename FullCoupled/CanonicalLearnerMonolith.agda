@@ -209,13 +209,18 @@ module Metatheory where
   {-# REWRITE resize-in-id #-}
   {-# REWRITE resize-out-id #-}
 
-  -- Step-indexed CT + SMN interface. These are explicit assumptions about
-  -- an abstract evaluator, not a concrete interpreter implementation.
+  -- Step-indexed CT + SMN interface. Fuel bounds evaluation; successful
+  -- runs are stationary. SMN preserves convergence, with its two fuel
+  -- witnesses allowed to differ as in Forster's formulation.
   postulate
     @0 qStep : Nat -> Nat -> Nat -> StepRes
     @0 qSmn  : Nat -> Nat -> Nat
     @0 qPair : Nat -> Nat -> Nat
 
+  RunsTo : Nat -> Nat -> Nat -> Set
+  RunsTo e x v = Exists Nat (\ fuel -> qStep e x fuel ≡ halt v)
+
+  postulate
     @0 qStepStationary :
       ∀ e x fuel₁ fuel₂ v ->
       LeNat fuel₁ fuel₂ ->
@@ -223,14 +228,16 @@ module Metatheory where
       qStep e x fuel₂ ≡ halt v
 
     @0 qStepSmn :
-      ∀ e idx x fuel ->
-      qStep (qSmn e idx) x fuel ≡ qStep e (qPair idx x) fuel
+      ∀ e idx x v ->
+      AffPair
+        (RunsTo (qSmn e idx) x v ->
+         RunsTo e (qPair idx x) v)
+        (RunsTo e (qPair idx x) v ->
+         RunsTo (qSmn e idx) x v)
 
     @0 canonCT :
       ∀ (f : Nat -> Nat) ->
-      Exists Nat (\ e -> ∀ x ->
-        Exists Nat (\ fuel -> qStep e x fuel ≡ halt (f x)))
-  {-# REWRITE qStepSmn #-}
+      Exists Nat (\ e -> ∀ x -> RunsTo e x (f x))
 
   record CanonicalLearnerSemantics : Set where
     no-eta-equality
@@ -242,8 +249,12 @@ module Metatheory where
         qStep e x fuel₁ ≡ halt v ->
         qStep e x fuel₂ ≡ halt v
       @0 semanticsSMN :
-        ∀ e idx x fuel ->
-        qStep (qSmn e idx) x fuel ≡ qStep e (qPair idx x) fuel
+        ∀ e idx x v ->
+        AffPair
+          (RunsTo (qSmn e idx) x v ->
+           RunsTo e (qPair idx x) v)
+          (RunsTo e (qPair idx x) v ->
+           RunsTo (qSmn e idx) x v)
       @0 semanticsCT :
         ∀ (f : Nat -> Nat) ->
         Exists Nat (\ e -> ∀ x ->
