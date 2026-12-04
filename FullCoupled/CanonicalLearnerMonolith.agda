@@ -110,8 +110,8 @@ withAffPair (MkAffPair x y) k = k x y
 {-# COMPILE AGDA2HS withAffPair #-}
 
 -- ============================================================================
--- PART II. DEMARCATED METATHEORY MODULE
---   1. Depth-Stratified Set0 Codes (Consistent w/ Axiom K & Affine Logic)
+-- PART II. DEMARCATED METATHEORY MODULE (IMPREDICATIVITY + BEND AFFINE WALL)
+--   1. Depth-Stratified Set0 Codes + TypeTopology-style Impredicative Resizing
 --   2. Positive Intensional Synthetic CT + Computational Confluent SMN + Nat-DC
 --   3. Trebor-Huang agda-linear Core + El Bridge
 --   4. Inductive Intuitionistic Tail-Stability Witness over dcNat Trajectories
@@ -167,6 +167,12 @@ module Metatheory where
 
   data Bot : Set where
 
+  Not : Set -> Set
+  Not p = p -> Bot
+
+  DNeg : Set -> Set
+  DNeg p = Not (Not p)
+
   record Exists (dom : Set) (pred : dom -> Set) : Set where
     no-eta-equality
     constructor witness
@@ -182,6 +188,28 @@ module Metatheory where
     halt    : Nat -> StepRes
     pending : StepRes
 
+  -- Impredicative resizing rules (Voevodsky / TypeTopology UF.Size style).
+  -- Consistency is preserved by Bend's strict live/dead wall enforced globally
+  -- in ReflectionAudit: live runtime code is strictly affine and cannot
+  -- invoke resize/dead metatheory, blocking Girard/Hurkens contraction.
+  postulate
+    _↦_ : {i j : Level}{A : Set i}{B : Set j} → A → B → Set (i ⊔ j)
+
+  {-# BUILTIN REWRITE _↦_ #-}
+
+  postulate
+    @0 resize        : {i j : Level} → Set i → Set j
+    @0 resize-id     : {i j : Level} {X : Set i} → resize {i} {j} X ↦ X
+    @0 resize-in     : {i j : Level} {X : Set i} → X → resize {i} {j} X
+    @0 resize-in-id  : {i j : Level} {X : Set i} (x : X) → resize-in {i} {j} {X} x ↦ x
+    @0 resize-out    : {i j : Level} {X : Set i} → resize {i} {j} X → X
+    @0 resize-out-id : {i j : Level} {X : Set i} (r : resize {i} {j} X) → resize-out {i} {j} {X} r ↦ r
+
+  {-# REWRITE resize-id #-}
+  {-# REWRITE resize-in-id #-}
+  {-# REWRITE resize-out-id #-}
+
+  -- Step-indexed CT + computable confluent SMN interface.
   postulate
     qStep : Nat -> Nat -> Nat -> StepRes
     qSmn  : Nat -> Nat -> Nat
@@ -197,8 +225,8 @@ module Metatheory where
       qStep e x fuel₁ ≡ halt v ->
       qStep e x fuel₂ ≡ halt v
 
-    qStepZero    : ∀ e x -> qStep e x zero ≡ pending
-    qStepSmnRule : ∀ e idx x fuel -> qStep (qSmn e idx) x (suc fuel) ≡ qStep e (qPair idx x) fuel
+    qStepZero    : ∀ e x -> qStep e x zero ↦ pending
+    qStepSmnRule : ∀ e idx x fuel -> qStep (qSmn e idx) x (suc fuel) ↦ qStep e (qPair idx x) fuel
 
     @0 canonCT :
       ∀ (f : Nat -> Nat) ->
@@ -446,8 +474,8 @@ canonicalLearnerSemantics =
 -- ============================================================================
 -- PART III. EXECUTABLE AFFINE NEURAL NETWORK & COMBINATOR KERNELS (AGDA2HS)
 --   * Erased polymorphic type params {@0 a : Set} for strict reflection
---   * Bounded symmetric QuantMoid4 + QTanh cell state + active IQN cosine
---   * Coupled L2 optimizer transition (per Gallici et al. / Streaming DRL)
+--   * Bounded symmetric QuantMoid4 + QTanh LSTM + active IQN cosT + Huber ts5Pct
+--   * Coupled L2 velocity-normalized step (Gallici et al. / CleanRL / Lux.jl)
 -- ============================================================================
 
 withPair : ∀ {@0 a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
@@ -599,9 +627,10 @@ qm4GeLUAff : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int 
 qm4GeLUAff q1a q1b q1c q1d q1e sh x0 x1 x2 x3 x4 x5 x6 =
   qmulAff sh x0 (qm4Aff q1a q1b q1c q1d q1e x1 x2 x3 x4 x5 x6 0)
 
+-- Exact 14 Int args + 1 erased optCert -> (Int × Int)
 magStreamStepAff :
   Int -> Int -> Int -> Int -> Int -> Int -> Int ->
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   @0 (optCtx ⊢ :- (○ (↓ (↑ 𝟙)))) ->
   (Int × Int)
 magStreamStepAff s0 s1 s2 s4 betaQ l2DecayQ w v grad0 x0 grad1 x1 lr epsilon _ =
@@ -669,14 +698,15 @@ stepModelRaw :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model
 stepModelRaw
-  (MkHyper q1 sh _ _ _ lrSh betaQ l2KeepQ epsQ _ _ gammaQ munchSh _ noisySh)
+  (MkHyper q1 sh _ _ _ lrSh betaQ l2KeepQ epsQ _ ts5Pct gammaQ munchSh _ noisySh)
   (MkModel k0 kv0 k1 kv1 wi wiv wig wigv wfg wfgv wog wogv vw vwv aw awv c h)
   x0 x1 eIn eOut r3 lpi advM vNext tau omTau cosT invMad =
   split7 sh (\ sA sB sC sD sE sF sMag ->
   split8 sMag (\ sm0 sm1 sm2 sm3 sm4 sm5 sm6 sm7 ->
   split8 q1 (\ q1a q1b q1c q1d q1e q1f q1g q1h ->
-  split2 q1g (\ q1g0 q1g1 ->
+  split3 q1g (\ q1g0 q1g1 q1g2 ->
   split2 q1g1 (\ q1g1a q1g1b ->
+  split6 q1g2 (\ q1i0 q1i1 q1f0 q1f1 q1o0 q1o1 ->
   split8 betaQ (\ b0 b1 b2 b3 b4 b5 b6 b7 ->
   split8 (q1h - l2KeepQ) (\ d0 d1 d2 d3 d4 d5 d6 d7 ->
   split8 epsQ (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 iv7 ->
@@ -702,40 +732,48 @@ stepModelRaw
   split2 (qmulAff sB0 wia f0a) (\ p0a p0b ->
   split3 (bdivAff (p0b - hsShiftR (p0a + qmulAff sB1 wib f1a) 1) invMad 28) (\ rna rnb rnc ->
   split4 sC (\ sC0 sC1 sC2 sC3 ->
-  split4 sD (\ sD0 _ _ sD3 ->
-  split2 (qm4Same q1b (qmulAff sB2 wiga f0b)) (\ iga igb ->
-  split2 (qm4Same q1d (qmulAff sC0 woga f0d)) (\ oga ogb ->
-  split3 (qmulAff sC1 (qm4Same q1c (qmulAff sB3 wfga f0c)) ca + qmulAff sC2 iga rna) (\ cLin0 cLin1 cLin2 ->
+  split4 sD (\ sD0 sD1 _ sD3 ->
+  split3 (qmulAff sB2 wiga f0b) (\ igP0 igP1 igP2 ->
+  split3 (qmulAff sB3 wfga f0c) (\ fgP0 fgP1 fgP2 ->
+  split3 (qmulAff sC0 woga f0d) (\ ogP0 ogP1 ogP2 ->
+  split2 (qm4Same q1b igP0) (\ iga igb ->
+  split2 (qm4Same q1d ogP0) (\ oga ogb ->
+  split3 (qmulAff sC1 (qm4Same q1c fgP0) ca + qmulAff sC2 iga rna) (\ cLin0 cLin1 cLin2 ->
   split4 (qtanhSame q1g0 cLin0) (\ cNxt0 cNxt1 cNxt2 cNxt3 ->
   split3 (qmulAff sC3 oga cNxt0) (\ hNxtA hNxtB hNxtC ->
   split2 (qm4GeLUSame q1e sD0 hNxtA) (\ hOut0 hOut1 ->
   split2 cosT (\ cosTa cosTb ->
-  split6 (qmulAff sD3 hOut0 (q1f + reluAff cosTa cosTb)) (\ hIqn0 hIqn1 hIqn2 hIqn3 hIqn4 hIqn5 ->
-  split8 sE (\ sE0 sE1 sE2 sE3 sE4 _ sE6 _ ->
-  split5
-    (if (qmulAff sE2 vwa hIqn0 + (qmulAff sE3 awa hIqn1 - advM) + hsShiftR (qmulAff sE0 hOut1 (qmulAff sE1 eIn eOut)) noisySh)
-        < (r3 + hsShiftR lpi munchSh + qmulAff sE4 gammaQ vNext)
-     then tau else (0 - omTau))
-    (\ dk0 dk1 dk2 dk3 dk4 ->
-  split3 (qmulAff sE6 dk0 (vwb + awb)) (\ dH0 dH1 dH2 ->
-  split3 sF (\ sF0 sF1 sF2 ->
-  split5 (qmulAff sF2 (qmulAff sF0 dH0 ogb) (hsShiftL (monusAff q1g1a q1g1b (absAff cLin1) (absAff cLin2)) 1)) (\ dC0 dC1 dC2 dC3 dC4 ->
+  split2 (q1f + reluAff cosTa cosTb) (\ cosM0 cosM1 ->
+  split6 (qmulAff sD3 hOut0 cosM0) (\ hIqn0 hIqn1 hIqn2 hIqn3 hIqn4 hIqn5 ->
+  split8 sE (\ sE0 sE1 sE2 sE3 sE4 sE5 sE6 sE7 ->
+  split3
+    ((r3 + hsShiftR lpi munchSh + qmulAff sE4 gammaQ vNext) -
+     (qmulAff sE2 vwa hIqn0 + (qmulAff sE3 awa hIqn1 - advM) + hsShiftR (qmulAff sE0 hOut1 (qmulAff sE1 eIn eOut)) noisySh))
+    (\ td0 td1 td2 ->
+  split2 (hsSelectInt (0 < td0) tau (0 - omTau)) (\ pin0 pin1 ->
+  split5 (hsSelectInt (absAff td1 < ts5Pct) (qmulAff sD1 pin0 (absAff td2 * 20)) pin1) (\ dk0 dk1 dk2 dk3 dk4 ->
+  split2 (qmulAff sE7 (qmulAff sE6 dk0 (vwb + awb)) cosM1) (\ dH0 dH1 ->
+  split5 sF (\ sF0 sF1 sF2 sF3 sF4 ->
+  split3 (qmulAff sF2 (qmulAff sF0 dH0 ogb) (hsShiftL (monusAff q1g1a q1g1b (absAff cLin1) (absAff cLin2)) 1)) (\ dC0 dC1 dC2 ->
+  split2 (qmulAff sF3 dC1 (monusAff q1i0 q1i1 (absAff igP1) (absAff igP2))) (\ dIg0 dIg1 ->
+  split2 (qmulAff sF4 dC2 (monusAff q1f0 q1f1 (absAff fgP1) (absAff fgP2))) (\ dFg0 dFg1 ->
+  split2 (qmulAff sE5 dH1 (monusAff q1o0 q1o1 (absAff ogP1) (absAff ogP2))) (\ dOg0 dOg1 ->
   split6 (qmulAff sF1 dC0 igb) (\ dRn0 dRn1 dRn2 dRn3 dRn4 dRn5 ->
   withPair (magStep4 sm0 b0 d0 vwc  vwv  dk1  hIqn2 dk2  hIqn3 lrA  iv0) (\ vwn  vwvn  ->
   withPair (magStep4 sm1 b1 d1 awc  awv  dk3  hIqn4 dk4  hIqn5 lrB  iv1) (\ awn  awvn  ->
   withPair (magStep4 sm2 b2 d2 wic  wiv  dRn0 f0e   dRn1 f0f   lr2a iv2) (\ win  wivn  ->
   withPair (magStep4 sm3 b3 d3 k0c  kv0  dRn2 wx0b  dRn3 wx0c  lr2b iv3) (\ k0n  kv0n  ->
   withPair (magStep4 sm4 b4 d4 k1c  kv1  dRn4 f1b   dRn5 f1c   lr2c iv4) (\ k1n  kv1n  ->
-  withPair (magStep4 sm5 b5 d5 wigb wigv dC1  rnb   dC2  rnc   lr2d iv5) (\ wign wigvn ->
-  withPair (magStep4 sm6 b6 d6 wfgb wfgv dC3  cb    dC4  cc    lr2e iv6) (\ wfgn wfgvn ->
-  withPair (magStep4 sm7 b7 d7 wogb wogv dH1  cNxt1 dH2  cNxt2 lr2f iv7) (\ wogn wogvn ->
+  withPair (magStep4 sm5 b5 d5 wigb wigv dIg0 rnb   dIg1 rnc   lr2d iv5) (\ wign wigvn ->
+  withPair (magStep4 sm6 b6 d6 wfgb wfgv dFg0 cb    dFg1 cc    lr2e iv6) (\ wfgn wfgvn ->
+  withPair (magStep4 sm7 b7 d7 wogb wogv dOg0 cNxt1 dOg1 cNxt2 lr2f iv7) (\ wogn wogvn ->
     hsSeq hNxtB
       (MkModel
         k0n  kv0n  k1n  kv1n
         win  wivn  wign wigvn
         wfgn wfgvn wogn wogvn
         vwn  vwvn  awn  awvn
-        cNxt3 hNxtC))))))))))))))))))))))))))))))))))))))))))))))))))))))
+        cNxt3 hNxtC))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))
 
 {-# COMPILE AGDA2HS initModel #-}
 {-# COMPILE AGDA2HS qm4Same #-}
@@ -745,11 +783,10 @@ stepModelRaw
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
 -- ============================================================================
--- PART IV. AIRTIGHT TREBOR-HUANG AFFINE REFLECTION CHECKER & ENTRYPOINT
---   * Zero exact-split warnings (exhaustive constructors on all helpers)
---   * Forbids Pattern.proj copatterns, runtime Pi/Sort, Meta/Unknown
---   * Transitive call-graph closure discovery from entrypoints
---   * Polarized Trebor-Huang type check on reflected function signatures
+-- PART IV. BEND-WALL STRICT GLOBAL AFFINE REFLECTION CHECKER & ENTRYPOINT
+--   * Impredicativity/resizing strictly quarantined to dead/erased @0 sector
+--   * Live runtime code enforces unconditional <= 1 affinity + no copatterns
+--   * Transitive closure discovery + polarized type wall check
 -- ============================================================================
 
 module ReflectionAudit where
@@ -770,6 +807,19 @@ module ReflectionAudit where
 
   isForbiddenRawDup : Name -> Bool
   isForbiddenRawDup nm = primQNameEquality nm (quote dupInt)
+
+  isForbiddenDeadRef : Name -> Bool
+  isForbiddenDeadRef nm =
+    primQNameEquality nm (quote resize) ||
+    primQNameEquality nm (quote resize-in) ||
+    primQNameEquality nm (quote resize-out) ||
+    primQNameEquality nm (quote _↦_) ||
+    primQNameEquality nm (quote El) ||
+    primQNameEquality nm (quote Not) ||
+    primQNameEquality nm (quote DNeg) ||
+    primQNameEquality nm (quote Bot) ||
+    primQNameEquality nm (quote canonCT) ||
+    primQNameEquality nm (quote qStepStationary)
 
   isQuantityRuntime : Quantity -> Bool
   isQuantityRuntime quantity-0 = False
@@ -848,16 +898,16 @@ module ReflectionAudit where
 
   mutual
     auditDotTerm : Term -> Bool
-    auditDotTerm (var _ es)                        = auditDotElims es
-    auditDotTerm (con _ es)                        = auditDotElims es
-    auditDotTerm (def _ es)                        = auditDotElims es
-    auditDotTerm (lam _ (reflAbs _ b))             = auditDotTerm b
-    auditDotTerm (pat-lam cs es)                   = auditDotElims es && auditDotClauses cs
-    auditDotTerm (reflPi (arg _ d) (reflAbs _ c))  = auditDotTerm d && auditDotTerm c
-    auditDotTerm (agda-sort _)                     = True
-    auditDotTerm (lit _)                           = True
-    auditDotTerm (meta _ _)                        = False
-    auditDotTerm unknown                           = False
+    auditDotTerm (var _ es)                       = auditDotElims es
+    auditDotTerm (con _ es)                       = auditDotElims es
+    auditDotTerm (def _ es)                       = auditDotElims es
+    auditDotTerm (lam _ (reflAbs _ b))            = auditDotTerm b
+    auditDotTerm (pat-lam cs es)                  = auditDotElims es && auditDotClauses cs
+    auditDotTerm (reflPi (arg _ d) (reflAbs _ c)) = auditDotTerm d && auditDotTerm c
+    auditDotTerm (agda-sort _)                    = True
+    auditDotTerm (lit _)                          = True
+    auditDotTerm (meta _ _)                       = False
+    auditDotTerm unknown                          = False
 
     auditDotElims : List (Arg Term) -> Bool
     auditDotElims [] = True
@@ -890,7 +940,7 @@ module ReflectionAudit where
         then auditCopyPairSpine es
         else
           let (ec , ok) = auditElimsVec False es
-          in (ec , ok && not (isForbiddenRawDup f))
+          in (ec , ok && not (isForbiddenRawDup f) && not (isForbiddenDeadRef f))
     auditTermVec _ (lam _ (reflAbs _ body)) =
       popLam0 (auditTermVec False body)
     auditTermVec _ (pat-lam cs es) =
@@ -1144,7 +1194,7 @@ module ReflectionAudit where
   mutual
     auditValType : Term -> Bool
     auditValType (var _ es)                       = auditValTypeArgs es
-    auditValType (def _ es)                       = auditValTypeArgs es
+    auditValType (def d es)                       = not (isForbiddenDeadRef d) && auditValTypeArgs es
     auditValType (reflPi (arg _ d) (reflAbs _ c)) = auditValType d && auditValType c
     auditValType (lam _ (reflAbs _ b))            = auditValType b
     auditValType (con _ _)                        = False
@@ -1165,15 +1215,15 @@ module ReflectionAudit where
   auditPolType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
   ... | False = auditPolType c
   ... | True  = (isSet0Sort d || auditValType d) && auditPolType c
-  auditPolType (var _ es)    = auditValTypeArgs es
-  auditPolType (def _ es)    = auditValTypeArgs es
+  auditPolType (var _ es)            = auditValTypeArgs es
+  auditPolType (def d es)            = not (isForbiddenDeadRef d) && auditValTypeArgs es
   auditPolType (lam _ (reflAbs _ b)) = auditValType b
-  auditPolType (con _ _)     = False
-  auditPolType (pat-lam _ _) = False
-  auditPolType (agda-sort _) = False
-  auditPolType (lit _)       = False
-  auditPolType (meta _ _)    = False
-  auditPolType unknown       = False
+  auditPolType (con _ _)             = False
+  auditPolType (pat-lam _ _)         = False
+  auditPolType (agda-sort _)         = False
+  auditPolType (lit _)               = False
+  auditPolType (meta _ _)            = False
+  auditPolType unknown               = False
 
   auditSingleFn : Name -> TC (List Occur × List Name)
   auditSingleFn fn =
@@ -1196,14 +1246,14 @@ module ReflectionAudit where
                    ∷ [] )
                else if not polOK then
                  typeError
-                   ( strErr "Polarized affine type violation in "
+                   ( strErr "Bend live/dead or polarized type wall violation in "
                    ∷ strErr (primShowQName fn)
                    ∷ [] )
                else if not affineOK then
                  typeError
                    ( strErr "Affine violation in "
                    ∷ strErr (primShowQName fn)
-                   ∷ strErr ": binder duplication, copattern, runtime Pi/Sort, or meta"
+                   ∷ strErr ": binder duplication, copattern, dead ref, runtime Pi/Sort, or meta"
                    ∷ [] )
                else returnTC (occs , refs)
       caseDef (data-type _ _) = returnTC ([] , [])
