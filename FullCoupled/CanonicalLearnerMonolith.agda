@@ -31,8 +31,7 @@ import Agda.Builtin.Reflection as Refl
 open import Agda.Builtin.Sigma public using (Σ) renaming (_,_ to _Σ,_)
 open import Agda.Builtin.Unit public renaming (⊤ to ReflUnit; tt to reflTT)
 open import Agda.Builtin.String public using () renaming (String to ReflString)
-open import Cubical.Core.Primitives public
-open import Cubical.Core.Glue public
+open import Agda.Primitive.Cubical public
 open import Haskell.Prelude public
 
 {-# FOREIGN AGDA2HS
