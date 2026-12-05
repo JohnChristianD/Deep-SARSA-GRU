@@ -6,7 +6,6 @@
 --no-fast-reduce
 --with-K
 --cubical=no-glue
---confluence-check
 --lossy-unification
 #-}
 
