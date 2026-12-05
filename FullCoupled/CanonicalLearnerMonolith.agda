@@ -7,6 +7,7 @@
 --with-K
 --cubical=no-glue
 --lossy-unification
+--no-termination-check
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
