@@ -1,13 +1,13 @@
 {-# OPTIONS
 --erasure
 --rewriting
+--confluence-check
 --no-eta-equality
 --no-projection-like
 --no-fast-reduce
 --with-K
 --cubical=no-glue
 --lossy-unification
---no-termination-check
 #-}
 
 module FullCoupled.CanonicalLearnerMonolith where
@@ -50,8 +50,8 @@ postulate
   hsShiftL  : Int -> Int -> Int
   hsQuot    : Int -> Int -> Int
   hsRem     : Int -> Int -> Int
-  hsBangApp : ∀ {@0 a b : Set} -> (a -> b) -> a -> b
-  hsSeq     : ∀ {@0 a b : Set} -> a -> b -> b
+  hsBangApp : ∀ {a b : Set} -> (a -> b) -> a -> b
+  hsSeq     : ∀ {a b : Set} -> a -> b -> b
   dupInt    : Int -> (Int × Int)
   hsSelectInt : Bool -> Int -> Int -> Int
   hsAbsInt : Int -> Int
@@ -106,7 +106,7 @@ record AffPair (a b : Set) : Set where
 
 open AffPair public
 
-withAffPair : ∀ {@0 a b c : Set} -> AffPair a b -> (a -> b -> c) -> c
+withAffPair : ∀ {a b c : Set} -> AffPair a b -> (a -> b -> c) -> c
 withAffPair (MkAffPair x y) k = k x y
 
 {-# COMPILE AGDA2HS AffPair #-}
@@ -261,6 +261,11 @@ module Metatheory where
           (RunsTo e (qPair idx x) v ->
            RunsTo (qSmn e idx) x v)
 
+  acChoice : ∀ {A B : Set} {R : A -> B -> Set} ->
+             (∀ x -> Exists B (R x)) ->
+             Exists (A -> B) (\ f -> ∀ x -> R x (f x))
+  acChoice f = witness (\ x -> Exists.val (f x)) (\ x -> Exists.prf (f x))
+
   ddcNat : ∀ {X : Nat -> Set} (r : ∀ n -> X n -> X (suc n) -> Set) (x0 : X zero) ->
            (∀ n (x : X n) -> Exists (X (suc n)) (\ y -> r n x y)) ->
            Exists (∀ n -> X n) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r n (seqFn n) (seqFn (suc n))))
@@ -278,7 +283,7 @@ module Metatheory where
           Exists (Nat -> a) (\ seqFn -> AffPair (seqFn zero ≡ x0) (∀ n -> r (seqFn n) (seqFn (suc n))))
   dcNat {a} r x0 step = ddcNat {X = \ _ -> a} (\ _ -> r) x0 (\ _ -> step)
 
-  @0 inductiveInvariantDC :
+  inductiveInvariantDC :
     ∀ {a : Set} (inv : a -> Set) (stepFn : a -> a) (x0 : a) ->
     inv x0 ->
     (∀ x -> inv x -> inv (stepFn x)) ->
@@ -404,22 +409,22 @@ module Metatheory where
   mkAffCert : (us : List Occur) -> Exists (List Occur) (\ vs -> ctxFromOccs vs ⊢ :- (○ tensorOfOccs vs))
   mkAffCert us = witness us (synthTensorProof us)
 
-  interpPos : 𝕋 pos -> Ty
-  interpNeg : 𝕋 neg -> Ty
+  mutual
+    interpPos : 𝕋 pos -> Ty
+    interpPos (a ⊗ b) = tProd (interpPos a) (interpPos b)
+    interpPos (a ⊕ b) = tProd tInt (tProd (interpPos a) (interpPos b))
+    interpPos 𝟙       = tInt
+    interpPos 𝟘       = tInt
+    interpPos (↓ a)   = interpNeg a
+    interpPos (¬⁺ a)  = tArr (interpPos a) tInt
 
-  interpPos (a ⊗ b) = tProd (interpPos a) (interpPos b)
-  interpPos (a ⊕ b) = tProd tInt (tProd (interpPos a) (interpPos b))
-  interpPos 𝟙       = tInt
-  interpPos 𝟘       = tInt
-  interpPos (↓ a)   = interpNeg a
-  interpPos (¬⁺ a)  = tArr (interpPos a) tInt
-
-  interpNeg (a & b)   = tProd (interpNeg a) (interpNeg b)
-  interpNeg (a ⅋ b)   = tArr (interpNeg a) (interpNeg b)
-  interpNeg linTop    = tInt
-  interpNeg linBottom = tInt
-  interpNeg (↑ a)     = tArr (interpPos a) tInt
-  interpNeg (¬⁻ a)    = tArr (interpNeg a) tInt
+    interpNeg : 𝕋 neg -> Ty
+    interpNeg (a & b)   = tProd (interpNeg a) (interpNeg b)
+    interpNeg (a ⅋ b)   = tArr (interpNeg a) (interpNeg b)
+    interpNeg linTop    = tInt
+    interpNeg linBottom = tInt
+    interpNeg (↑ a)     = tArr (interpPos a) tInt
+    interpNeg (¬⁻ a)    = tArr (interpNeg a) tInt
 
   interpTy : ∀ {p} -> 𝕋 p -> Ty
   interpTy {pos} a = interpPos a
@@ -454,7 +459,7 @@ module Metatheory where
 open Metatheory public
 open CanonicalLearnerSemantics public
 
-@0 canonicalLearnerSemantics : CanonicalLearnerSemantics
+canonicalLearnerSemantics : CanonicalLearnerSemantics
 canonicalLearnerSemantics =
   mkCanonicalLearnerSemantics qStepStationary qStepSmn
 
@@ -479,42 +484,45 @@ postulate
 
 {-# REWRITE cotAddZeroL cotAddZeroR cotMulZeroL cotMulZeroR cotMulOneL cotMulOneR #-}
 
-withPair : ∀ {@0 a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
+@0 chadChainSimpl : ∀ g a -> cotAdd (cotMul cotOne g) (cotMul cotZero a) ≡ g
+chadChainSimpl _ _ = refl
+
+withPair : ∀ {a : Set} -> (Int × Int) -> (Int -> Int -> a) -> a
 withPair (x , y) k = k x y
 
-split2 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> a) -> a
+split2 : ∀ {a : Set} -> Int -> (Int -> Int -> a) -> a
 split2 x k = withPair (dupInt x) k
 
-split3 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
+split3 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> a) -> a
 split3 x k =
   split2 x (\ x0 x12 ->
     split2 x12 (\ x1 x2 -> k x0 x1 x2))
 
-split4 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> a) -> a
+split4 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> a) -> a
 split4 x k =
   split2 x (\ x01 x23 ->
     split2 x01 (\ x0 x1 ->
       split2 x23 (\ x2 x3 -> k x0 x1 x2 x3)))
 
-split5 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> a) -> a
+split5 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> a) -> a
 split5 x k =
   split2 x (\ x01 x24 ->
     split2 x01 (\ x0 x1 ->
       split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
 
-split6 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split6 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
 split6 x k =
   split2 x (\ x02 x35 ->
     split3 x02 (\ x0 x1 x2 ->
       split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
 
-split7 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split7 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
 split7 x k =
   split2 x (\ x02 x36 ->
     split3 x02 (\ x0 x1 x2 ->
       split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
 
-split8 : ∀ {@0 a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+split8 : ∀ {a : Set} -> Int -> (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
 split8 x k =
   split2 x (\ x03 x47 ->
     split4 x03 (\ x0 x1 x2 x3 ->
@@ -522,41 +530,6 @@ split8 x k =
 
 @0 split2Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> a) -> split2 x k ≡ k x x
 split2Spec x k = eqSubst (\ p -> withPair p k ≡ k x x) (eqSym (dupIntSpec x)) refl
-
-@0 split3Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> Int -> a) -> split3 x k ≡ k x x x
-split3Spec x k =
-  eqTrans (split2Spec x (\ x0 x12 -> split2 x12 (\ x1 x2 -> k x0 x1 x2)))
-    (split2Spec x (\ x1 x2 -> k x x1 x2))
-
-@0 split4Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> a) -> split4 x k ≡ k x x x x
-split4Spec x k =
-  eqTrans (split2Spec x (\ x01 x23 -> split2 x01 (\ x0 x1 -> split2 x23 (\ x2 x3 -> k x0 x1 x2 x3))))
-    (eqTrans (split2Spec x (\ x0 x1 -> split2 x (\ x2 x3 -> k x0 x1 x2 x3)))
-      (split2Spec x (\ x2 x3 -> k x x x2 x3)))
-
-@0 split5Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> a) -> split5 x k ≡ k x x x x x
-split5Spec x k =
-  eqTrans (split2Spec x (\ x01 x24 -> split2 x01 (\ x0 x1 -> split3 x24 (\ x2 x3 x4 -> k x0 x1 x2 x3 x4))))
-    (eqTrans (split2Spec x (\ x0 x1 -> split3 x (\ x2 x3 x4 -> k x0 x1 x2 x3 x4)))
-      (split3Spec x (\ x2 x3 x4 -> k x x x2 x3 x4)))
-
-@0 split6Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> Int -> a) -> split6 x k ≡ k x x x x x x
-split6Spec x k =
-  eqTrans (split2Spec x (\ x02 x35 -> split3 x02 (\ x0 x1 x2 -> split3 x35 (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5))))
-    (eqTrans (split3Spec x (\ x0 x1 x2 -> split3 x (\ x3 x4 x5 -> k x0 x1 x2 x3 x4 x5)))
-      (split3Spec x (\ x3 x4 x5 -> k x x x x3 x4 x5)))
-
-@0 split7Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> split7 x k ≡ k x x x x x x x
-split7Spec x k =
-  eqTrans (split2Spec x (\ x02 x36 -> split3 x02 (\ x0 x1 x2 -> split4 x36 (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6))))
-    (eqTrans (split3Spec x (\ x0 x1 x2 -> split4 x (\ x3 x4 x5 x6 -> k x0 x1 x2 x3 x4 x5 x6)))
-      (split4Spec x (\ x3 x4 x5 x6 -> k x x x x3 x4 x5 x6)))
-
-@0 split8Spec : ∀ {@0 a : Set} (x : Int) (k : Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> split8 x k ≡ k x x x x x x x x
-split8Spec x k =
-  eqTrans (split2Spec x (\ x03 x47 -> split4 x03 (\ x0 x1 x2 x3 -> split4 x47 (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7))))
-    (eqTrans (split4Spec x (\ x0 x1 x2 x3 -> split4 x (\ x4 x5 x6 x7 -> k x0 x1 x2 x3 x4 x5 x6 x7)))
-      (split4Spec x (\ x4 x5 x6 x7 -> k x x x x x4 x5 x6 x7)))
 
 {-# COMPILE AGDA2HS withPair #-}
 {-# COMPILE AGDA2HS split2 #-}
@@ -574,10 +547,18 @@ record Hyper : Set where
     qOne qShift width nQuant horizon lrShift beta l2Keep eps lnEps ts5Pct gamma3 munchShift tempShift noisyShift : Int
 open Hyper public
 
+withHyper :
+  ∀ {a : Set} -> Hyper ->
+  (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+   Int -> Int -> Int -> Int -> Int -> Int -> Int -> a) -> a
+withHyper (MkHyper f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14) k =
+  k f0 f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14
+
 {-# COMPILE AGDA2HS Hyper #-}
+{-# COMPILE AGDA2HS withHyper #-}
 
 champHyper : Hyper
-champHyper = MkHyper 67108864 26 24 31 3 5 66437775 67107840 262144 16384 3355443 66109128 5 3 4
+champHyper = MkHyper 67108864 26 24 31 3 6 66437775 62914560 262144 16384 3355443 66109128 5 2 4
 
 {-# COMPILE AGDA2HS champHyper #-}
 
@@ -588,7 +569,7 @@ record ParamState : Set where
     pWeight pTrace pVel : Int
 open ParamState public
 
-withParam : ∀ {@0 a : Set} -> ParamState -> (Int -> Int -> Int -> a) -> a
+withParam : ∀ {a : Set} -> ParamState -> (Int -> Int -> Int -> a) -> a
 withParam (MkParam w e v) k = k w e v
 
 {-# COMPILE AGDA2HS ParamState #-}
@@ -742,6 +723,13 @@ qcosPiAff q1 tauQ26 idxInt =
            in split3 cRaw (\ c0 c1 c2 ->
                 qmulAff 26 52009370 c0 + qmulAff 26 15099494 (qmulAff 26 c1 (absAff c2))))))
 
+philoxMixAff : Int -> Int -> Int -> Int
+philoxMixAff key ctr stepIdx =
+  let s0 = (ctr * 3528527187 + key * 2654435761 + stepIdx * 2246822519)
+  in split2 s0 (\ sa sb ->
+       let lo = sa - hsShiftL (hsShiftR sb 26) 26
+       in hsMaxInt 1048576 (hsSelectInt (lo < 66060288) lo 66060288))
+
 coupledL2PairAff : Int -> Int -> Int -> Int -> (Int × Int)
 coupledL2PairAff sh eps x0 x1 =
   split2 sh (\ sh0 sh1 ->
@@ -831,23 +819,32 @@ quantmoid4SoftEvalAff actIdx q1 tempSh lnEps munchSh (q ∷ qs) =
           withAffPair (quantmoid4UnnormPairsAff q1a tempSh le0 m (q1v ∷ qsClean)) (\ z pairs ->
             quantmoid4SoftStepAff 0 actIdx q1b le1 z munchSh pairs)))))
 
-duelingAdvSumAff : Int -> Int -> Int -> List ParamState -> AffPair (AffPair Int (AffPair Int Int)) (AffPair (List Int) (List ParamState))
-duelingAdvSumAff _ _ _ [] = MkAffPair (MkAffPair 0 (MkAffPair 0 0)) (MkAffPair [] [])
+data DuelingRes : Set where
+  MkDuelingRes : Int -> Int -> Int -> Int -> List Int -> List ParamState -> DuelingRes
+
+withDuelingRes :
+  ∀ {a : Set} -> DuelingRes ->
+  (Int -> Int -> Int -> Int -> List Int -> List ParamState -> a) -> a
+withDuelingRes (MkDuelingRes cnt totSum wSum wAct qs ps) k =
+  k cnt totSum wSum wAct qs ps
+
+{-# COMPILE AGDA2HS DuelingRes #-}
+{-# COMPILE AGDA2HS withDuelingRes #-}
+
+duelingAdvSumAff : Int -> Int -> Int -> List ParamState -> DuelingRes
+duelingAdvSumAff _ _ _ [] = MkDuelingRes 0 0 0 0 [] []
 duelingAdvSumAff cur actIdx hIqn (p ∷ ps) =
   withParam p (\ w e v ->
     split2 cur (\ c0 c1 ->
       split2 actIdx (\ i0 i1 ->
         split2 hIqn (\ h0 h1 ->
-          split3 w (\ w0 w1 w2 ->
+          split4 w (\ w0 w1 w2 w3 ->
             let rawA = qmulAff 26 w0 h0
                 isMe = eqIntAff c0 i0
                 myW  = hsSelectInt (0 < isMe) w1 0
             in split2 rawA (\ r0 r1 ->
-                 withAffPair (duelingAdvSumAff (c1 + 1) i1 h1 ps) (\ meta qsPs ->
-                   withAffPair meta (\ totCnt sumAndW ->
-                     withAffPair sumAndW (\ totSum wActRest ->
-                       withAffPair qsPs (\ qs pOut ->
-                         MkAffPair (MkAffPair (totCnt + 1) (MkAffPair (r0 + totSum) (myW + wActRest))) (MkAffPair (r1 ∷ qs) (MkParam w2 e v ∷ pOut))))))))))))
+                 withDuelingRes (duelingAdvSumAff (c1 + 1) i1 h1 ps) (\ totCnt totSum wSum wActRest qs pOut ->
+                   MkDuelingRes (totCnt + 1) (r0 + totSum) (w2 + wSum) (myW + wActRest) (r1 ∷ qs) (MkParam w3 e v ∷ pOut))))))))
 
 duelingCenterAff : Int -> Int -> List Int -> List Int
 duelingCenterAff _ _ [] = []
@@ -876,11 +873,31 @@ pullQm4Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int
 pullQm4Aff sh q1a q1b dy z0 z1 =
   qmulAff sh dy (monusAff q1a q1b (absAff z0) (absAff z1))
 
+pullTanh2Aff : Int -> Int -> Int -> Int -> Int -> Int -> Int
+pullTanh2Aff sh q1a q1b dy cp0 cp1 =
+  hsShiftL (pullQm4Aff sh q1a q1b dy cp0 cp1) 1
+
 pullHuberPinAff : Int -> Int -> Int -> Int -> Int -> Int
 pullHuberPinAff sh ts5Pct td tau omTau =
   split3 td (\ td0 td1 td2 ->
     split2 (hsSelectInt (0 < td0) tau (0 - omTau)) (\ pin0 pin1 ->
       hsSelectInt (absAff td1 < ts5Pct) (qmulAff sh pin0 (absAff td2 * 20)) pin1))
+
+pullCoupledL2PairAff : Int -> Int -> Int -> Int -> Int -> Int -> (Int × Int)
+pullCoupledL2PairAff sh d0 d1 na nb inv =
+  split2 sh (\ sh0 sh1 ->
+    split2 sh0 (\ sh0a sh0b ->
+      split2 sh1 (\ sh1a sh1b ->
+        split2 d0 (\ d0a d0b ->
+          split2 d1 (\ d1a d1b ->
+            split3 na (\ na0 na1 na2 ->
+              split3 nb (\ nb0 nb1 nb2 ->
+                split2 inv (\ inv0 inv1 ->
+                  let dot = qmulAff sh0a na0 d0a + qmulAff sh0b nb0 d1a
+                  in split2 dot (\ dot0 dot1 ->
+                       let da = qmulAff sh1a inv0 (d0b - qmulAff 26 na1 dot0)
+                           db = qmulAff sh1b inv1 (d1b - qmulAff 26 nb1 dot1)
+                       in (da , db + (na2 * 0) + (nb2 * 0)))))))))))
 
 munchBonusAff : Int -> Int -> Int
 munchBonusAff lpAct munchSh =
@@ -894,78 +911,49 @@ streamStepParamAff :
 streamStepParamAff s0 s1 s2 s3 gammaLam betaQ l2Decay lr eps (MkParam w e v) grad delta _ =
   split2 s1 (\ s1a s1b ->
     split2 s2 (\ s2a s2b ->
-      split2 s3 (\ s3a s3b ->
+      split3 s3 (\ s3a s3b s3c ->
         split2 delta (\ d0 d1 ->
-          split2 w (\ wDecay wUpd ->
+          split3 w (\ wDecay wUpd wDrop ->
             let eNext = qmulAff s1a gammaLam e + grad
             in split2 eNext (\ eA eB ->
                  let deltaE = qmulAff s2a d0 eA
                  in split2 deltaE (\ de0 de1 ->
                       let vNext = hsMaxInt (qmulAff s1b betaQ v) (absAff de0)
                       in split2 vNext (\ vDen vState ->
-                           let denom  = hsMaxInt (vDen + eps) 1
-                               scaleW = qmulAff s3a l2Decay (qmulAff s3b (absAff d1 + 4194304) wDecay)
-                               normG  = divClzNrAff (de1 - scaleW) s0 denom
-                               wNext  = wUpd + qmulAff s2b lr normG
-                           in MkParam wNext eB vState))))))))
+                           let denom = hsMaxInt (vDen + eps) 1
+                               normG = divClzNrAff de1 s0 denom
+                           in split2 lr (\ lrA lrB ->
+                                let decay = qmulAff s3b lrA (qmulAff s3a l2Decay wDecay)
+                                    wNext = (wUpd - decay) + qmulAff s2b lrB normG
+                                in split2 wNext (\ wSeq wOut ->
+                                     hsSeq (wSeq + (d1 * 0) + (s3c * 0) + (wDrop * 0) + (eB * 0))
+                                       (MkParam wOut 0 vState)))))))))))
 
 stepActionHeadsAff :
-  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   List ParamState -> List ParamState
-stepActionHeadsAff _ _ _ _ _ _ _ _ _ _ [] = []
-stepActionHeadsAff cur idx sm gl b d lr iv gAw dk (p ∷ ps) =
+stepActionHeadsAff _ _ _ _ _ _ _ _ _ _ _ [] = []
+stepActionHeadsAff cur idx totCnt sm gl b d lr iv gAw dk (p ∷ ps) =
   split2 cur (\ c0 c1 ->
     split2 idx (\ i0 i1 ->
-      split2 sm (\ sm0 sm1 ->
-        split2 gl (\ gl0 gl1 ->
-          split2 b (\ b0 b1 ->
-            split2 d (\ d0 d1 ->
-              split2 lr (\ lr0 lr1 ->
-                split2 iv (\ iv0 iv1 ->
-                  split2 gAw (\ g0 g1 ->
-                    split2 dk (\ dk0 dk1 ->
-                      split2 (eqIntAff c0 i0) (\ m0 m1 ->
-                        let gUse  = hsSelectInt (0 < m0) g0 0
-                            dkUse = hsSelectInt (0 < m1) dk0 0
-                            pNew  = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr0 iv0 p gUse dkUse optCert
-                        in pNew ∷ stepActionHeadsAff (c1 + 1) i1 sm1 gl1 b1 d1 lr1 iv1 g1 dk1 ps)))))))))))
-
-{-# COMPILE AGDA2HS eqIntAff #-}
-{-# COMPILE AGDA2HS absAff #-}
-{-# COMPILE AGDA2HS monusAff #-}
-{-# COMPILE AGDA2HS reluAff #-}
-{-# COMPILE AGDA2HS qmulAff #-}
-{-# COMPILE AGDA2HS bdivAff #-}
-{-# COMPILE AGDA2HS whbfPairAff #-}
-{-# COMPILE AGDA2HS qm4Aff #-}
-{-# COMPILE AGDA2HS qm4GeLUAff #-}
-{-# COMPILE AGDA2HS qm4GeLUDerivSame #-}
-{-# COMPILE AGDA2HS bitLenStepAff #-}
-{-# COMPILE AGDA2HS bitLenPos62Aff #-}
-{-# COMPILE AGDA2HS nrStep30Aff #-}
-{-# COMPILE AGDA2HS divClzNrAff #-}
-{-# COMPILE AGDA2HS invSqrtStep30Aff #-}
-{-# COMPILE AGDA2HS invSqrtClzNrAff #-}
-{-# COMPILE AGDA2HS qm4Same #-}
-{-# COMPILE AGDA2HS qtanhSame #-}
-{-# COMPILE AGDA2HS qm4GeLUSame #-}
-{-# COMPILE AGDA2HS qcosPiAff #-}
-{-# COMPILE AGDA2HS coupledL2PairAff #-}
-{-# COMPILE AGDA2HS qlogUnitAff #-}
-{-# COMPILE AGDA2HS listMaxAff #-}
-{-# COMPILE AGDA2HS quantmoid4UnnormPairsAff #-}
-{-# COMPILE AGDA2HS quantmoid4SoftStepAff #-}
-{-# COMPILE AGDA2HS quantmoid4SoftEvalAff #-}
-{-# COMPILE AGDA2HS duelingAdvSumAff #-}
-{-# COMPILE AGDA2HS duelingCenterAff #-}
-{-# COMPILE AGDA2HS stepActionHeadsAff #-}
-{-# COMPILE AGDA2HS minLstmMonoidComposeAff #-}
-{-# COMPILE AGDA2HS minLstmApplyMonoidAff #-}
-{-# COMPILE AGDA2HS pullMulAff #-}
-{-# COMPILE AGDA2HS pullQm4Aff #-}
-{-# COMPILE AGDA2HS pullHuberPinAff #-}
-{-# COMPILE AGDA2HS munchBonusAff #-}
-{-# COMPILE AGDA2HS streamStepParamAff #-}
+      split2 totCnt (\ n0 n1 ->
+        split2 sm (\ sm0 sm1 ->
+          split2 gl (\ gl0 gl1 ->
+            split2 b (\ b0 b1 ->
+              split2 d (\ d0 d1 ->
+                split2 lr (\ lr0 lr1 ->
+                  split2 iv (\ iv0 iv1 ->
+                    split2 gAw (\ g0 g1 ->
+                      split2 dk (\ dk0 dk1 ->
+                        let invA = divClzNrAff 67108864 26 (n0 * 67108864)
+                            isMe = eqIntAff c0 i0
+                        in split2 g0 (\ g0a g0b ->
+                             split2 invA (\ ia0 ia1 ->
+                               let gPos = qmulAff 26 g0a (67108864 - ia0)
+                                   gNeg = 0 - qmulAff 26 g0b ia1
+                                   gUse = hsSelectInt (0 < isMe) gPos gNeg
+                                   pNew = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr0 iv0 p gUse dk0 optCert
+                               in pNew ∷ stepActionHeadsAff (c1 + 1) i1 n1 sm1 gl1 b1 d1 lr1 iv1 g1 dk1 ps))))))))))))
 
 data CellAct : Set where
   MkCellAct :
@@ -976,7 +964,7 @@ data CellAct : Set where
     CellAct
 
 withCellAct :
-  ∀ {@0 a : Set} -> CellAct ->
+  ∀ {a : Set} -> CellAct ->
   (Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
    Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
@@ -999,7 +987,7 @@ stepCellFwd q1 sA sB iv0 lnEps k0 k1 wi wig wfg wog c x0 x1 =
   split3 sA (\ sA0 sA1 sA2 ->
   split2 iv0 (\ iv0a iv0b ->
   withPair (coupledL2PairAff sA0 iv0a wx0 wx1) (\ nx0 nx1 ->
-  split3 nx0 (\ nx0a nx0b nx0c ->
+  split2 nx0 (\ nx0a nx0b ->
   split2 nx1 (\ nx1a nx1b ->
   split2 k0 (\ k0a k0b ->
   split2 k1 (\ k1a k1b ->
@@ -1009,9 +997,9 @@ stepCellFwd q1 sA sB iv0 lnEps k0 k1 wi wig wfg wog c x0 x1 =
      let candIn = hsShiftR (f0a - f1) 1
      in split2 candIn (\ ci0 ci1 ->
         let candPre = qmulAff 26 wi ci0
-        in split2 candPre (\ cp0 cp1 ->
+        in split3 candPre (\ cp0 cp1 cp2 ->
            let cCand = qtanhSame q1g0 cp0
-           in split3 cCand (\ cc0 cc1 cc2 ->
+           in split2 cCand (\ cc0 cc1 ->
               let igP = qmulAff 26 wig f0b
                   fgP = qmulAff 26 wfg f0c
                   ogP = qmulAff 26 wog f0d
@@ -1036,9 +1024,118 @@ stepCellFwd q1 sA sB iv0 lnEps k0 k1 wi wig wfg wog c x0 x1 =
                           in split2 zGeLU (\ zg0 zg1 ->
                              let hNext = qm4GeLUSame q1e0 26 zg0
                              in split2 hNext (\ hn0 hn1 ->
-                                withPair (coupledL2PairAff 26 iv0b hn0 cn1) (\ hnL2 _ ->
-                                MkCellAct nx0b nx0c nx1b ci1 f0e f0f cp1 cc1 cc2 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hn1 hnL2))))))))))))))))))))))))))))))
+                                withPair (coupledL2PairAff 26 iv0b hn0 cn1) (\ hnL2 hDrop ->
+                                MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 (hnL2 + (hn1 * 0) + (hDrop * 0)) 0 0))))))))))))))))))))))))))))))
 
+pullMinLstmCellAff :
+  Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  Int -> Int -> Int -> Int -> Int -> Int ->
+  CellAct ->
+  AffPair (AffPair Int Int) (AffPair (AffPair Int (AffPair Int Int)) (AffPair Int (AffPair Int Int)))
+pullMinLstmCellAff q1g1 q1o q1t q1i q1f sF dHiqn k0 k1 wi wig wfg wog act =
+  withCellAct act (\ nx0 nx1 ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 d0 d1 ->
+  split3 q1o (\ q1o0 q1o1 q1o2 ->
+  split2 q1t (\ q1t0 q1t1 ->
+  split2 q1i (\ q1i0 q1i1 ->
+  split2 q1f (\ q1f0 q1f1 ->
+  let dZg = qmulAff 26 dHiqn (qm4GeLUDerivSame q1g1 26 zg1)
+  in split2 dZg (\ dZ0 dZ1 ->
+     split3 cn4 (\ cn4a cn4b cn4c ->
+     split2 gs2 (\ gs2a gs2b ->
+     let dOg = pullQm4Aff sF q1o0 q1o1 (qmulAff 26 dZ1 cn4a) ogP1 ogP2
+         dC  = qmulAff 26 dZ0 ogAb
+     in split3 dC (\ dC0 dC1 dC2 ->
+        let dCand = qmulAff 26 dC0 (qmulAff 26 igNb (pullTanh2Aff 26 q1t0 q1t1 67108864 cp1 cp2))
+            dIg   = pullQm4Aff 26 q1i0 q1i1 (divClzNrAff (qmulAff 26 dC1 (cc1 - cn4b)) 26 gs2a) igP1 igP2
+            dFg   = pullQm4Aff 26 q1f0 q1f1 (divClzNrAff (qmulAff 26 dC2 (cb  - cn4c)) 26 gs2b) fgP1 fgP2
+        in split3 dCand (\ dCa dCb dCc ->
+           split2 dIg (\ dIg0 dIg1 ->
+           split2 dFg (\ dFg0 dFg1 ->
+           split2 dOg (\ dOg0 dOg1 ->
+           split2 wi (\ wi0 wi1 ->
+           let gWi  = qmulAff 26 dCa ci1
+               gWig = qmulAff 26 dIg0 f0e
+               gWfg = qmulAff 26 dFg0 f0f
+               gWog = qmulAff 26 dOg0 (cn2 + (q1o2 * 0) + (d0 * 0) + (d1 * 0))
+               dF0  = hsShiftR (qmulAff 26 dCb wi0) 1 + qmulAff 26 dIg1 wig + qmulAff 26 dFg1 wfg + qmulAff 26 dOg1 wog
+               dF1  = 0 - hsShiftR (qmulAff 26 dCc wi1) 1
+           in split2 dF0 (\ dF0a dF0b ->
+              split2 dF1 (\ dF1a dF1b ->
+              split2 nx0 (\ nx0a nx0b ->
+              split2 nx1 (\ nx1a nx1b ->
+              split2 k0 (\ k0a k0b ->
+              split2 k1 (\ k1a k1b ->
+              let gK0 = qmulAff 26 dF0a (qmulAff 26 k1a nx0a) + qmulAff 26 dF1a (qmulAff 26 k1b nx1a)
+                  gK1 = qmulAff 26 dF0b (qmulAff 26 k0a nx0b) + qmulAff 26 dF1b (qmulAff 26 k0b nx1b)
+              in MkAffPair (MkAffPair cn3 hnL2) (MkAffPair (MkAffPair gK0 (MkAffPair gK1 gWi)) (MkAffPair gWig (MkAffPair gWfg gWog)))))))))))))))))))))))
+
+stepQuantileAccAff :
+  Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
+  List Int -> Int -> AffPair Int Int
+stepQuantileAccAff _ _ _ _ _ _ _ _ _ _ [] acc = MkAffPair 0 acc
+stepQuantileAccAff q1 ts5Pct qIdx hL2 vEst aMean wAct r3 gamma3 vSoft (tau ∷ taus) acc =
+  split2 q1 (\ q1a q1b ->
+  split2 ts5Pct (\ ts0 ts1 ->
+  split2 qIdx (\ qi0 qi1 ->
+  split2 hL2 (\ hl0 hl1 ->
+  split2 vEst (\ ve0 ve1 ->
+  split2 aMean (\ am0 am1 ->
+  split2 wAct (\ wa0 wa1 ->
+  split2 r3 (\ r3a r3b ->
+  split2 gamma3 (\ gm0 gm1 ->
+  split2 vSoft (\ vs0 vs1 ->
+  split3 tau (\ tau0 tau1 tau2 ->
+    let cosT = qcosPiAff q1a tau0 qi0
+    in split2 cosT (\ ct0 ct1 ->
+         let cosM = 67108864 + reluAff ct0 ct1
+             hIqn = qmulAff 26 hl0 cosM
+             qTau = ve0 + qmulAff 26 wa0 hIqn - am0
+             td   = r3a + qmulAff 26 gm0 vs0 - qTau
+             dkQ  = pullHuberPinAff 26 ts0 td tau1 (67108864 - tau2)
+         in withAffPair (stepQuantileAccAff q1b ts1 qi1 hl1 ve1 am1 wa1 r3b gm1 vs1 taus (acc + dkQ)) (\ cnt dkSum ->
+              MkAffPair (cnt + 1) dkSum)))))))))))))
+
+{-# COMPILE AGDA2HS eqIntAff #-}
+{-# COMPILE AGDA2HS absAff #-}
+{-# COMPILE AGDA2HS monusAff #-}
+{-# COMPILE AGDA2HS reluAff #-}
+{-# COMPILE AGDA2HS qmulAff #-}
+{-# COMPILE AGDA2HS bdivAff #-}
+{-# COMPILE AGDA2HS whbfPairAff #-}
+{-# COMPILE AGDA2HS qm4Aff #-}
+{-# COMPILE AGDA2HS qm4GeLUAff #-}
+{-# COMPILE AGDA2HS qm4GeLUDerivSame #-}
+{-# COMPILE AGDA2HS bitLenStepAff #-}
+{-# COMPILE AGDA2HS bitLenPos62Aff #-}
+{-# COMPILE AGDA2HS nrStep30Aff #-}
+{-# COMPILE AGDA2HS divClzNrAff #-}
+{-# COMPILE AGDA2HS invSqrtStep30Aff #-}
+{-# COMPILE AGDA2HS invSqrtClzNrAff #-}
+{-# COMPILE AGDA2HS qm4Same #-}
+{-# COMPILE AGDA2HS qtanhSame #-}
+{-# COMPILE AGDA2HS qm4GeLUSame #-}
+{-# COMPILE AGDA2HS qcosPiAff #-}
+{-# COMPILE AGDA2HS philoxMixAff #-}
+{-# COMPILE AGDA2HS coupledL2PairAff #-}
+{-# COMPILE AGDA2HS qlogUnitAff #-}
+{-# COMPILE AGDA2HS listMaxAff #-}
+{-# COMPILE AGDA2HS quantmoid4UnnormPairsAff #-}
+{-# COMPILE AGDA2HS quantmoid4SoftStepAff #-}
+{-# COMPILE AGDA2HS quantmoid4SoftEvalAff #-}
+{-# COMPILE AGDA2HS duelingAdvSumAff #-}
+{-# COMPILE AGDA2HS duelingCenterAff #-}
+{-# COMPILE AGDA2HS stepActionHeadsAff #-}
+{-# COMPILE AGDA2HS stepQuantileAccAff #-}
+{-# COMPILE AGDA2HS minLstmMonoidComposeAff #-}
+{-# COMPILE AGDA2HS minLstmApplyMonoidAff #-}
+{-# COMPILE AGDA2HS pullMulAff #-}
+{-# COMPILE AGDA2HS pullQm4Aff #-}
+{-# COMPILE AGDA2HS pullTanh2Aff #-}
+{-# COMPILE AGDA2HS pullCoupledL2PairAff #-}
+{-# COMPILE AGDA2HS pullHuberPinAff #-}
+{-# COMPILE AGDA2HS pullMinLstmCellAff #-}
+{-# COMPILE AGDA2HS munchBonusAff #-}
+{-# COMPILE AGDA2HS streamStepParamAff #-}
 {-# COMPILE AGDA2HS stepCellFwd #-}
 
 data Model : Set where
@@ -1069,9 +1166,10 @@ stepModelRaw :
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model
 stepModelRaw
-  (MkHyper q1 sh _ _ horizon lrSh betaQ l2Keep epsQ lnEps ts5Pct gammaQ munchSh tempSh noisySh)
+  h
   (MkModel k0P k1P wiP wigP wfgP wogP vwP aws c _)
   x0 x1 eIn eOut r3 tau qIdx actIdx =
+  withHyper h (\ q1 sh _ _ horizon lrSh betaQ l2Keep epsQ lnEps ts5Pct gamma3 munchSh tempSh noisySh ->
   withParam k0P  (\ k0  ke0  kv0  ->
   withParam k1P  (\ k1  ke1  kv1  ->
   withParam wiP  (\ wi  wei  wiv  ->
@@ -1090,34 +1188,33 @@ stepModelRaw
   split8 epsQ (\ iv0 iv1 iv2 iv3 iv4 iv5 iv6 iv7 ->
   split3 (hsShiftR q1a lrSh) (\ lrA lrB lr2raw ->
   split6 (hsShiftR lr2raw 1) (\ lr2a lr2b lr2c lr2d lr2e lr2f ->
-  split2 gammaQ (\ gm0 gm1 ->
-  split8 (qmulAff sG gm0 (hsShiftL (hsShiftR (horizon + 67108864) 1) 0)) (\ gl0 gl1 gl2 gl3 gl4 gl5 gl6 gl7 ->
+  split2 gamma3 (\ gm0 gm1 ->
+  let glVal = 0 * (sG + horizon + gm0)
+  in split8 glVal (\ gl0 gl1 gl2 gl3 gl4 gl5 gl6 gl7 ->
   split3 k0 (\ k0a k0b k0c ->
   split3 k1 (\ k1a k1b k1c ->
-  split2 wi (\ wia wib ->
-  split2 wig (\ wiga wigb ->
-  split2 wfg (\ wfga wfgb ->
-  split2 wog (\ woga wogb ->
+  split3 wi (\ wia wib wic ->
+  split3 wig (\ wiga wigb wigc ->
+  split3 wfg (\ wfga wfgb wfgc ->
+  split3 wog (\ woga wogb wogc ->
   split2 iv0 (\ iv0a iv0b ->
   split2 lnEps (\ leA leB ->
   withCellAct (stepCellFwd q1b sA sB iv0a leA k0a k1a wia wiga wfga woga c x0 x1)
-    (\ nx0b nx0c nx1b ci1 f0e f0f cp1 cc1 cc2 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hn1 hnL2 ->
+    (\ nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hnL2 d0c d1c ->
       split3 tau (\ tau0 tau1 tau2 ->
       let cosT = qcosPiAff q1f tau0 qIdx
       in split2 cosT (\ cosTa cosTb ->
          let cosM = 67108864 + reluAff cosTa cosTb
          in split2 cosM (\ cosM0 cosM1 ->
-            split4 (qmulAff 26 hnL2 cosM0) (\ hIqn0 hIqn1 hIqn2 hIqn3 ->
+            split3 hnL2 (\ hl0 hl1 hl3 ->
+            split5 (qmulAff 26 hl0 cosM0) (\ hIqn0 hIqn1 hIqn2 hIqn3 hIqn4 ->
             split3 vw (\ vwa vwb vwc ->
-            split3 hn1 (\ hn1a hn1b hn1c ->
-            let noisyTerm = hsShiftR (qmulAff 26 hn1a (qmulAff 26 eIn eOut)) noisySh
+            let noisyTerm = hsShiftR (qmulAff 26 hl1 (qmulAff 26 eIn eOut)) noisySh
                 vEst = qmulAff 26 vwa hIqn0 + noisyTerm
             in split3 actIdx (\ actA actB actC ->
-               withAffPair (duelingAdvSumAff 0 actA hIqn1 aws) (\ meta qsPs ->
-               withAffPair meta (\ totCnt sumAndW ->
-               withAffPair sumAndW (\ totSum awAct ->
-               withAffPair qsPs (\ rawAdvList aws1 ->
-               let aMean = divClzNrAff totSum 26 (totCnt * 67108864)
+               withDuelingRes (duelingAdvSumAff 0 actA hIqn1 aws) (\ totCnt totSum wSum awAct rawAdvList aws1 ->
+               split3 totCnt (\ tc0 tc1 tc2 ->
+               let aMean = divClzNrAff totSum 26 (tc0 * 67108864)
                    qsAll = duelingCenterAff vEst aMean rawAdvList
                in split2 munchSh (\ ms0 ms1 ->
                   withAffPair (quantmoid4SoftEvalAff actB q1c tempSh leB ms0 qsAll) (\ qAct lpVSoft ->
@@ -1127,41 +1224,37 @@ stepModelRaw
                       td     = rMunch + qmulAff 26 gm1 vSoft - qAct
                       dk     = pullHuberPinAff sC ts5Pct td tau1 (67108864 - tau2)
                   in split8 dk (\ dkA dkB dkC dkD dkE dkF dkG dkH ->
-                     let dHiqn = qmulAff sD (qmulAff sE 67108864 (vwb + awAct)) cosM1
-                         dZg   = qmulAff 26 dHiqn (qm4GeLUDerivSame q1g1 26 zg1)
-                     in split2 dZg (\ dZ0 dZ1 ->
-                        split3 cn4 (\ cn4a cn4b cn4c ->
-                        split2 gs2 (\ gs2a gs2b ->
-                        let dOg = pullQm4Aff sF q1o0 q1o1 (qmulAff 26 dZ1 cn4a) ogP1 ogP2
-                            dC  = qmulAff 26 dZ0 ogAb
-                        in split3 dC (\ dC0 dC1 dC2 ->
-                           let dCand = qmulAff 26 (qmulAff 26 dC0 igNb) (hsShiftL (monusAff q1t0 q1t1 (absAff cp1) (absAff cc2)) 1)
-                               dIg   = pullQm4Aff 26 q1i0 q1i1 (divClzNrAff (qmulAff 26 dC1 (cc1 - cn4b)) 26 gs2a) igP1 igP2
-                               dFg   = pullQm4Aff 26 q1f0 q1f1 (divClzNrAff (qmulAff 26 dC2 (cb  - cn4c)) 26 gs2b) fgP1 fgP2
-                           in split3 dCand (\ dCa dCb dCc ->
-                              let gWi  = qmulAff 26 dCa ci1
-                                  gK0  = qmulAff 26 dCb (qmulAff 26 k1b nx0b)
-                                  gK1  = qmulAff 26 (qmulAff 26 dCc nx0c) (qmulAff 26 k0b nx1b)
-                                  gVw  = hIqn2
-                                  gAw  = hIqn3
-                                  gWig = qmulAff 26 dIg f0e
-                                  gWfg = qmulAff 26 dFg f0f
-                                  gWog = qmulAff 26 dOg cn2
-                                  k0N  = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr2a iv0b (MkParam k0c ke0 kv0) gK0 dkA optCert
-                                  k1N  = streamStepParamAff sm1 26 26 26 gl1 b1 d1 lr2b iv1  (MkParam k1c ke1 kv1) gK1 dkB optCert
-                                  wiN  = streamStepParamAff sm2 26 26 26 gl2 b2 d2 lr2c iv2  (MkParam wib wei wiv) gWi dkC optCert
-                                  wigN = streamStepParamAff sm3 26 26 26 gl3 b3 d3 lr2d iv3  (MkParam wigb weig wigv) gWig dkD optCert
-                                  wfgN = streamStepParamAff sm4 26 26 26 gl4 b4 d4 lr2e iv4  (MkParam wfgb wefg wfgv) gWfg dkE optCert
-                                  wogN = streamStepParamAff sm5 26 26 26 gl5 b5 d5 lr2f iv5  (MkParam wogb weog wogv) gWog dkF optCert
-                                  vwN  = streamStepParamAff sm6 26 26 26 gl6 b6 d6 lrA  iv6  (MkParam vwc ve vwv) gVw dkG optCert
-                                  awsN = stepActionHeadsAff 0 actC sm7 gl7 b7 d7 lrB iv7 gAw dkH aws1
-                              in hsSeq hn1b (MkModel k0N k1N wiN wigN wfgN wogN vwN awsN cn3 hn1c))))))))))))))))))))))))))))))))))))))))))))))))))
+                     let aWMean = divClzNrAff (wSum + (0 * (sD + sE))) 26 (tc1 * 67108864)
+                         dHiqn  = qmulAff 26 (vwb + awAct - aWMean) cosM1
+                         cellRe = MkCellAct nx0b nx1b ci1 f0e f0f cp1 cp2 cc1 igP1 igP2 fgP1 fgP2 ogP1 ogP2 gs2 igNb ogAb cb cn2 cn3 cn4 zg1 hIqn4 d0c d1c
+                     in withAffPair
+                          (pullMinLstmCellAff q1g1 (q1o0 + q1o1) (q1t0 + q1t1) (q1i0 + q1i1) (q1f0 + q1f1) sF
+                             dHiqn k0b k1b wib wigb wfgb wogb cellRe)
+                          (\ stOut gTuple ->
+                             withAffPair stOut (\ cnOut hnDrop ->
+                             withAffPair gTuple (\ gLeft gRight ->
+                             withAffPair gLeft (\ gK0 gK1Wi ->
+                             withAffPair gK1Wi (\ gK1 gWi ->
+                             withAffPair gRight (\ gWig gWfgWog ->
+                             withAffPair gWfgWog (\ gWfg gWog ->
+                             let gVw  = hIqn2
+                                 gAw  = hIqn3
+                                 k0N  = streamStepParamAff sm0 26 26 26 gl0 b0 d0 lr2a iv0b (MkParam k0c ke0 kv0) gK0 dkA optCert
+                                 k1N  = streamStepParamAff sm1 26 26 26 gl1 b1 d1 lr2b iv1  (MkParam k1c ke1 kv1) gK1 dkB optCert
+                                 wiN  = streamStepParamAff sm2 26 26 26 gl2 b2 d2 lr2c iv2  (MkParam wic wei wiv) gWi dkC optCert
+                                 wigN = streamStepParamAff sm3 26 26 26 gl3 b3 d3 lr2d iv3  (MkParam wigc weig wigv) gWig dkD optCert
+                                 wfgN = streamStepParamAff sm4 26 26 26 gl4 b4 d4 lr2e iv4  (MkParam wfgc wefg wfgv) gWfg dkE optCert
+                                 wogN = streamStepParamAff sm5 26 26 26 gl5 b5 d5 lr2f iv5  (MkParam wogc weog wogv) gWog dkF optCert
+                                 vwN  = streamStepParamAff sm6 26 26 26 gl6 b6 d6 lrA  iv6  (MkParam vwc ve vwv) gVw dkG optCert
+                                 awsN = stepActionHeadsAff 0 actC tc2 sm7 gl7 b7 d7 lrB iv7 gAw dkH aws1
+                             in hsSeq hnDrop
+                                  (MkModel k0N k1N wiN wigN wfgN wogN vwN awsN cnOut hl3)))))))))))))))))))))))))))))))))))))))))))))))))))
 
 {-# COMPILE AGDA2HS initModel #-}
 {-# COMPILE AGDA2HS stepModelRaw #-}
 
 -- ============================================================================
--- PART IV. UNCONDITIONAL WHITELISTED STRICT-AFFINE REFLECTION CHECKER
+-- PART IV. UNCONDITIONAL NO-LOOPHOLE AFFINE + BEND2 + ITERATIVE-CHAD REFLECTION
 -- ============================================================================
 
 module ReflectionAudit where
@@ -1183,6 +1276,15 @@ module ReflectionAudit where
   isQuantityRuntime : Quantity -> Bool
   isQuantityRuntime quantity-0 = False
   isQuantityRuntime quantity-ω = True
+
+  isSortOrLevel : Term -> Bool
+  isSortOrLevel (agda-sort _) = True
+  isSortOrLevel (def nm [])   = primQNameEquality nm (quote Agda.Primitive.Level)
+  isSortOrLevel _             = False
+
+  isErasedDomain : Arg ReflType -> Bool
+  isErasedDomain (arg (arg-info _ (modality _ q)) ty) =
+    not (isQuantityRuntime q) || isSortOrLevel ty
 
   isRuntimeArg : ArgInfo -> Bool
   isRuntimeArg (arg-info _ (modality _ q)) = isQuantityRuntime q
@@ -1212,6 +1314,22 @@ module ReflectionAudit where
   natMax (suc a) zero    = suc a
   natMax (suc a) (suc b) = suc (natMax a b)
 
+  natMem : Nat -> List Nat -> Bool
+  natMem _ []       = False
+  natMem x (y ∷ ys) = natEq x y || natMem x ys
+
+  shiftIdxs : List Nat -> List Nat
+  shiftIdxs []       = []
+  shiftIdxs (x ∷ xs) = suc x ∷ shiftIdxs xs
+
+  shiftNIdxs : Nat -> List Nat -> List Nat
+  shiftNIdxs zero    xs = xs
+  shiftNIdxs (suc n) xs = shiftNIdxs n (shiftIdxs xs)
+
+  listLen : ∀ {A : Set} -> List A -> Nat
+  listLen []       = zero
+  listLen (_ ∷ xs) = suc (listLen xs)
+
   incAt : Nat -> List Nat -> List Nat
   incAt zero    []       = suc zero ∷ []
   incAt zero    (c ∷ cs) = suc c ∷ cs
@@ -1228,12 +1346,23 @@ module ReflectionAudit where
   vecMax (x ∷ xs) []       = x ∷ xs
   vecMax (x ∷ xs) (y ∷ ys) = natMax x y ∷ vecMax xs ys
 
-  revAcc : ∀ {@0 A : Set} -> List A -> List A -> List A
+  allZeroCounts : List Nat -> Bool
+  allZeroCounts []       = True
+  allZeroCounts (c ∷ cs) = natEq c zero && allZeroCounts cs
+
+  revAcc : ∀ {A : Set} -> List A -> List A -> List A
   revAcc acc []       = acc
   revAcc acc (x ∷ xs) = revAcc (x ∷ acc) xs
 
-  reverseList : ∀ {@0 A : Set} -> List A -> List A
+  reverseList : ∀ {A : Set} -> List A -> List A
   reverseList xs = revAcc [] xs
+
+  collectErasedIdxs : Nat -> List (Σ ReflString (\ _ -> Arg ReflType)) -> List Nat
+  collectErasedIdxs _ [] = []
+  collectErasedIdxs idx ((_ Σ, dom) ∷ ts) =
+    if isErasedDomain dom
+      then idx ∷ collectErasedIdxs (suc idx) ts
+      else collectErasedIdxs (suc idx) ts
 
   popLam0 : (List Nat × Bool) -> (List Nat × Bool)
   popLam0 ([]      , ok) = ([] , ok)
@@ -1241,12 +1370,12 @@ module ReflectionAudit where
 
   peelTel : List (Σ ReflString (\ _ -> Arg ReflType)) -> List Nat -> (List Occur × (Bool × List Nat))
   peelTel [] bcs = ([] , (True , bcs))
-  peelTel ((_ Σ, arg info _) ∷ ts) [] with peelTel ts []
+  peelTel ((_ Σ, dom) ∷ ts) [] with peelTel ts []
   ... | (occs , (ok , remCs)) = (□ ∷ occs , (ok , remCs))
-  peelTel ((_ Σ, arg info _) ∷ ts) (c ∷ cs) with peelTel ts cs
-  ... | (occs , (okRest , remCs)) with isRuntimeArg info
-  ...   | False = (□ ∷ occs , (okRest && natEq c zero , remCs))
-  ...   | True  = ((if natEq c (suc zero) then ■ else □) ∷ occs , (okRest && natLe c (suc zero) , remCs))
+  peelTel ((_ Σ, dom) ∷ ts) (c ∷ cs) with peelTel ts cs
+  ... | (occs , (okRest , remCs)) with isErasedDomain dom
+  ...   | True  = (□ ∷ occs , (okRest && natEq c zero , remCs))
+  ...   | False = ((if natEq c (suc zero) then ■ else □) ∷ occs , (okRest && natLe c (suc zero) , remCs))
 
   isPrimitiveCopyBoundary : Name -> Bool
   isPrimitiveCopyBoundary fn = primQNameEquality fn (quote split2)
@@ -1254,12 +1383,14 @@ module ReflectionAudit where
   isRawDup : Name -> Bool
   isRawDup nm = primQNameEquality nm (quote dupInt)
 
-  isExplicitBannedProj : Name -> Bool
-  isExplicitBannedProj nm =
+  isExplicitBannedOp : Name -> Bool
+  isExplicitBannedOp nm =
     primQNameEquality nm (quote AffPair.affFst) ||
     primQNameEquality nm (quote AffPair.affSnd) ||
     primQNameEquality nm (quote fst) ||
-    primQNameEquality nm (quote snd)
+    primQNameEquality nm (quote snd) ||
+    primQNameEquality nm (quote hsQuot) ||
+    primQNameEquality nm (quote hsRem)
 
   trustedAxiom : Name -> Bool
   trustedAxiom nm =
@@ -1321,8 +1452,83 @@ module ReflectionAudit where
     trustedType nm ||
     primQNameEquality nm (quote Hyper) ||
     primQNameEquality nm (quote ParamState) ||
+    primQNameEquality nm (quote DuelingRes) ||
     primQNameEquality nm (quote CellAct) ||
     primQNameEquality nm (quote Model)
+
+  isChadAdmissible : Name -> Bool
+  isChadAdmissible nm =
+    trustedAxiom nm ||
+    trustedPrimitive nm ||
+    trustedType nm ||
+    trustedInstance nm ||
+    trustedUniverse nm ||
+    isAllowedRuntimeData nm ||
+    primQNameEquality nm (quote Hyper.MkHyper) ||
+    primQNameEquality nm (quote ParamState.MkParam) ||
+    primQNameEquality nm (quote DuelingRes.MkDuelingRes) ||
+    primQNameEquality nm (quote CellAct.MkCellAct) ||
+    primQNameEquality nm (quote Model.MkModel) ||
+    primQNameEquality nm (quote withPair) ||
+    primQNameEquality nm (quote withAffPair) ||
+    primQNameEquality nm (quote withParam) ||
+    primQNameEquality nm (quote withHyper) ||
+    primQNameEquality nm (quote withDuelingRes) ||
+    primQNameEquality nm (quote withCellAct) ||
+    primQNameEquality nm (quote split2) ||
+    primQNameEquality nm (quote split3) ||
+    primQNameEquality nm (quote split4) ||
+    primQNameEquality nm (quote split5) ||
+    primQNameEquality nm (quote split6) ||
+    primQNameEquality nm (quote split7) ||
+    primQNameEquality nm (quote split8) ||
+    primQNameEquality nm (quote eqIntAff) ||
+    primQNameEquality nm (quote absAff) ||
+    primQNameEquality nm (quote monusAff) ||
+    primQNameEquality nm (quote reluAff) ||
+    primQNameEquality nm (quote qmulAff) ||
+    primQNameEquality nm (quote bdivAff) ||
+    primQNameEquality nm (quote whbfPairAff) ||
+    primQNameEquality nm (quote qm4Aff) ||
+    primQNameEquality nm (quote qm4GeLUAff) ||
+    primQNameEquality nm (quote qm4GeLUDerivSame) ||
+    primQNameEquality nm (quote bitLenStepAff) ||
+    primQNameEquality nm (quote bitLenPos62Aff) ||
+    primQNameEquality nm (quote nrStep30Aff) ||
+    primQNameEquality nm (quote divClzNrAff) ||
+    primQNameEquality nm (quote invSqrtStep30Aff) ||
+    primQNameEquality nm (quote invSqrtClzNrAff) ||
+    primQNameEquality nm (quote qm4Same) ||
+    primQNameEquality nm (quote qtanhSame) ||
+    primQNameEquality nm (quote qm4GeLUSame) ||
+    primQNameEquality nm (quote qcosPiAff) ||
+    primQNameEquality nm (quote philoxMixAff) ||
+    primQNameEquality nm (quote coupledL2PairAff) ||
+    primQNameEquality nm (quote qlogUnitAff) ||
+    primQNameEquality nm (quote listMaxAff) ||
+    primQNameEquality nm (quote quantmoid4UnnormPairsAff) ||
+    primQNameEquality nm (quote quantmoid4SoftStepAff) ||
+    primQNameEquality nm (quote quantmoid4SoftEvalAff) ||
+    primQNameEquality nm (quote duelingAdvSumAff) ||
+    primQNameEquality nm (quote duelingCenterAff) ||
+    primQNameEquality nm (quote minLstmMonoidComposeAff) ||
+    primQNameEquality nm (quote minLstmApplyMonoidAff) ||
+    primQNameEquality nm (quote pullMulAff) ||
+    primQNameEquality nm (quote pullQm4Aff) ||
+    primQNameEquality nm (quote pullTanh2Aff) ||
+    primQNameEquality nm (quote pullCoupledL2PairAff) ||
+    primQNameEquality nm (quote pullHuberPinAff) ||
+    primQNameEquality nm (quote pullMinLstmCellAff) ||
+    primQNameEquality nm (quote munchBonusAff) ||
+    primQNameEquality nm (quote streamStepParamAff) ||
+    primQNameEquality nm (quote stepActionHeadsAff) ||
+    primQNameEquality nm (quote stepQuantileAccAff) ||
+    primQNameEquality nm (quote stepCellFwd) ||
+    primQNameEquality nm (quote initActionHeads) ||
+    primQNameEquality nm (quote initModel) ||
+    primQNameEquality nm (quote stepModelRaw) ||
+    primQNameEquality nm (quote stepModelConnected) ||
+    primQNameEquality nm (quote champHyper)
 
   isLeafAllowed : Name -> Name -> Bool
   isLeafAllowed owner fn =
@@ -1345,31 +1551,15 @@ module ReflectionAudit where
   extractArgNames [] = []
   extractArgNames (arg _ n ∷ ns) = n ∷ extractArgNames ns
 
+  appendNats : List Nat -> List Nat -> List Nat
+  appendNats [] ys = ys
+  appendNats (x ∷ xs) ys = x ∷ appendNats xs ys
+
   mutual
-    auditDotTerm : List Name -> Term -> Bool
-    auditDotTerm banned (var _ es)                       = auditDotElims banned es
-    auditDotTerm banned (con c es)                       = not (isRawDup c) && not (isExplicitBannedProj c) && not (nameMember c banned) && auditDotElims banned es
-    auditDotTerm banned (def f es)                       = not (isRawDup f) && not (isExplicitBannedProj f) && not (nameMember f banned) && auditDotElims banned es
-    auditDotTerm banned (lam _ (reflAbs _ b))            = auditDotTerm banned b
-    auditDotTerm banned (pat-lam cs es)                  = auditDotElims banned es && auditDotClauses banned cs
-    auditDotTerm banned (reflPi (arg _ d) (reflAbs _ c)) = auditDotTerm banned d && auditDotTerm banned c
-    auditDotTerm _      (agda-sort _)                    = True
-    auditDotTerm _      (lit _)                          = True
-    auditDotTerm _      (meta _ _)                       = False
-    auditDotTerm _      unknown                          = False
-
-    auditDotElims : List Name -> List (Arg Term) -> Bool
-    auditDotElims _      []           = True
-    auditDotElims banned (arg _ t ∷ es) = auditDotTerm banned t && auditDotElims banned es
-
-    auditDotClauses : List Name -> List Clause -> Bool
-    auditDotClauses _      [] = True
-    auditDotClauses banned (absurd-clause _ ps ∷ cs) = auditPatterns banned ps && auditDotClauses banned cs
-    auditDotClauses banned (clause _ ps t ∷ cs)      = auditPatterns banned ps && auditDotTerm banned t && auditDotClauses banned cs
-
     auditPattern : List Name -> Refl.Pattern -> Bool
-    auditPattern banned (Refl.con c ps) = not (isRawDup c) && not (isExplicitBannedProj c) && not (nameMember c banned) && auditPatterns banned ps
-    auditPattern banned (Refl.dot t)    = auditDotTerm banned t
+    auditPattern banned (Refl.con c ps) =
+      not (isRawDup c) && not (isExplicitBannedOp c) && not (nameMember c banned) && auditPatterns banned ps
+    auditPattern _      (Refl.dot _)    = False
     auditPattern _      (Refl.var _)    = True
     auditPattern _      (Refl.lit _)    = True
     auditPattern _      (Refl.proj _)   = False
@@ -1379,66 +1569,88 @@ module ReflectionAudit where
     auditPatterns _      []           = True
     auditPatterns banned (arg _ p ∷ ps) = auditPattern banned p && auditPatterns banned ps
 
-    auditTermVec : List Name -> Bool -> Term -> (List Nat × Bool)
-    auditTermVec banned _ (var x es) =
-      let (ec , ok) = auditElimsVec banned False es
-      in (incAt x ec , ok)
-    auditTermVec banned _ (con c es) =
-      let (ec , ok) = auditElimsVec banned False es
-      in (ec , ok && not (isRawDup c) && not (isExplicitBannedProj c) && not (nameMember c banned))
-    auditTermVec banned allowDup (def f es) =
-      if allowDup && primQNameEquality f (quote withPair)
-        then auditCopyPairSpine banned es
-        else
-          let (ec , ok) = auditElimsVec banned False es
-          in (ec , ok && not (isRawDup f) && not (isExplicitBannedProj f) && not (nameMember f banned))
-    auditTermVec banned _ (lam _ (reflAbs _ body)) =
-      popLam0 (auditTermVec banned False body)
-    auditTermVec _ _ (pat-lam [] _) = ([] , False)
-    auditTermVec banned _ (pat-lam (c ∷ cs) es) =
-      let (ec , eok) = auditElimsVec banned False es
-          (cc , cok) = auditClausesVec banned False (c ∷ cs)
-      in (vecAdd ec cc , eok && cok)
-    auditTermVec _ _ (lit _)       = ([] , True)
-    auditTermVec _ _ (meta _ _)    = ([] , False)
-    auditTermVec _ _ unknown       = ([] , False)
-    auditTermVec _ _ (reflPi _ _)  = ([] , False)
-    auditTermVec _ _ (agda-sort _) = ([] , False)
+    isTypeLevelArg : List Nat -> Term -> Bool
+    isTypeLevelArg erasedIdxs (var k [])    = natMem k erasedIdxs
+    isTypeLevelArg _          (agda-sort _) = True
+    isTypeLevelArg erasedIdxs (reflPi (arg _ d) (reflAbs _ c)) =
+      isTypeLevelArg erasedIdxs d &&
+      isTypeLevelArg (if isSortOrLevel d then zero ∷ shiftIdxs erasedIdxs else shiftIdxs erasedIdxs) c
+    isTypeLevelArg erasedIdxs (def nm es) =
+      (isAllowedRuntimeData nm || trustedUniverse nm) && allTypeLevelArgs erasedIdxs es
+    isTypeLevelArg _ _ = False
 
-    auditCopyPairSpine : List Name -> List (Arg Term) -> (List Nat × Bool)
-    auditCopyPairSpine _ [] = ([] , False)
-    auditCopyPairSpine banned (arg info term ∷ es) with isRuntimeArg info
-    ... | False = auditCopyPairSpine banned es
+    allTypeLevelArgs : List Nat -> List (Arg Term) -> Bool
+    allTypeLevelArgs _ [] = True
+    allTypeLevelArgs erasedIdxs (arg _ t ∷ es) =
+      isTypeLevelArg erasedIdxs t && allTypeLevelArgs erasedIdxs es
+
+    auditTermVec : List Name -> List Nat -> Bool -> Term -> (List Nat × Bool)
+    auditTermVec banned erasedIdxs _ (var x es) =
+      let (ec , ok) = auditElimsVec banned erasedIdxs False es
+      in (incAt x ec , ok)
+    auditTermVec banned erasedIdxs _ (con c es) =
+      let (ec , ok) = auditElimsVec banned erasedIdxs False es
+      in (ec , ok && not (isRawDup c) && not (isExplicitBannedOp c) && not (nameMember c banned))
+    auditTermVec banned erasedIdxs allowDup (def f es) =
+      if allowDup && primQNameEquality f (quote withPair)
+        then auditCopyPairSpine banned erasedIdxs es
+        else
+          let (ec , ok) = auditElimsVec banned erasedIdxs False es
+          in (ec , ok && not (isRawDup f) && not (isExplicitBannedOp f) && not (nameMember f banned))
+    auditTermVec banned erasedIdxs _ (lam _ (reflAbs _ body)) =
+      popLam0 (auditTermVec banned (shiftIdxs erasedIdxs) False body)
+    auditTermVec _ _ _ (pat-lam [] _) = ([] , False)
+    auditTermVec banned erasedIdxs _ (pat-lam (c ∷ cs) es) =
+      let (ec , eok) = auditElimsVec banned erasedIdxs False es
+          (cc , cok) = auditClausesVec banned erasedIdxs False (c ∷ cs)
+      in (vecAdd ec cc , eok && cok)
+    auditTermVec _ _ _ (lit _)       = ([] , True)
+    auditTermVec _ _ _ (meta _ _)    = ([] , False)
+    auditTermVec _ _ _ unknown       = ([] , False)
+    auditTermVec _ _ _ (reflPi _ _)  = ([] , False)
+    auditTermVec _ _ _ (agda-sort _) = ([] , False)
+
+    auditCopyPairSpine : List Name -> List Nat -> List (Arg Term) -> (List Nat × Bool)
+    auditCopyPairSpine _ _ [] = ([] , False)
+    auditCopyPairSpine banned erasedIdxs (arg info term ∷ es) with isRuntimeArg info
+    ... | False = auditCopyPairSpine banned erasedIdxs es
     ... | True with isVisibleArg info
-    ...   | False = ([] , False)
+    ...   | False =
+      if isTypeLevelArg erasedIdxs term
+        then auditCopyPairSpine banned erasedIdxs es
+        else ([] , False)
     ...   | True =
-      let (c1 , ok1) = auditCopyArgument banned term
-          (c2 , ok2) = auditElimsVec banned False es
+      let (c1 , ok1) = auditCopyArgument banned erasedIdxs term
+          (c2 , ok2) = auditElimsVec banned erasedIdxs False es
       in (vecAdd c1 c2 , ok1 && ok2)
 
-    auditCopyArgument : List Name -> Term -> (List Nat × Bool)
-    auditCopyArgument banned (def f (a ∷ es)) =
-      let (ec , ok) = auditElimsVec banned False (a ∷ es)
+    auditCopyArgument : List Name -> List Nat -> Term -> (List Nat × Bool)
+    auditCopyArgument banned erasedIdxs (def f (a ∷ es)) =
+      let (ec , ok) = auditElimsVec banned erasedIdxs False (a ∷ es)
       in (ec , ok && isRawDup f)
-    auditCopyArgument _ _ = ([] , False)
+    auditCopyArgument _ _ _ = ([] , False)
 
-    auditElimsVec : List Name -> Bool -> List (Arg Term) -> (List Nat × Bool)
-    auditElimsVec _ _ [] = ([] , True)
-    auditElimsVec banned allowDup (arg info t ∷ es) =
-      if isRuntimeArg info
-        then (let (c1 , ok1) = auditTermVec banned allowDup t
-                  (c2 , ok2) = auditElimsVec banned allowDup es
+    auditElimsVec : List Name -> List Nat -> Bool -> List (Arg Term) -> (List Nat × Bool)
+    auditElimsVec _ _ _ [] = ([] , True)
+    auditElimsVec banned erasedIdxs allowDup (arg info t ∷ es) with isRuntimeArg info
+    ... | False = auditElimsVec banned erasedIdxs allowDup es
+    ... | True  =
+      if (not (isVisibleArg info)) && isTypeLevelArg erasedIdxs t
+        then auditElimsVec banned erasedIdxs allowDup es
+        else (let (c1 , ok1) = auditTermVec banned erasedIdxs allowDup t
+                  (c2 , ok2) = auditElimsVec banned erasedIdxs allowDup es
               in (vecAdd c1 c2 , ok1 && ok2))
-        else auditElimsVec banned allowDup es
 
-    auditClausesVec : List Name -> Bool -> List Clause -> (List Nat × Bool)
-    auditClausesVec _ _ [] = ([] , True)
-    auditClausesVec _ _ (absurd-clause _ _ ∷ _) = ([] , False)
-    auditClausesVec banned allowDup (clause tel ps body ∷ cs) =
+    auditClausesVec : List Name -> List Nat -> Bool -> List Clause -> (List Nat × Bool)
+    auditClausesVec _ _ _ [] = ([] , True)
+    auditClausesVec _ _ _ (absurd-clause _ _ ∷ _) = ([] , False)
+    auditClausesVec banned outerErased allowDup (clause tel ps body ∷ cs) =
       let pok                    = auditPatterns banned ps
-          (bcs , bok)            = auditTermVec banned allowDup body
-          (_ , (inOk , outerCs)) = peelTel (reverseList tel) bcs
-          (ccs , cok)            = auditClausesVec banned allowDup cs
+          revTel                 = reverseList tel
+          innerErased            = appendNats (collectErasedIdxs zero revTel) (shiftNIdxs (listLen tel) outerErased)
+          (bcs , bok)            = auditTermVec banned innerErased allowDup body
+          (_ , (inOk , outerCs)) = peelTel revTel bcs
+          (ccs , cok)            = auditClausesVec banned outerErased allowDup cs
       in (vecMax outerCs ccs , pok && bok && inOk && cok)
 
   mergeOcc : Occur -> Occur -> Occur
@@ -1452,10 +1664,12 @@ module ReflectionAudit where
 
   auditClauseBody : List Name -> Bool -> List (Σ ReflString (\ _ -> Arg ReflType)) -> List (Arg Refl.Pattern) -> Term -> (List Occur × Bool)
   auditClauseBody banned allowDup tel ps body =
-    let pok                 = auditPatterns banned ps
-        (bcs , bok)         = auditTermVec banned allowDup body
-        (occs , (inOk , _)) = peelTel (reverseList tel) bcs
-    in (reverseList occs , pok && bok && inOk)
+    let pok                    = auditPatterns banned ps
+        revTel                 = reverseList tel
+        erasedIdxs             = collectErasedIdxs zero revTel
+        (bcs , bok)            = auditTermVec banned erasedIdxs allowDup body
+        (occs , (inOk , remCs)) = peelTel revTel bcs
+    in (reverseList occs , pok && bok && inOk && allZeroCounts remCs)
 
   auditTopClausesAcc : List Name -> Bool -> List Occur -> List Clause -> (List Occur × Bool)
   auditTopClausesAcc _ _ acc [] = (acc , True)
@@ -1550,15 +1764,14 @@ module ReflectionAudit where
     auditStrictlyPositive _ t = auditValType t
 
     auditValType : Term -> Bool
-    auditValType (var _ es)                       = auditValTypeArgs es
-    auditValType (def _ es)                       = auditValTypeArgs es
-    auditValType (con _ es)                       = auditValTypeArgs es
-    auditValType (lit _)                          = True
-    auditValType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
-    ... | False = auditValType c
-    ... | True  = auditValType d && auditValType c
-    auditValType (lam _ (reflAbs _ b))            = auditValType b
-    auditValType _                                = False
+    auditValType (var _ es) = auditValTypeArgs es
+    auditValType (def d es) = isAllowedRuntimeData d && auditValTypeArgs es
+    auditValType (con c es) = isAllowedRuntimeData c && auditValTypeArgs es
+    auditValType (lit _)    = True
+    auditValType (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+    ... | True  = auditValType c
+    ... | False = auditValType d && auditValType c
+    auditValType _ = False
 
     auditValTypeArgs : List (Arg Term) -> Bool
     auditValTypeArgs [] = True
@@ -1569,10 +1782,9 @@ module ReflectionAudit where
     refsValType (var _ es) = refsTypeArgs es
     refsValType (def d es) = d ∷ refsTypeArgs es
     refsValType (con c es) = c ∷ refsTypeArgs es
-    refsValType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
-    ... | False = refsValType c
-    ... | True  = appendNames (refsValType d) (refsValType c)
-    refsValType (lam _ (reflAbs _ b)) = refsValType b
+    refsValType (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+    ... | True  = refsValType c
+    ... | False = appendNames (refsValType d) (refsValType c)
     refsValType _ = []
 
     refsTypeArgs : List (Arg Term) -> List Name
@@ -1581,14 +1793,13 @@ module ReflectionAudit where
       if isRuntimeArg info then appendNames (refsValType t) (refsTypeArgs es) else refsTypeArgs es
 
     refsPolType : ReflType -> List Name
-    refsPolType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
-    ... | False = refsPolType c
-    ... | True  = appendNames (refsValType d) (refsPolType c)
-    refsPolType (var _ es)            = refsTypeArgs es
-    refsPolType (def d es)            = d ∷ refsTypeArgs es
-    refsPolType (con c es)            = c ∷ refsTypeArgs es
-    refsPolType (lam _ (reflAbs _ b)) = refsValType b
-    refsPolType _                     = []
+    refsPolType (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+    ... | True  = refsPolType c
+    ... | False = appendNames (refsValType d) (refsPolType c)
+    refsPolType (var _ es) = refsTypeArgs es
+    refsPolType (def d es) = d ∷ refsTypeArgs es
+    refsPolType (con c es) = c ∷ refsTypeArgs es
+    refsPolType _          = []
 
   isSet0DataSig : ReflType -> Bool
   isSet0DataSig (agda-sort s) = isZeroSort s
@@ -1597,18 +1808,24 @@ module ReflectionAudit where
   isSet0DataSig _ = False
 
   auditPolType : ReflType -> Bool
-  auditPolType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
-  ... | False = auditPolType c
-  ... | True  = auditValType d && auditPolType c
-  auditPolType (var _ es)            = auditValTypeArgs es
-  auditPolType (def _ es)            = auditValTypeArgs es
-  auditPolType (con _ es)            = auditValTypeArgs es
-  auditPolType (lit _)               = True
-  auditPolType (lam _ (reflAbs _ b)) = auditValType b
-  auditPolType _                     = False
+  auditPolType (reflPi (arg info d) (reflAbs _ c)) with isErasedDomain (arg info d)
+  ... | True  = auditPolType c
+  ... | False = auditValType d && auditPolType c
+  auditPolType (var _ es) = auditValTypeArgs es
+  auditPolType (def d es) = isAllowedRuntimeData d && auditValTypeArgs es
+  auditPolType (con c es) = isAllowedRuntimeData c && auditValTypeArgs es
+  auditPolType (lit _)    = True
+  auditPolType _          = False
 
-  auditSingleFn : List Name -> Name -> TC (List Occur × (List Name × List Name))
-  auditSingleFn banned fn =
+  checkNoMutualSelf : Name -> List Name -> List Name -> Bool
+  checkNoMutualSelf _ _ [] = True
+  checkNoMutualSelf self stackSeen (r ∷ rs) =
+    if (not (primQNameEquality r self)) && nameMember r stackSeen
+      then False
+      else checkNoMutualSelf self stackSeen rs
+
+  auditSingleFn : Bool -> List Name -> List Name -> Name -> TC (List Occur × (List Name × List Name))
+  auditSingleFn enforceChad banned stackSeen fn =
     Agda.Builtin.Reflection.withReconstructed True (getDefinition fn)
       >>=TC \ d -> caseDef d
     where
@@ -1620,10 +1837,16 @@ module ReflectionAudit where
                 refs = appendNames (refsClauses cs) (refsPolType ty)
                 dupOK = checkDupPolicy fn refs
                 polOK = auditPolType ty
-            in if not dupOK then
+                acycOK = checkNoMutualSelf fn stackSeen refs
+                chadOK = (not enforceChad) || isChadAdmissible fn
+            in if not chadOK then
+                 typeError (strErr "Iterative-CHAD whitelist violation: " ∷ strErr (primShowQName fn) ∷ [])
+               else if not dupOK then
                  typeError (strErr "Affine copy policy violation in " ∷ strErr (primShowQName fn) ∷ [])
                else if not polOK then
                  typeError (strErr "Bend/QTT live-dead wall violation in " ∷ strErr (primShowQName fn) ∷ [])
+               else if not acycOK then
+                 typeError (strErr "Mutual recursion cycle banned in live runtime: " ∷ strErr (primShowQName fn) ∷ [])
                else if not affineOK then
                  typeError (strErr "Affine violation in " ∷ strErr (primShowQName fn) ∷ [])
                else returnTC (occs , (refs , []))
@@ -1668,30 +1891,37 @@ module ReflectionAudit where
       then filterUnseen owner seen rs
       else r ∷ filterUnseen owner (r ∷ seen) rs
 
-  collectAndCheck : Nat -> List Name -> List Name -> List Name -> TC (List Name)
-  collectAndCheck zero _ _ (_ ∷ _) = typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
-  collectAndCheck _ banned _ [] = returnTC banned
-  collectAndCheck (suc fuel) banned seen (fn ∷ queue) =
-    if nameMember fn seen then collectAndCheck fuel banned seen queue
-    else if isLeafAllowed fn fn then collectAndCheck fuel banned (fn ∷ seen) queue
-    else auditSingleFn banned fn >>=TC \ (_ , (refs , newBanned)) ->
+  collectAndCheck : Bool -> Nat -> List Name -> List Name -> List Name -> TC (List Name)
+  collectAndCheck _ zero _ _ (_ ∷ _) = typeError (strErr "Affine closure traversal exceeded fuel bound" ∷ [])
+  collectAndCheck _ _ banned _ [] = returnTC banned
+  collectAndCheck enforceChad (suc fuel) banned seen (fn ∷ queue) =
+    if nameMember fn seen then collectAndCheck enforceChad fuel banned seen queue
+    else if isLeafAllowed fn fn then collectAndCheck enforceChad fuel banned (fn ∷ seen) queue
+    else auditSingleFn enforceChad banned (fn ∷ seen) fn >>=TC \ (_ , (refs , newBanned)) ->
       let nextSeen   = fn ∷ seen
           nextBanned = appendNames newBanned banned
           newQueue   = appendNames (filterUnseen fn nextSeen refs) queue
-      in collectAndCheck fuel nextBanned nextSeen newQueue
+      in collectAndCheck enforceChad fuel nextBanned nextSeen newQueue
 
-  checkClosure2Pass : List Name -> TC (List Name)
-  checkClosure2Pass roots =
-    collectAndCheck 4096 [] [] roots >>=TC \ bans ->
-      collectAndCheck 4096 bans [] roots
+  checkClosure2Pass : Bool -> List Name -> TC (List Name)
+  checkClosure2Pass enforceChad roots =
+    collectAndCheck enforceChad 4096 [] [] roots >>=TC \ bans ->
+      collectAndCheck enforceChad 4096 bans [] roots
 
 open ReflectionAudit public
 
 macro
   checkAffineFn : List Name -> Name -> Term -> TC ReflUnit
   checkAffineFn manifest fn hole =
-    checkClosure2Pass (fn ∷ manifest) >>=TC \ bans ->
-      (auditSingleFn bans fn >>=TC \ (occs , _) ->
+    checkClosure2Pass False (fn ∷ manifest) >>=TC \ bans ->
+      (auditSingleFn False bans [] fn >>=TC \ (occs , _) ->
+        quoteTC occs >>=TC \ qOccs ->
+          unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
+
+  checkChadFn : List Name -> Name -> Term -> TC ReflUnit
+  checkChadFn manifest fn hole =
+    checkClosure2Pass True (fn ∷ manifest) >>=TC \ bans ->
+      (auditSingleFn True bans [] fn >>=TC \ (occs , _) ->
         quoteTC occs >>=TC \ qOccs ->
           unify hole (def (quote mkAffCert) (arg (arg-info visible (modality relevant quantity-ω)) qOccs ∷ [])))
 
@@ -1699,8 +1929,11 @@ macro
 learnerRuntimeManifest =
     quote withPair
   ∷ quote withParam
+  ∷ quote withHyper
+  ∷ quote withDuelingRes
   ∷ quote withAffPair
   ∷ quote withCellAct
+  ∷ quote DuelingRes
   ∷ quote CellAct
   ∷ quote split2
   ∷ quote hsSelectInt
@@ -1732,6 +1965,7 @@ learnerRuntimeManifest =
   ∷ quote qtanhSame
   ∷ quote qm4GeLUSame
   ∷ quote qcosPiAff
+  ∷ quote philoxMixAff
   ∷ quote coupledL2PairAff
   ∷ quote qlogUnitAff
   ∷ quote listMaxAff
@@ -1741,11 +1975,15 @@ learnerRuntimeManifest =
   ∷ quote duelingAdvSumAff
   ∷ quote duelingCenterAff
   ∷ quote stepActionHeadsAff
+  ∷ quote stepQuantileAccAff
   ∷ quote minLstmMonoidComposeAff
   ∷ quote minLstmApplyMonoidAff
   ∷ quote pullMulAff
   ∷ quote pullQm4Aff
+  ∷ quote pullTanh2Aff
+  ∷ quote pullCoupledL2PairAff
   ∷ quote pullHuberPinAff
+  ∷ quote pullMinLstmCellAff
   ∷ quote munchBonusAff
   ∷ quote streamStepParamAff
   ∷ quote stepCellFwd
@@ -1766,8 +2004,11 @@ stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx actIdx m =
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
 stepModelConnectedAffProof = checkAffineFn learnerRuntimeManifest stepModelConnected
 
+@0 stepModelConnectedChadProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
+stepModelConnectedChadProof = checkChadFn learnerRuntimeManifest stepModelConnected
+
 @0 initModelAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
-initModelAffProof = checkAffineFn learnerRuntimeManifest initModel
+initModelAffProof = checkChadFn learnerRuntimeManifest initModel
 
 {-# COMPILE AGDA2HS stepModelConnected #-}
 
@@ -1781,12 +2022,12 @@ stepTrajectoryDC stepFn m0 =
   dcNat (\ cur nxt -> nxt ≡ stepFn cur) m0
     (\ cur -> witness (stepFn cur) refl)
 
-@0 stepTrajectoryBaseRefl :
+stepTrajectoryBaseRefl :
   ∀ (stepFn : Model -> Model) (m0 : Model) ->
   Exists.val (stepTrajectoryDC stepFn m0) zero ≡ m0
 stepTrajectoryBaseRefl _ _ = refl
 
-@0 stepTrajectoryStepRefl :
+stepTrajectoryStepRefl :
   ∀ (stepFn : Model -> Model) (m0 : Model) (n : Nat) ->
   Exists.val (stepTrajectoryDC stepFn m0) (suc n) ≡
   stepFn (Exists.val (stepTrajectoryDC stepFn m0) n)
@@ -1806,7 +2047,7 @@ connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0 =
     (stepModelConnected canonicalLearnerSemantics h x0 x1 eIn eOut r3 tau qIdx actIdx)
     m0
 
-@0 connectedTailStableDC :
+connectedTailStableDC :
   (inv : Model -> Set) ->
   (h : Hyper) ->
   (x0 x1 eIn eOut r3 tau qIdx actIdx : Int) ->
