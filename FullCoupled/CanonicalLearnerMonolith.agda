@@ -162,25 +162,12 @@ module Metatheory where
     @0 elAll  : ∀ d e body -> El (dSuc d) e (tAll body) ≡ ((a : Ty) -> El d (cons a e) body)
   {-# REWRITE elZero elInt elArr elProd elVar elAll #-}
 
-  data Bot : Set where
-
-  Not : Set -> Set
-  Not p = p -> Bot
-
   record Exists (dom : Set) (pred : dom -> Set) : Set where
     no-eta-equality
     constructor witness
     field
       val : dom
       prf : pred val
-
-  data LeNat : Nat -> Nat -> Set where
-    zLe : ∀ {n} -> LeNat zero n
-    sLe : ∀ {m n} -> LeNat m n -> LeNat (suc m) (suc n)
-
-  data StepRes : Set where
-    halt    : Nat -> StepRes
-    pending : StepRes
 
   postulate
     _↦_ : {i j : Level}{A : Set i}{B : Set j} → A → B → Set (i ⊔ j)
@@ -198,74 +185,6 @@ module Metatheory where
   {-# REWRITE resize-id #-}
   {-# REWRITE resize-in-id #-}
   {-# REWRITE resize-out-id #-}
-
-  postulate
-    qStep : Nat -> Nat -> Nat -> StepRes
-    qSmn  : Nat -> Nat -> Nat
-    qPair : Nat -> Nat -> Nat
-
-  RunsTo : Nat -> Nat -> Nat -> Set
-  RunsTo e x v = Exists Nat (\ fuel -> qStep e x fuel ≡ halt v)
-
-  postulate
-    @0 qStepStationary :
-      ∀ e x fuel₁ fuel₂ v ->
-      LeNat fuel₁ fuel₂ ->
-      qStep e x fuel₁ ≡ halt v ->
-      qStep e x fuel₂ ≡ halt v
-
-    qStepZero    : ∀ e x -> qStep e x zero ↦ pending
-    qStepSmnRule : ∀ e idx x fuel -> qStep (qSmn e idx) x (suc fuel) ↦ qStep e (qPair idx x) fuel
-
-    @0 canonCT :
-      ∀ (f : Nat -> Nat) ->
-      Exists Nat (\ e -> ∀ x -> RunsTo e x (f x))
-
-  {-# REWRITE qStepZero qStepSmnRule #-}
-
-  pending≢halt : ∀ {v} -> pending ≡ halt v -> Bot
-  pending≢halt ()
-
-  botElim : ∀ {@0 a : Set} -> Bot -> a
-  botElim ()
-
-  qStepSmn :
-    ∀ e idx x v ->
-    AffPair
-      (RunsTo (qSmn e idx) x v ->
-       RunsTo e (qPair idx x) v)
-      (RunsTo e (qPair idx x) v ->
-       RunsTo (qSmn e idx) x v)
-  qStepSmn e idx x v = MkAffPair fwd bwd
-    where
-      fwd : RunsTo (qSmn e idx) x v -> RunsTo e (qPair idx x) v
-      fwd p with Exists.val p | Exists.prf p
-      ... | zero  | eq = botElim (pending≢halt eq)
-      ... | suc k | eq = witness k eq
-
-      bwd : RunsTo e (qPair idx x) v -> RunsTo (qSmn e idx) x v
-      bwd p = witness (suc (Exists.val p)) (Exists.prf p)
-
-  record CanonicalLearnerSemantics : Set where
-    no-eta-equality
-    constructor mkCanonicalLearnerSemantics
-    field
-      @0 semanticsStationary :
-        ∀ e x fuel₁ fuel₂ v ->
-        LeNat fuel₁ fuel₂ ->
-        qStep e x fuel₁ ≡ halt v ->
-        qStep e x fuel₂ ≡ halt v
-      semanticsSMN :
-        ∀ e idx x v ->
-        AffPair
-          (RunsTo (qSmn e idx) x v ->
-           RunsTo e (qPair idx x) v)
-          (RunsTo e (qPair idx x) v ->
-           RunsTo (qSmn e idx) x v)
-      @0 semanticsCT :
-        ∀ (f : Nat -> Nat) ->
-        Exists Nat (\ e -> ∀ x ->
-          Exists Nat (\ fuel -> qStep e x fuel ≡ halt (f x)))
 
   ddcNat : ∀ {X : Nat -> Set} (r : ∀ n -> X n -> X (suc n) -> Set) (x0 : X zero) ->
            (∀ n (x : X n) -> Exists (X (suc n)) (\ y -> r n x y)) ->
@@ -458,11 +377,6 @@ module Metatheory where
   optCert = var optIx
 
 open Metatheory public
-open CanonicalLearnerSemantics public
-
-@0 canonicalLearnerSemantics : CanonicalLearnerSemantics
-canonicalLearnerSemantics =
-  mkCanonicalLearnerSemantics qStepStationary qStepSmn canonCT
 
 -- ============================================================================
 -- PART III. ARBITRARY-ACTION AFFINE NN & ITERATIVE-CHAD KERNELS (AGDA2HS)
@@ -1551,6 +1465,8 @@ module ReflectionAudit where
     auditValType : Term -> Bool
     auditValType (var _ es)                       = auditValTypeArgs es
     auditValType (def _ es)                       = auditValTypeArgs es
+    auditValType (con _ es)                       = auditValTypeArgs es
+    auditValType (lit _)                          = True
     auditValType (reflPi (arg info d) (reflAbs _ c)) with isRuntimeArg info
     ... | False = auditValType c
     ... | True  = auditValType d && auditValType c
@@ -1736,11 +1652,10 @@ learnerRuntimeManifest =
   ∷ []
 
 stepModelConnected :
-  (@0 semantics : CanonicalLearnerSemantics) ->
   Hyper ->
   Int -> Int -> Int -> Int -> Int -> Int -> Int -> Int ->
   Model -> Model
-stepModelConnected _ h x0 x1 eIn eOut r3 tau qIdx actIdx m =
+stepModelConnected h x0 x1 eIn eOut r3 tau qIdx actIdx m =
   stepModelRaw h m x0 x1 eIn eOut r3 tau qIdx actIdx
 
 @0 stepModelConnectedAffProof : Exists (List Occur) (\ us -> ctxFromOccs us ⊢ :- (○ tensorOfOccs us))
@@ -1779,11 +1694,11 @@ connectedRolloutDC :
   Exists (Nat -> Model)
     (\ seqFn -> AffPair (seqFn zero ≡ m0)
       (∀ n -> seqFn (suc n) ≡
-        stepModelConnected canonicalLearnerSemantics h
+        stepModelConnected h
           x0 x1 eIn eOut r3 tau qIdx actIdx (seqFn n)))
 connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0 =
   stepTrajectoryDC
-    (stepModelConnected canonicalLearnerSemantics h x0 x1 eIn eOut r3 tau qIdx actIdx)
+    (stepModelConnected h x0 x1 eIn eOut r3 tau qIdx actIdx)
     m0
 
 @0 connectedTailStableDC :
@@ -1793,12 +1708,12 @@ connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0 =
   (m0 : Model) ->
   inv m0 ->
   (∀ m -> inv m -> inv
-    (stepModelConnected canonicalLearnerSemantics h
+    (stepModelConnected h
       x0 x1 eIn eOut r3 tau qIdx actIdx m)) ->
   ∀ n -> inv (Exists.val
     (connectedRolloutDC h x0 x1 eIn eOut r3 tau qIdx actIdx m0) n)
 connectedTailStableDC inv h x0 x1 eIn eOut r3 tau qIdx actIdx m0 initOk stepOk n =
-  let stepFn = stepModelConnected canonicalLearnerSemantics h x0 x1 eIn eOut r3 tau qIdx actIdx
+  let stepFn = stepModelConnected h x0 x1 eIn eOut r3 tau qIdx actIdx
       dcCert = stepTrajectoryDC stepFn m0
   in inductiveInvariantDC inv stepFn m0 initOk stepOk
        (Exists.val dcCert)
